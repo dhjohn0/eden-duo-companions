@@ -575,6 +575,9 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         }
         std::snprintf(value, sizeof(value), "%s%u,%u", eevee::MoveInfoPrefix.data(), type, index);
         text("party_move_info_panel", value);
+        text("party_move_heading_category", "Category");
+        text("party_move_heading_power", "Power");
+        text("party_move_heading_accuracy", "Accuracy");
         text("party_move_info_description",
              eevee::NameAt(names.move_descriptions, move, "Description unavailable"));
         if (!entry.empty() && entry[2] < 3) {
