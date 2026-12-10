@@ -3,12 +3,14 @@
 #include "core/mods/dsmod_module_abi.h"
 
 #include "eevee_party_details.h"
+#include "eevee_details_style.h"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <mutex>
 #include <new>
 #include <span>
 #include <string_view>
@@ -38,7 +40,8 @@ struct Member {
     std::array<char, 49> name{};
     std::array<char, 48> details{};
     std::array<char, 24> icon{};
-    std::array<unsigned, 4> moves{};
+    std::array<unsigned, 4> moves{}, move_pp{};
+    unsigned combat_power{};
     std::array<unsigned, 5> stats{};
     uint32_t trainer_id{};
     unsigned species{}, form{}, gender{}, level{}, ball{}, nature{};
@@ -59,6 +62,8 @@ struct State {
     int64_t details_tab{};
     eevee::DetailsText detail_text;
     Clock::time_point next_text_read{};
+    std::mutex font_mutex;
+    pla::Font font;
 };
 
 unsigned Read16(const uint8_t* p) {
@@ -221,8 +226,11 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         member.ball = record[0xDC];
         member.trainer_id = eevee::ReadLittleEndian<uint32_t>(record, 0x0C) % 1000000;
         member.nicknamed = (record[0x77] & 0x80) != 0;
-        for (size_t i = 0; i < member.moves.size(); ++i)
+        member.combat_power = Read16(record.data() + 0xFE);
+        for (size_t i = 0; i < member.moves.size(); ++i) {
             member.moves[i] = Read16(record.data() + 0x5A + i * 2);
+            member.move_pp[i] = record[0x62 + i];
+        }
         for (size_t i = 0; i < member.stats.size(); ++i)
             member.stats[i] = Read16(record.data() + 0xF4 + i * 2);
         std::snprintf(member.icon.data(), member.icon.size(), "module:eevee:%03u_%02u%c",
@@ -316,6 +324,8 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     const auto& names = state.detail_text;
     text("party_detail_species", eevee::NameAt(names.species, member->species, member->name.data()));
     text("party_detail_nickname", member->nicknamed ? member->name.data() : "-");
+    text("party_detail_display_name", member->name.data());
+    text("party_detail_sprite", member->icon.data());
     text("party_detail_nature", eevee::NameAt(names.natures, member->nature));
     constexpr std::array gender_keys{"party_detail_male", "party_detail_female",
                                      "party_detail_genderless"};
@@ -328,8 +338,16 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     text("party_detail_id", value);
     std::snprintf(value, sizeof(value), "%u", member->level);
     text("party_detail_level", value);
+    std::snprintf(value, sizeof(value), "Lv. %u", member->level);
+    text("party_detail_header_level", value);
     std::snprintf(value, sizeof(value), "%u / %u", member->hp, member->max_hp);
     text("party_detail_hp", value);
+    std::snprintf(value, sizeof(value), "CP %u", member->combat_power);
+    text("party_detail_cp", value);
+    std::snprintf(value, sizeof(value), "module:eevee-stats:%u,%u,%u,%u,%u,%u",
+                  member->max_hp, member->stats[0], member->stats[1], member->stats[2],
+                  member->stats[4], member->stats[3]);
+    text("party_detail_chart", value);
 
     const auto [first, second] = eevee::SpeciesTypes(names.personal, member->species, member->form);
     const char* type = eevee::NameAt(names.types, first);
@@ -349,6 +367,11 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         std::snprintf(key, sizeof(key), "party_detail_move_%u", i);
         const auto move = member->moves[i];
         text(key, move ? eevee::NameAt(names.moves, move) : "-");
+        std::snprintf(key, sizeof(key), "party_detail_pp_%u", i);
+        if (move) {
+            std::snprintf(value, sizeof(value), "%u PP", member->move_pp[i]);
+            text(key, value);
+        }
     }
 
     constexpr std::array keys{"party_detail_atk", "party_detail_def", "party_detail_speed",
@@ -395,6 +418,52 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     }
 }
 
+EdenDsmodBool DecodeFont(void* instance, const uint8_t* bytes, size_t size, void* receiver,
+                          EdenDsmodFontSink sink) {
+    if (!instance || !bytes || !sink)
+        return false;
+    auto& state = *static_cast<State*>(instance);
+    std::lock_guard lock(state.font_mutex);
+    try {
+        if (state.font.rgba.empty() && !pla::BuildFont({bytes, size}, state.font))
+            return false;
+        sink(receiver, 25, 32, state.font.glyphs.data(), state.font.glyphs.size());
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char* key,
+                        void* receiver, EdenDsmodImageSink sink) {
+    if (!key || !sink)
+        return false;
+    const std::string_view source(key);
+    try {
+        if (source == "module:eevee-details:font") {
+            auto& state = *static_cast<State*>(instance);
+            std::lock_guard lock(state.font_mutex);
+            if (state.font.rgba.empty())
+                return false;
+            sink(receiver, 1024, 1024, state.font.rgba.data(), state.font.rgba.size());
+            host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee: loaded game font atlas");
+            return true;
+        }
+        if (source == "module:eevee-details:background" || source.starts_with(eevee::StatsPrefix)) {
+            const auto image = source.starts_with(eevee::StatsPrefix)
+                ? eevee::RenderStats(source.substr(eevee::StatsPrefix.size()))
+                : eevee::DetailsBackground();
+            if (image.Empty())
+                return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
+        return eevee::LoadIcon(instance, host, key, receiver, sink);
+    } catch (...) {
+        return false;
+    }
+}
+
 const EdenDsmodModuleApi Module{
     EDEN_DSMOD_MODULE_ABI_VERSION, sizeof(EdenDsmodModuleApi), 0, EDEN_DSMOD_MODULE_ABI_HASH,
     0x0100187003A36000, "Eevee party reader", EDEN_DSMOD_CAP_EXTENSIONS | EDEN_DSMOD_CAP_ROMFS_READ,
@@ -411,7 +480,12 @@ const EdenDsmodModuleApi Module{
 
 const EdenDsmodModuleExtensions Extensions{
     EDEN_DSMOD_EXT_VERSION, sizeof(EdenDsmodModuleExtensions), EDEN_DSMOD_EXT_HASH,
-    [](void*, const EdenDsmodHostExtensions*) {}, PartyAction, eevee::LoadIcon,
+    [](void*, const EdenDsmodHostExtensions*) {}, PartyAction, LoadImage,
+};
+
+const EdenDsmodFontExtensions Fonts{
+    EDEN_DSMOD_FONT_EXT_VERSION, sizeof(EdenDsmodFontExtensions), EDEN_DSMOD_FONT_EXT_HASH,
+    DecodeFont,
 };
 
 } // namespace
@@ -424,4 +498,9 @@ eden_dsmod_get_module(uint32_t version, uint64_t hash) {
 extern "C" __attribute__((visibility("default"))) const EdenDsmodModuleExtensions*
 eden_dsmod_get_extensions(uint32_t version, uint64_t hash) {
     return version == Extensions.version && hash == Extensions.abi_hash ? &Extensions : nullptr;
+}
+
+extern "C" __attribute__((visibility("default"))) const EdenDsmodFontExtensions*
+eden_dsmod_get_font_extensions(uint32_t version, uint64_t hash) {
+    return version == Fonts.version && hash == Fonts.abi_hash ? &Fonts : nullptr;
 }

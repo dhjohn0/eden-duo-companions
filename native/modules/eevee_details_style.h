@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "pla_font.h"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <string_view>
+
+namespace eevee {
+inline constexpr std::string_view StatsPrefix = "module:eevee-stats:";
+
+struct ChartPoint {
+    float x, y;
+};
+
+inline float Cross(ChartPoint a, ChartPoint b, ChartPoint p) {
+    return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+}
+
+inline acnh::Image RenderStats(std::string_view stats) {
+    std::array<unsigned, 6> values{};
+    for (size_t i = 0; i < values.size(); ++i) {
+        const auto comma = stats.find(',');
+        const auto field = stats.substr(0, comma);
+        if (field.empty())
+            return {};
+        const auto end = field.data() + field.size();
+        const auto [next, error] = std::from_chars(field.data(), end, values[i]);
+        if (error != std::errc{} || next != end || (comma == stats.npos) != (i + 1 == values.size()))
+            return {};
+        if (comma != stats.npos)
+            stats.remove_prefix(comma + 1);
+    }
+    const unsigned largest = std::min(65535u, *std::ranges::max_element(values));
+    const float maximum = std::max(100u, ((largest + 99) / 100) * 100);
+    constexpr float center = 120.0f, radius = 108.0f;
+    constexpr std::array<ChartPoint, 6> direction{{
+        {0, -1}, {0.866f, -0.5f}, {0.866f, 0.5f}, {0, 1},
+        {-0.866f, 0.5f}, {-0.866f, -0.5f},
+    }};
+    std::array<ChartPoint, 6> outer{}, profile{};
+    for (size_t i = 0; i < direction.size(); ++i) {
+        const auto d = direction[i];
+        const auto distance = radius * std::min(1.0f, values[i] / maximum);
+        outer[i] = {center + radius * d.x, center + radius * d.y};
+        profile[i] = {center + distance * d.x, center + distance * d.y};
+    }
+    acnh::Image image(240, 240);
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            const ChartPoint point{x + 0.5f, y + 0.5f};
+            bool inside = true, filled = false, profile_edge = false, axis = false;
+            float distance_to_edge = radius;
+            for (size_t i = 0; i < direction.size(); ++i) {
+                const auto j = (i + 1) % direction.size();
+                const auto project = Cross(outer[i], outer[j], point) / radius;
+                inside &= project >= 0;
+                distance_to_edge = std::min(distance_to_edge, project);
+
+                // Each wedge is a triangle, so uneven stat profiles still fill correctly.
+                const ChartPoint origin{center, center};
+                const float window_a = Cross(origin, profile[i], point);
+                const float window_b = Cross(profile[j], origin, point);
+                const float area = Cross(origin, profile[i], profile[j]);
+                if (area > 0 && window_a >= 0 && window_b >= 0 &&
+                    Cross(profile[i], profile[j], point) >= 0) {
+                    filled = true;
+                    const float length = std::hypot(profile[i].x - profile[j].x,
+                                                    profile[i].y - profile[j].y);
+                    profile_edge |= Cross(profile[i], profile[j], point) < 1.6f * length;
+                }
+                const auto d = direction[i];
+                const float dx = point.x - center, dy = point.y - center;
+                axis |= std::abs(d.x * dy - d.y * dx) < 0.65f;
+            }
+            if (!inside)
+                continue;
+            const float grid = radius * 0.866f / 4;
+            const bool ring = std::abs(distance_to_edge - grid) < 0.7f ||
+                              std::abs(distance_to_edge - grid * 2) < 0.7f ||
+                              std::abs(distance_to_edge - grid * 3) < 0.7f;
+            using Color = std::array<uint8_t, 4>;
+            const auto color = distance_to_edge < 2.6f ? Color{160, 200, 134, 255} :
+                               profile_edge ? Color{225, 255, 185, 255} :
+                               filled ? Color{109, 174, 112, 255} :
+                               axis || ring ? Color{104, 139, 120, 255} :
+                                             Color{46, 76, 64, 255};
+            std::copy(color.begin(), color.end(), image.At(x, y));
+        }
+    }
+    return image;
+}
+
+inline acnh::Image DetailsBackground() {
+    acnh::Image image(310, 238);
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            const float u = x / 309.0f, v = y / 237.0f;
+            const float glow = std::max(0.0f, 1 - std::hypot(u - 0.24f, v - 0.56f) * 1.35f);
+            const float band = ((x + 2 * y) / 92) % 2 ? 0.04f : 0.0f;
+            const auto value = glow * 0.68f + band;
+            auto* pixel = image.At(x, y);
+            pixel[0] = uint8_t(86 + value * 144);
+            pixel[1] = uint8_t(118 + value * 119);
+            pixel[2] = uint8_t(102 + value * 123);
+            pixel[3] = 255;
+        }
+    }
+    return image;
+}
+} // namespace eevee

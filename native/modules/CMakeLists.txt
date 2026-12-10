@@ -98,8 +98,8 @@ endfunction()
 
 dsmod_add_module(dsmod-eevee EXCLUDE_FROM_ALL
     TITLE 0100187003A36000
-    SOURCES 0100187003A36000.cpp eevee_party_details.h eevee_party_icons.h
-    EXPORTS eden_dsmod_get_module eden_dsmod_get_extensions)
+    SOURCES 0100187003A36000.cpp pla_font.cpp eevee_details_style.h eevee_party_details.h eevee_party_icons.h
+    EXPORTS eden_dsmod_get_module eden_dsmod_get_extensions eden_dsmod_get_font_extensions)
 
 option(BUILD_TESTING "Build companion test executables" OFF)
 include(CTest)
