@@ -265,6 +265,39 @@ inline std::array<uint8_t, 3> MoveTypeColor(unsigned type) {
     return fill[std::min(type, 17u)];
 }
 
+using MoveColor = std::array<uint8_t, 3>;
+
+struct MoveRowPalette {
+    MoveColor rim, border, arrow, bevel, light, shadow;
+};
+
+inline MoveRowPalette MoveColors(unsigned type) {
+    const auto fill = MoveTypeColor(type);
+    const auto mix = [&](MoveColor target, float weight) {
+        MoveColor result{};
+        for (size_t channel = 0; channel < result.size(); ++channel)
+            result[channel] = static_cast<uint8_t>(std::lerp(float(fill[channel]),
+                                                            float(target[channel]), weight));
+        return result;
+    };
+    return {
+        mix({49, 55, 56}, 0.64f),
+        mix({255, 255, 252}, 0.68f),
+        mix({26, 29, 32}, 0.84f),
+        mix({74, 89, 92}, 0.46f),
+        mix({255, 255, 255}, 0.17f),
+        mix({92, 110, 113}, 0.09f),
+    };
+}
+
+inline float MoveBoxDistance(float x, float y, float left, float top, float right,
+                             float bottom, float radius) {
+    const float dx = std::abs(x - (left + right) / 2) - (right - left) / 2 + radius;
+    const float dy = std::abs(y - (top + bottom) / 2) - (bottom - top) / 2 + radius;
+    return radius - std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) -
+           std::min(std::max(dx, dy), 0.0f);
+}
+
 inline constexpr std::string_view MoveInfoPrefix = "module:eevee-move-info:";
 
 inline acnh::Image MoveInfoPanel(std::string_view source) {
@@ -280,33 +313,43 @@ inline acnh::Image MoveInfoPanel(std::string_view source) {
         row_end != end || type >= 18 || row >= 4)
         return {};
 
-    constexpr int bridge = 50, height = 546;
-    constexpr float radius = 24.0f;
-    acnh::Image image(608 + bridge, height);
-    const float center = 76.0f + row * 130.0f;
-    const auto fill = MoveTypeColor(type);
+    constexpr int width = 1152, height = 546;
+    constexpr float panel_left = 544.0f, join_radius = 18.0f;
+    const float row_top = 25.0f + row * 130.0f;
+    const float row_center = row_top + 51.0f;
+    const auto palette = MoveColors(type);
+    acnh::Image image(width, height);
     for (int y = 0; y < image.h; ++y) {
         for (int x = 0; x < image.w; ++x) {
             const float u = x + 0.5f, v = y + 0.5f;
-            const float dx = u - std::clamp(u, bridge + radius, image.w - radius);
-            const float dy = v - std::clamp(v, radius, image.h - radius);
-            const float panel = radius - std::hypot(dx, dy);
-            const float t = std::clamp(u / (bridge + 14.0f), 0.0f, 1.0f);
-            const float shoulder = t * t * (3.0f - 2.0f * t);
-            const float link = u < bridge + 14.0f
-                ? 38.0f + shoulder * 28.0f - std::abs(v - center) : -1.0f;
-            const float edge = std::max(panel, link);
+            const float row_edge = MoveBoxDistance(u, v, 0.0f, row_top, panel_left + 28.0f,
+                                                   row_top + 102.0f, 13.0f);
+            const float panel_edge = MoveBoxDistance(u, v, panel_left, 0.0f, width, height, 24.0f);
+            // Smooth the concave joins without changing the straight top and bottom of the row.
+            const float blend = std::max(join_radius - std::abs(row_edge - panel_edge), 0.0f);
+            const float edge = std::max(row_edge, panel_edge) + blend * blend / (4.0f * join_radius);
             if (edge <= -0.5f)
                 continue;
+
+            MoveColor color;
+            const float pp_bevel = std::abs(v - row_center) * (58.0f / 102.0f) * 0.78f;
+            const float mirror_bevel = std::abs(v - height / 2.0f) * 0.105f;
+            if (edge < 2.5f)
+                color = palette.rim;
+            else if (edge < 5.0f)
+                color = palette.border;
+            else if ((u < 500.0f && u >= 380.0f + pp_bevel) ||
+                     u >= width - 32.0f + mirror_bevel)
+                color = palette.arrow;
+            else if ((u < 500.0f && u >= 353.0f + pp_bevel) ||
+                     u >= width - 41.0f + mirror_bevel)
+                color = palette.bevel;
+            else
+                color = v < (u < panel_left ? row_center : height / 2.0f)
+                    ? palette.light : palette.shadow;
+
             auto* pixel = image.At(x, y);
-            constexpr std::array<float, 3> shadow{92, 110, 113};
-            // Ease from the row's shade to the panel's shade across the bridge.
-            const float upper = std::lerp(float(v < center), float(v < height / 2.0f), shoulder);
-            for (size_t c = 0; c < shadow.size(); ++c) {
-                const float light = std::lerp(float(fill[c]), 255.0f, 0.17f);
-                const float dark = std::lerp(float(fill[c]), shadow[c], 0.09f);
-                pixel[c] = static_cast<uint8_t>(std::lerp(dark, light, upper));
-            }
+            std::copy(color.begin(), color.end(), pixel);
             pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
         }
     }
@@ -350,20 +393,7 @@ inline acnh::Image DetailsMoveRow(std::string_view source) {
         return {};
     if (type >= 18)
         return {};
-    using RGB = std::array<uint8_t, 3>;
-    const auto fill = MoveTypeColor(type);
-    const auto mix = [&](RGB target, float fraction) {
-        RGB result{};
-        for (size_t i = 0; i < result.size(); ++i)
-            result[i] = static_cast<uint8_t>(std::lerp(float(fill[i]), float(target[i]), fraction));
-        return result;
-    };
-    const auto rim = mix({49, 55, 56}, 0.64f);
-    const auto highlight = mix({255, 255, 252}, 0.68f);
-    const auto arrow = mix({26, 29, 32}, 0.84f);
-    const auto bevel_color = mix({74, 89, 92}, 0.46f);
-    const auto upper = mix({255, 255, 255}, 0.17f);
-    const auto lower = mix({92, 110, 113}, 0.09f);
+    const auto palette = MoveColors(type);
     acnh::Image image(500, 58);
     for (int y = 0; y < image.h; ++y) {
         for (int x = 0; x < image.w; ++x) {
@@ -372,17 +402,17 @@ inline acnh::Image DetailsMoveRow(std::string_view source) {
             const float dy = v - std::clamp(v, 10.0f, 48.0f);
             const float edge = 10.0f - std::hypot(dx, dy);
             const float bevel = std::abs(v - 29.0f) * 0.78f;
-            std::array<uint8_t, 3> color;
+            MoveColor color;
             if (edge < 2.5f)
-                color = rim;
+                color = palette.rim;
             else if (edge < 5.0f)
-                color = highlight;
+                color = palette.border;
             else if (u >= 380.0f + bevel)
-                color = arrow;
+                color = palette.arrow;
             else if (u >= 353.0f + bevel)
-                color = bevel_color;
+                color = palette.bevel;
             else
-                color = y < 29 ? upper : lower;
+                color = y < 29 ? palette.light : palette.shadow;
             auto* pixel = image.At(x, y);
             std::copy(color.begin(), color.end(), pixel);
             pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
