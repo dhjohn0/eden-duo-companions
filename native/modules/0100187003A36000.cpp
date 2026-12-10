@@ -338,6 +338,8 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     text("party_detail_header_level", value);
     std::snprintf(value, sizeof(value), "%u / %u", member->hp, member->max_hp);
     text("party_detail_hp", value);
+    std::snprintf(value, sizeof(value), "%03u/%03u", member->hp, member->max_hp);
+    text("party_detail_chart_hp", value);
     host.publish_i64(host.userdata, "party_detail_hp_current", member->hp);
     host.publish_i64(host.userdata, "party_detail_hp_max", member->max_hp);
     std::snprintf(value, sizeof(value), "CP %u", member->combat_power);
@@ -371,9 +373,13 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         std::snprintf(key, sizeof(key), "party_detail_move_%u", i);
         const auto move = member->moves[i];
         text(key, move ? eevee::NameAt(names.moves, move) : "-");
+        const auto entry = eevee::MoveData(names.move_data, move);
+        const unsigned type = entry.empty() || entry[0] >= 18 ? 0 : entry[0];
+        std::snprintf(key, sizeof(key), "party_detail_move_row_%u", i);
+        std::snprintf(value, sizeof(value), "%s%u", eevee::MoveRowPrefix.data(), type);
+        text(key, value);
         std::snprintf(key, sizeof(key), "party_detail_pp_%u", i);
         if (move) {
-            const auto entry = eevee::MoveData(names.move_data, move);
             if (entry.empty() || !entry[5]) {
                 std::snprintf(value, sizeof(value), "%u PP", member->move_pp[i]);
             } else {
@@ -392,8 +398,18 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     constexpr std::array keys{"party_detail_atk", "party_detail_def", "party_detail_speed",
                               "party_detail_sp_atk", "party_detail_sp_def"};
     for (unsigned i = 0; i < keys.size(); ++i) {
-        std::snprintf(value, sizeof(value), "%u", member->stats[i]);
+        std::snprintf(value, sizeof(value), "%03u", member->stats[i]);
         text(keys[i], value);
+
+        // Nature indexes are ordered by boosted stat, then lowered stat.
+        const unsigned raised = member->nature / keys.size(), lowered = member->nature % keys.size();
+        if (raised != lowered && raised < keys.size() && (i == raised || i == lowered)) {
+            char key[48];
+            std::snprintf(key, sizeof(key), "%s_nature", keys[i]);
+            host.publish_i64(host.userdata, key, 1);
+            std::snprintf(key, sizeof(key), "%s_%s", keys[i], i == raised ? "raised" : "lowered");
+            host.publish_i64(host.userdata, key, 1);
+        }
     }
 }
 
@@ -483,9 +499,15 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
-        if (source == "module:eevee-details:type-pill" || source == "module:eevee-details:move-row") {
-            const auto image = source.ends_with("move-row") ? eevee::DetailsMoveRow()
-                                                            : eevee::RoundedDetailsMask(156, 50, 25.0f);
+        if (source.starts_with(eevee::MoveRowPrefix)) {
+            const auto image = eevee::DetailsMoveRow(source.substr(eevee::MoveRowPrefix.size()));
+            if (image.Empty())
+                return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
+        if (source == "module:eevee-details:type-pill") {
+            const auto image = eevee::RoundedDetailsMask(156, 50, 25.0f);
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }

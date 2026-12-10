@@ -57,11 +57,15 @@ inline acnh::Image RenderStats(std::string_view stats) {
             const ChartPoint point{x + 0.5f, y + 0.5f};
             bool inside = true, filled = false, profile_edge = false, axis = false;
             float distance_to_edge = radius;
+            size_t nearest_edge = 0;
             for (size_t i = 0; i < direction.size(); ++i) {
                 const auto j = (i + 1) % direction.size();
                 const auto project = Cross(outer[i], outer[j], point) / radius;
                 inside &= project >= 0;
-                distance_to_edge = std::min(distance_to_edge, project);
+                if (project < distance_to_edge) {
+                    nearest_edge = i;
+                    distance_to_edge = project;
+                }
 
                 // Each wedge is a triangle, so uneven stat profiles still fill correctly.
                 const ChartPoint origin{center, center};
@@ -73,24 +77,22 @@ inline acnh::Image RenderStats(std::string_view stats) {
                     filled = true;
                     const float length = std::hypot(profile[i].x - profile[j].x,
                                                     profile[i].y - profile[j].y);
-                    profile_edge |= Cross(profile[i], profile[j], point) < 1.6f * length;
+                    profile_edge |= Cross(profile[i], profile[j], point) < 2.0f * length;
                 }
                 const auto d = direction[i];
                 const float dx = point.x - center, dy = point.y - center;
-                axis |= std::abs(d.x * dy - d.y * dx) < 0.65f;
+                axis |= std::abs(d.x * dy - d.y * dx) < 0.8f;
             }
             if (!inside)
                 continue;
-            const float grid = radius * 0.866f / 4;
-            const bool ring = std::abs(distance_to_edge - grid) < 0.7f ||
-                              std::abs(distance_to_edge - grid * 2) < 0.7f ||
-                              std::abs(distance_to_edge - grid * 3) < 0.7f;
             using Color = std::array<uint8_t, 4>;
-            const auto color = distance_to_edge < 2.6f ? Color{160, 200, 134, 255} :
-                               profile_edge ? Color{225, 255, 185, 255} :
-                               filled ? Color{109, 174, 112, 255} :
-                               axis || ring ? Color{104, 139, 120, 255} :
-                                             Color{46, 76, 64, 255};
+            constexpr Color lime{209, 237, 79, 255}, green{42, 223, 115, 255};
+            const auto color = distance_to_edge < 6.0f ? (nearest_edge % 2 ? lime : green) :
+                               distance_to_edge < 8.0f ? Color{105, 123, 104, 255} :
+                               profile_edge ? Color{250, 255, 234, 255} :
+                               filled ? Color{170, 221, 111, 255} :
+                               axis ? Color{142, 157, 137, 255} :
+                               Color{216, 223, 212, 255};
             std::copy(color.begin(), color.end(), image.At(x, y));
         }
     }
@@ -249,7 +251,37 @@ inline acnh::Image FolderTab(std::string_view source) {
     return image;
 }
 
-inline acnh::Image DetailsMoveRow() {
+inline constexpr std::string_view MoveRowPrefix = "module:eevee-details:move-row:";
+
+inline acnh::Image DetailsMoveRow(std::string_view source) {
+    unsigned type{};
+    const auto [end, error] = std::from_chars(source.data(), source.data() + source.size(), type);
+    if (error != std::errc{} || end != source.data() + source.size())
+        return {};
+    using RGB = std::array<uint8_t, 3>;
+    // The body uses a light version of each move type's hue. The chevron stays dark
+    // enough to keep white PP values readable on light and saturated types.
+    constexpr std::array<RGB, 18> fill{{
+        {217, 224, 225}, {238, 181, 171}, {194, 207, 242}, {222, 186, 233},
+        {235, 207, 161}, {224, 208, 164}, {218, 229, 155}, {201, 189, 228},
+        {198, 213, 222}, {248, 189, 150}, {177, 218, 246}, {198, 233, 158},
+        {250, 232, 154}, {250, 185, 207}, {187, 231, 237}, {194, 189, 240},
+        {199, 189, 187}, {247, 201, 222},
+    }};
+    if (type >= fill.size())
+        return {};
+    const auto mix = [&](RGB target, float fraction) {
+        RGB result{};
+        for (size_t i = 0; i < result.size(); ++i)
+            result[i] = static_cast<uint8_t>(std::lerp(float(fill[type][i]), float(target[i]), fraction));
+        return result;
+    };
+    const auto rim = mix({49, 55, 56}, 0.64f);
+    const auto highlight = mix({255, 255, 252}, 0.68f);
+    const auto arrow = mix({26, 29, 32}, 0.84f);
+    const auto bevel_color = mix({74, 89, 92}, 0.46f);
+    const auto upper = mix({255, 255, 255}, 0.17f);
+    const auto lower = mix({92, 110, 113}, 0.09f);
     acnh::Image image(500, 58);
     for (int y = 0; y < image.h; ++y) {
         for (int x = 0; x < image.w; ++x) {
@@ -260,16 +292,15 @@ inline acnh::Image DetailsMoveRow() {
             const float bevel = std::abs(v - 29.0f) * 0.78f;
             std::array<uint8_t, 3> color;
             if (edge < 2.5f)
-                color = {102, 116, 109};
+                color = rim;
             else if (edge < 5.0f)
-                color = {240, 245, 235};
+                color = highlight;
             else if (u >= 380.0f + bevel)
-                color = {58, 70, 72};
+                color = arrow;
             else if (u >= 353.0f + bevel)
-                color = {154, 173, 174};
+                color = bevel_color;
             else
-                color = y < 29 ? std::array<uint8_t, 3>{223, 233, 226}
-                               : std::array<uint8_t, 3>{211, 224, 219};
+                color = y < 29 ? upper : lower;
             auto* pixel = image.At(x, y);
             std::copy(color.begin(), color.end(), pixel);
             pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
