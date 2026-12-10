@@ -251,6 +251,62 @@ inline acnh::Image FolderTab(std::string_view source) {
     return image;
 }
 
+inline std::array<uint8_t, 3> MoveTypeColor(unsigned type) {
+
+    // The body uses a light version of each move type's hue. The chevron stays dark
+    // enough to keep white PP values readable on light and saturated types.
+    constexpr std::array<std::array<uint8_t, 3>, 18> fill{{
+        {217, 224, 225}, {238, 181, 171}, {194, 207, 242}, {222, 186, 233},
+        {235, 207, 161}, {224, 208, 164}, {218, 229, 155}, {201, 189, 228},
+        {198, 213, 222}, {248, 189, 150}, {177, 218, 246}, {198, 233, 158},
+        {250, 232, 154}, {250, 185, 207}, {187, 231, 237}, {194, 189, 240},
+        {199, 189, 187}, {247, 201, 222},
+    }};
+    return fill[std::min(type, 17u)];
+}
+
+inline constexpr std::string_view MoveInfoPrefix = "module:eevee-move-info:";
+
+inline acnh::Image MoveInfoPanel(std::string_view source) {
+    unsigned type{};
+    const auto [end, error] = std::from_chars(source.data(), source.data() + source.size(), type);
+    if (error != std::errc{} || end != source.data() + source.size() || type >= 18)
+        return {};
+    auto image = RoundedDetailsMask(608, 546, 24.0f);
+    const auto fill = MoveTypeColor(type);
+    for (size_t i = 0; i < image.rgba.size(); i += 4)
+        std::copy(fill.begin(), fill.end(), image.rgba.begin() + i);
+    return image;
+}
+
+inline acnh::Image MoveCategoryIcon(unsigned category) {
+    acnh::Image image(44, 44);
+    using RGB = std::array<uint8_t, 3>;
+    constexpr std::array<RGB, 3> colors{{{167, 66, 45}, {59, 84, 150}, {84, 104, 111}}};
+    if (category >= colors.size())
+        return {};
+    const auto color = colors[category];
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            const float u = x + 0.5f - 22.0f, v = y + 0.5f - 22.0f;
+            const float radius = std::hypot(u, v);
+            const float angle = std::atan2(v, u);
+            float edge;
+            if (category == 0)
+                edge = 13.0f + 6.0f * std::cos(angle * 8) - radius;
+            else if (category == 1)
+                edge = std::max(2.2f - std::abs(radius - 8.0f), 2.4f - std::abs(radius - 16.0f));
+            else
+                edge = std::max({4.0f - std::hypot(u + 13.0f, v), 4.0f - radius,
+                                 4.0f - std::hypot(u - 13.0f, v)});
+            auto* pixel = image.At(x, y);
+            std::copy(color.begin(), color.end(), pixel);
+            pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
+        }
+    }
+    return image;
+}
+
 inline constexpr std::string_view MoveRowPrefix = "module:eevee-details:move-row:";
 
 inline acnh::Image DetailsMoveRow(std::string_view source) {
@@ -258,22 +314,14 @@ inline acnh::Image DetailsMoveRow(std::string_view source) {
     const auto [end, error] = std::from_chars(source.data(), source.data() + source.size(), type);
     if (error != std::errc{} || end != source.data() + source.size())
         return {};
-    using RGB = std::array<uint8_t, 3>;
-    // The body uses a light version of each move type's hue. The chevron stays dark
-    // enough to keep white PP values readable on light and saturated types.
-    constexpr std::array<RGB, 18> fill{{
-        {217, 224, 225}, {238, 181, 171}, {194, 207, 242}, {222, 186, 233},
-        {235, 207, 161}, {224, 208, 164}, {218, 229, 155}, {201, 189, 228},
-        {198, 213, 222}, {248, 189, 150}, {177, 218, 246}, {198, 233, 158},
-        {250, 232, 154}, {250, 185, 207}, {187, 231, 237}, {194, 189, 240},
-        {199, 189, 187}, {247, 201, 222},
-    }};
-    if (type >= fill.size())
+    if (type >= 18)
         return {};
+    using RGB = std::array<uint8_t, 3>;
+    const auto fill = MoveTypeColor(type);
     const auto mix = [&](RGB target, float fraction) {
         RGB result{};
         for (size_t i = 0; i < result.size(); ++i)
-            result[i] = static_cast<uint8_t>(std::lerp(float(fill[type][i]), float(target[i]), fraction));
+            result[i] = static_cast<uint8_t>(std::lerp(float(fill[i]), float(target[i]), fraction));
         return result;
     };
     const auto rim = mix({49, 55, 56}, 0.64f);

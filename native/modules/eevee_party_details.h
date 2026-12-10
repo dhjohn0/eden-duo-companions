@@ -6,7 +6,7 @@
 
 namespace eevee {
 struct DetailsText {
-    std::vector<std::string> species, moves, natures, types;
+    std::vector<std::string> species, moves, move_descriptions, natures, types;
     std::vector<uint8_t> personal, move_data;
 };
 
@@ -32,6 +32,7 @@ inline void LoadDetailsText(const EdenDsmodHostApi& host, DetailsText& data) {
     };
     read_text("romfs:/bin/message/English/common/monsname.dat", data.species);
     read_text("romfs:/bin/message/English/common/wazaname.dat", data.moves);
+    read_text("romfs:/bin/message/English/common/wazainfo.dat", data.move_descriptions);
     read_text("romfs:/bin/message/English/common/seikaku.dat", data.natures);
     read_text("romfs:/bin/message/English/common/typename.dat", data.types);
     if (data.personal.empty())

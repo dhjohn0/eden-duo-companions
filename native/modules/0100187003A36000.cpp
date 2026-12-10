@@ -59,6 +59,8 @@ struct State {
     Popup popup{Popup::Closed};
     uint64_t selected{};
     int64_t details_tab{};
+    int64_t detail_move{-1};
+    bool show_swap_hint{};
     eevee::DetailsText detail_text;
     Clock::time_point next_text_read{};
     std::mutex font_mutex;
@@ -285,7 +287,27 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     }
     if (name == "party_show_details" && state.popup == Popup::Menu && SelectedMember(state)) {
         state.popup = Popup::Details;
+        state.detail_move = -1;
+        state.show_swap_hint = false;
         return true;
+    }
+    if (state.popup == Popup::Details) {
+        const auto* member = SelectedMember(state);
+        if (member && name == "party_inspect_move" && slot >= 0 &&
+            static_cast<size_t>(slot) < member->moves.size() && member->moves[slot]) {
+            state.detail_move = state.detail_move == slot ? -1 : slot;
+            state.show_swap_hint = false;
+            return true;
+        }
+        if (name == "party_move_swap_hint" && state.detail_move >= 0) {
+            state.show_swap_hint = !state.show_swap_hint;
+            return true;
+        }
+        if (name == "party_show_stats") {
+            state.detail_move = -1;
+            state.show_swap_hint = false;
+            return true;
+        }
     }
     return false;
 }
@@ -373,6 +395,10 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         std::snprintf(key, sizeof(key), "party_detail_move_%u", i);
         const auto move = member->moves[i];
         text(key, move ? eevee::NameAt(names.moves, move) : "-");
+        if (move) {
+            std::snprintf(key, sizeof(key), "party_detail_move_available_%u", i);
+            host.publish_i64(host.userdata, key, 1);
+        }
         const auto entry = eevee::MoveData(names.move_data, move);
         const unsigned type = entry.empty() || entry[0] >= 18 ? 0 : entry[0];
         std::snprintf(key, sizeof(key), "party_detail_move_row_%u", i);
@@ -393,6 +419,41 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
                 host.publish_i64(host.userdata, key, 1);
             }
         }
+    }
+
+    if (state.detail_move >= 0 && member->moves[state.detail_move]) {
+        const auto index = static_cast<unsigned>(state.detail_move);
+        const auto move = member->moves[index];
+        const auto entry = eevee::MoveData(names.move_data, move);
+        const unsigned type = entry.empty() || entry[0] >= 18 ? 0 : entry[0];
+        host.publish_i64(host.userdata, "party_move_info_open", 1);
+        char key[48];
+        std::snprintf(key, sizeof(key), "party_move_info_%u", index);
+        host.publish_i64(host.userdata, key, 1);
+        if (state.show_swap_hint)
+            host.publish_i64(host.userdata, "party_move_swap_hint_open", 1);
+        std::snprintf(value, sizeof(value), "%s%u", eevee::MoveInfoPrefix.data(), type);
+        text("party_move_info_panel", value);
+        text("party_move_info_name", eevee::NameAt(names.moves, move));
+        text("party_move_info_description",
+             eevee::NameAt(names.move_descriptions, move, "Description unavailable"));
+        if (!entry.empty() && entry[2] < 3) {
+            std::snprintf(key, sizeof(key), "party_move_category_%u", static_cast<unsigned>(entry[2]));
+            host.publish_i64(host.userdata, key, 1);
+        }
+        text("party_move_info_power", "-");
+        text("party_move_info_accuracy", "-");
+        if (!entry.empty() && entry[3]) {
+            std::snprintf(value, sizeof(value), "%u", static_cast<unsigned>(entry[3]));
+            text("party_move_info_power", value);
+        }
+        if (!entry.empty() && entry[4]) {
+            std::snprintf(value, sizeof(value), "%u%%", static_cast<unsigned>(entry[4]));
+            text("party_move_info_accuracy", value);
+        }
+    } else {
+        state.detail_move = -1;
+        state.show_swap_hint = false;
     }
 
     constexpr std::array keys{"party_detail_atk", "party_detail_def", "party_detail_speed",
@@ -496,6 +557,19 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             const auto image = eevee::DetailsPanel(source.substr(eevee::DetailsPanelPrefix.size()));
             if (image.Empty())
                 return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
+        if (source.starts_with(eevee::MoveInfoPrefix)) {
+            const auto image = eevee::MoveInfoPanel(source.substr(eevee::MoveInfoPrefix.size()));
+            if (image.Empty())
+                return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
+        if (source == "module:eevee-category:0" || source == "module:eevee-category:1" ||
+            source == "module:eevee-category:2") {
+            const auto image = eevee::MoveCategoryIcon(static_cast<unsigned>(source.back() - '0'));
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
