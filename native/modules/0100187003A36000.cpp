@@ -34,6 +34,7 @@ using Record = std::array<uint8_t, RecordSize>;
 using Clock = std::chrono::steady_clock;
 
 struct Member {
+    uint64_t address{};
     std::array<char, 49> name{};
     std::array<char, 48> details{};
     std::array<char, 24> icon{};
@@ -41,11 +42,15 @@ struct Member {
     unsigned max_hp{};
 };
 
+enum class Popup { Closed, Menu, Details };
+
 struct State {
     Clock::time_point next_read{};
     std::array<Member, 6> party{};
     bool ready{};
     bool logged{};
+    Popup popup{Popup::Closed};
+    uint64_t selected{};
 };
 
 unsigned Read16(const uint8_t* p) {
@@ -197,6 +202,7 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         if (level < 1 || level > 100 || max_hp == 0 || hp > max_hp)
             return false;
 
+        member.address = pokemon;
         member.hp = hp;
         member.max_hp = max_hp;
         const unsigned form = record[0x1D] >> 3;
@@ -219,6 +225,62 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
     return true;
 }
 
+const Member* SelectedMember(const State& state) {
+    if (!state.selected)
+        return nullptr;
+    const auto found = std::ranges::find(state.party, state.selected, &Member::address);
+    return found == state.party.end() ? nullptr : &*found;
+}
+
+EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
+    if (!action)
+        return false;
+    auto& state = *static_cast<State*>(instance);
+    const std::string_view name(action);
+    if (name == "party_close") {
+        state.popup = Popup::Closed;
+        state.selected = 0;
+        return true;
+    }
+    if (!state.ready)
+        return false;
+    if (name == "party_menu" && slot >= 0 && static_cast<size_t>(slot) < state.party.size()) {
+        const auto& member = state.party[static_cast<size_t>(slot)];
+        if (!member.address)
+            return false;
+        state.selected = member.address;
+        state.popup = Popup::Menu;
+        return true;
+    }
+    if (name == "party_show_details" && state.popup == Popup::Menu && SelectedMember(state)) {
+        state.popup = Popup::Details;
+        return true;
+    }
+    return false;
+}
+
+void PublishPopup(State& state, const EdenDsmodHostApi& host) {
+    if (state.popup == Popup::Closed)
+        return;
+    const auto* member = SelectedMember(state);
+    if (!member) {
+        state.popup = Popup::Closed;
+        state.selected = 0;
+        return;
+    }
+    host.publish_i64(host.userdata, "party_popup_open", 1);
+    host.publish_text(host.userdata, "party_selected_name", member->name.data());
+    if (state.popup == Popup::Menu) {
+        host.publish_i64(host.userdata, "party_menu_open", 1);
+        return;
+    }
+    host.publish_i64(host.userdata, "party_details_open", 1);
+    host.publish_text(host.userdata, "party_selected_stats", member->details.data());
+    host.publish_text(host.userdata, "party_selected_icon", member->icon.data());
+    host.publish_i64(host.userdata, "party_selected_hp", member->hp);
+    host.publish_i64(host.userdata, "party_selected_max_hp", member->max_hp);
+}
+
 void Sample(void* instance, const EdenDsmodHostApi* host) {
     auto& state = *static_cast<State*>(instance);
     const auto now = Clock::now();
@@ -233,6 +295,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     if (!state.ready)
         return;
     host->publish_i64(host->userdata, "party_ready", 1);
+    PublishPopup(state, *host);
     for (unsigned slot = 0; slot < state.party.size(); ++slot) {
         char key[32];
         const auto& member = state.party[slot];
@@ -267,7 +330,7 @@ const EdenDsmodModuleApi Module{
 
 const EdenDsmodModuleExtensions Extensions{
     EDEN_DSMOD_EXT_VERSION, sizeof(EdenDsmodModuleExtensions), EDEN_DSMOD_EXT_HASH,
-    [](void*, const EdenDsmodHostExtensions*) {}, nullptr, eevee::LoadIcon,
+    [](void*, const EdenDsmodHostExtensions*) {}, PartyAction, eevee::LoadIcon,
 };
 
 } // namespace
