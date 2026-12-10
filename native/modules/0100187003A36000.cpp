@@ -12,7 +12,8 @@
 #include <string_view>
 
 namespace {
-// Eevee 1.0.2: PokePartyGetCount (main + 0x197E20) resolves the field party.
+// PokePartyGetCount resolves the same field-party layout in Eevee 1.0.0 and 1.0.2.
+// The function is at main + 0x197E90 and main + 0x197E20, respectively.
 constexpr uint64_t GameStateGot = 0x15FAD08;
 constexpr uint64_t PlayerDataOffset = 0x98;
 constexpr uint64_t PartyOffset = 0x60;
@@ -21,7 +22,7 @@ constexpr uint64_t MemberAccessorOffset = 0x98;
 constexpr unsigned RecordSize = 260;
 constexpr unsigned StoredSize = 232;
 constexpr unsigned BlockSize = 56;
-constexpr std::string_view Build = "5831EC64D6B696FD";
+constexpr std::array<std::string_view, 2> Builds{"0A3F0D21E67DAD80", "5831EC64D6B696FD"};
 using Record = std::array<uint8_t, RecordSize>;
 using Clock = std::chrono::steady_clock;
 
@@ -218,7 +219,11 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
 const EdenDsmodModuleApi Module{
     EDEN_DSMOD_MODULE_ABI_VERSION, sizeof(EdenDsmodModuleApi), 0, EDEN_DSMOD_MODULE_ABI_HASH,
     0x0100187003A36000, "Eevee party reader", 0,
-    [](const char* build) -> EdenDsmodBool { return build && std::string_view(build).starts_with(Build); },
+    [](const char* build) -> EdenDsmodBool {
+        return build && std::ranges::any_of(Builds, [build](std::string_view id) {
+            return std::string_view(build).starts_with(id);
+        });
+    },
     [](const EdenDsmodHostApi*, const char*) -> void* { return new (std::nothrow) State{}; },
     [](void* instance) { delete static_cast<State*>(instance); },
     Sample,
