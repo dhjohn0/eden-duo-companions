@@ -11,7 +11,7 @@ The companion has six second-screen tabs.
 Build the `dsmod-eevee` target for Android arm64 using the [native module instructions](../../native/README.md). From the repository root, package the compiled module with Python 3. Use the version and minimum runtime in `package.json`.
 
 ```sh
-python tools/build_dualscreen_package.py --package packages/PokemonLetsGoEevee --version 0.2.18 --min-runtime 18 --module android-arm64-v8a=build-native-android/0100187003A36000.so --build-id 0A3F0D21E67DAD80 --build-id 5831EC64D6B696FD --output dist
+python tools/build_dualscreen_package.py --package packages/PokemonLetsGoEevee --version 0.2.19 --min-runtime 18 --module android-arm64-v8a=build-native-android/0100187003A36000.so --build-id 0A3F0D21E67DAD80 --build-id 5831EC64D6B696FD --output dist
 ```
 
 Open **Add-ons → Install → Dual screen mods** for Let's Go, Eevee! and select `dist/0100187003A36000.dsmod.zip`. The live party reader supports the Eevee 1.0.0 and 1.0.2 builds listed above. The package requires Eden Duo runtime 18 or newer. Live storage, Pokédex, inventory, location and trainer data are pending game integration.
