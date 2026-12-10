@@ -337,9 +337,9 @@ inline acnh::Image MoveInfoPanel(std::string_view source) {
                 color = palette.rim;
             else if (edge < 5.0f)
                 color = palette.border;
-            else if (u >= 380.0f + pp_bevel && u <= 493.0f - pp_bevel)
+            else if (u >= 380.0f + pp_bevel && u <= 528.0f - pp_bevel)
                 color = palette.arrow;
-            else if (u >= 353.0f + pp_bevel && u <= 512.0f - pp_bevel)
+            else if (u >= 353.0f + pp_bevel && u <= 547.0f - pp_bevel)
                 color = palette.bevel;
             else
                 color = v < row_center ? palette.light : palette.shadow;
