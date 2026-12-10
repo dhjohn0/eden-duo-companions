@@ -4,7 +4,8 @@
 
 - Use `codex/lets-go-eevee` as the integration branch for the Let's Go, Eevee! companion. Keep `main` for integration with the rest of the project.
 - Give each additional chat its own branch and worktree, based on the current Eevee integration branch. Name the branch `codex/lets-go-eevee-<chat-slug>` and create its checkout under `C:\Users\dhjoh\.codex\worktrees\<chat-slug>\eden-duo-companions`. Attach that checkout to the chat. Verify the checkout, branch and working tree before editing.
-- Commit scoped work to the chat's branch. Bring it onto the integration branch with a merge or cherry-pick, preserving concurrent changes. Fetch before integration and before pushing. Never switch, reset, clean, force-push, or discard changes in another chat's checkout. Stop if a branch or integration conflict requires a decision from its owner.
+- Commit regularly to the chat's branch without waiting for a request. Make a focused commit after each validated milestone in a longer task, and commit the remaining validated work before handing it back. Stage only files changed for the task and use descriptive commit messages.
+- Bring completed work onto the integration branch with a merge or cherry-pick, preserving concurrent changes. Fetch before integration and before pushing. Never switch, reset, clean, force-push, or discard changes in another chat's checkout. Stop if a branch or integration conflict requires a decision from its owner.
 - Keep game dumps, save files, device backups and generated archives out of commits. The primary checkout's ignored `packages/PokemonLetsGoEevee/dumps/` is the shared location for local game inputs. Other chats can read the files there.
 
 ## Thor builds and pushes
