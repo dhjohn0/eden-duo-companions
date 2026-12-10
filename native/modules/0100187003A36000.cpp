@@ -206,8 +206,8 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         ReadNickname(record.data() + 0x40, member.name.data());
         if (!member.name[0])
             std::snprintf(member.name.data(), member.name.size(), "Pokemon #%03u", species);
-        std::snprintf(member.details.data(), member.details.size(), "Lv. %u   HP %u/%u%s",
-                      level, hp, max_hp, index == indices[6] ? "   Partner" : "");
+        std::snprintf(member.details.data(), member.details.size(), "Lv. %u   HP %u/%u",
+                      level, hp, max_hp);
     }
     PartyIndices check{};
     if (!has_member || storage != ResolveStorage(host) ||
