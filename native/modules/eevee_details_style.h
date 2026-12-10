@@ -333,20 +333,16 @@ inline acnh::Image MoveInfoPanel(std::string_view source) {
 
             MoveColor color;
             const float pp_bevel = std::abs(v - row_center) * (58.0f / 102.0f) * 0.78f;
-            const float mirror_bevel = std::abs(v - height / 2.0f) * 0.105f;
             if (edge < 2.5f)
                 color = palette.rim;
             else if (edge < 5.0f)
                 color = palette.border;
-            else if ((u < 500.0f && u >= 380.0f + pp_bevel) ||
-                     u >= width - 32.0f + mirror_bevel)
+            else if (u >= 380.0f + pp_bevel && u <= 493.0f - pp_bevel)
                 color = palette.arrow;
-            else if ((u < 500.0f && u >= 353.0f + pp_bevel) ||
-                     u >= width - 41.0f + mirror_bevel)
+            else if (u >= 353.0f + pp_bevel && u <= 512.0f - pp_bevel)
                 color = palette.bevel;
             else
-                color = v < (u < panel_left ? row_center : height / 2.0f)
-                    ? palette.light : palette.shadow;
+                color = v < row_center ? palette.light : palette.shadow;
 
             auto* pixel = image.At(x, y);
             std::copy(color.begin(), color.end(), pixel);
