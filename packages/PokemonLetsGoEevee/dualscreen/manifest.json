@@ -310,7 +310,7 @@
         {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
         {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "party_detail_to_party"},
         {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:150,106,284536,91B88A,1"},
-        {"type": "label", "text": "Close", "rect": [66, 986, 82, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 82, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
+        {"type": "image", "rect": [47, 989, 38, 38], "src": "module:eevee-folder-close", "tint": "#FFF8EF"},
         {"type": "rect", "rect": [25, 966, 82, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "close_party_details", "on_tap": "party_detail_to_party"}
       ]
     },
@@ -616,7 +616,7 @@
         {"type": "label", "text": "Pokedex", "rect": [576, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
         {"type": "rect", "rect": [498, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_pokedex", "on_tap": "open_pokedex"},
         {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:150,106,623E46,D6969A,1"},
-        {"type": "label", "text": "Close", "rect": [66, 986, 82, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 82, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
+        {"type": "image", "rect": [47, 989, 38, 38], "src": "module:eevee-folder-close", "tint": "#FFF8EF"},
         {"type": "rect", "rect": [25, 966, 82, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "close_exclusives", "on_tap": "open_pokedex"}
       ]
     }

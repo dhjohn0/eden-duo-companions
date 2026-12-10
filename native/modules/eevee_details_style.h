@@ -127,6 +127,25 @@ inline acnh::Image DetailsPanel(std::string_view name) {
     return {};
 }
 
+inline acnh::Image FolderCloseIcon() {
+    acnh::Image image(38, 38);
+    constexpr float center = 19.0f, extent = 11.5f, radius = 2.8f;
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            // Folding the coordinates reduces both diagonals to a single rounded stroke.
+            const float u = std::abs(x + 0.5f - center);
+            const float v = std::abs(y + 0.5f - center);
+            const float projection = std::min((u + v) * 0.5f, extent);
+            const float distance = std::hypot(u - projection, v - projection);
+            const float coverage = std::clamp(radius + 0.5f - distance, 0.0f, 1.0f);
+            auto* pixel = image.At(x, y);
+            pixel[0] = pixel[1] = pixel[2] = 255;
+            pixel[3] = static_cast<uint8_t>(coverage * 255);
+        }
+    }
+    return image;
+}
+
 inline constexpr std::string_view FolderPrefix = "module:eevee-folder:";
 
 // Draw the page edge and front tab as one stroked path. Rear tabs use the same

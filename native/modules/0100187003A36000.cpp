@@ -464,6 +464,11 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee: loaded game font atlas");
             return true;
         }
+        if (source == "module:eevee-folder-close") {
+            const auto image = eevee::FolderCloseIcon();
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
         if (source.starts_with(eevee::FolderPrefix)) {
             const auto image = eevee::FolderTab(source.substr(eevee::FolderPrefix.size()));
             if (image.Empty())
