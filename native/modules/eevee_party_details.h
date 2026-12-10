@@ -10,11 +10,12 @@ struct DetailsText {
     std::vector<uint8_t> personal, move_data;
 };
 
-inline std::vector<uint8_t> ReadDetailsFile(const EdenDsmodHostApi& host, const char* path) {
+inline std::vector<uint8_t> ReadDetailsFile(const EdenDsmodHostApi& host, const char* path,
+                                            size_t max_size = 128 * 1024) {
     if (!host.read_romfs)
         return {};
     const auto size = host.read_romfs(host.userdata, path, 0, nullptr, 0);
-    if (!size || size > 128 * 1024)
+    if (!size || size > max_size)
         return {};
     std::vector<uint8_t> bytes(size);
     if (host.read_romfs(host.userdata, path, 0, bytes.data(), bytes.size()) != bytes.size())
@@ -23,16 +24,17 @@ inline std::vector<uint8_t> ReadDetailsFile(const EdenDsmodHostApi& host, const 
 }
 
 inline void LoadDetailsText(const EdenDsmodHostApi& host, DetailsText& data) {
-    const auto read_text = [&](const char* path, std::vector<std::string>& out) {
+    const auto read_text = [&](const char* path, std::vector<std::string>& out,
+                               size_t max_size = 128 * 1024) {
         if (!out.empty())
             return;
-        const auto bytes = ReadDetailsFile(host, path);
+        const auto bytes = ReadDetailsFile(host, path, max_size);
         if (!bytes.empty())
             sw_text::ReadDat(bytes.data(), bytes.size(), out);
     };
     read_text("romfs:/bin/message/English/common/monsname.dat", data.species);
     read_text("romfs:/bin/message/English/common/wazaname.dat", data.moves);
-    read_text("romfs:/bin/message/English/common/wazainfo.dat", data.move_descriptions);
+    read_text("romfs:/bin/message/English/common/wazainfo.dat", data.move_descriptions, 256 * 1024);
     read_text("romfs:/bin/message/English/common/seikaku.dat", data.natures);
     read_text("romfs:/bin/message/English/common/typename.dat", data.types);
     if (data.personal.empty())

@@ -274,15 +274,23 @@ inline acnh::Image MoveInfoPanel(std::string_view source) {
         return {};
     auto image = RoundedDetailsMask(608, 546, 24.0f);
     const auto fill = MoveTypeColor(type);
-    for (size_t i = 0; i < image.rgba.size(); i += 4)
-        std::copy(fill.begin(), fill.end(), image.rgba.begin() + i);
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            auto* pixel = image.At(x, y);
+            constexpr std::array<float, 3> shadow{92, 110, 113};
+            for (size_t c = 0; c < shadow.size(); ++c)
+                pixel[c] = static_cast<uint8_t>(y < image.h / 2
+                    ? std::lerp(float(fill[c]), 255.0f, 0.17f)
+                    : std::lerp(float(fill[c]), shadow[c], 0.09f));
+        }
+    }
     return image;
 }
 
 inline acnh::Image MoveCategoryIcon(unsigned category) {
     acnh::Image image(44, 44);
     using RGB = std::array<uint8_t, 3>;
-    constexpr std::array<RGB, 3> colors{{{167, 66, 45}, {59, 84, 150}, {84, 104, 111}}};
+    constexpr std::array<RGB, 3> colors{{{84, 104, 111}, {167, 66, 45}, {59, 84, 150}}};
     if (category >= colors.size())
         return {};
     const auto color = colors[category];
@@ -292,9 +300,9 @@ inline acnh::Image MoveCategoryIcon(unsigned category) {
             const float radius = std::hypot(u, v);
             const float angle = std::atan2(v, u);
             float edge;
-            if (category == 0)
+            if (category == 1)
                 edge = 13.0f + 6.0f * std::cos(angle * 8) - radius;
-            else if (category == 1)
+            else if (category == 2)
                 edge = std::max(2.2f - std::abs(radius - 8.0f), 2.4f - std::abs(radius - 16.0f));
             else
                 edge = std::max({4.0f - std::hypot(u + 13.0f, v), 4.0f - radius,
