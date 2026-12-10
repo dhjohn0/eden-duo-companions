@@ -2,7 +2,7 @@
 
 The companion has six second-screen tabs.
 
-- **Party** shows your active field party in order, including names, levels, HP and the partner marker. It refreshes during play without requiring a save. Battles may update a separate copy of the team until you return to the field.
+- **Party** shows your active field party in order, including names, levels, current and maximum HP, and the partner marker. Species icons load from the running gameís RomFS, and the cardís HP bar tracks current HP. It refreshes during play without requiring a save. Battles may update a separate copy of the team until you return to the field.
 - **Box** and **Bag** show how to reach the relevant game menus.
 - **Pok√©dex** links to **Exclusives**, which lists encounter locations for Eevee-exclusive base species and Pikachu-exclusive families for trade planning.
 - **Map** lists Kanto gym destinations in badge order.

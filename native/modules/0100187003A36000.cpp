@@ -2,6 +2,8 @@
 
 #include "core/mods/dsmod_module_abi.h"
 
+#include "eevee_party_icons.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -34,6 +36,9 @@ using Clock = std::chrono::steady_clock;
 struct Member {
     std::array<char, 49> name{};
     std::array<char, 48> details{};
+    std::array<char, 24> icon{};
+    unsigned hp{};
+    unsigned max_hp{};
 };
 
 struct State {
@@ -192,6 +197,12 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         if (level < 1 || level > 100 || max_hp == 0 || hp > max_hp)
             return false;
 
+        member.hp = hp;
+        member.max_hp = max_hp;
+        const unsigned form = record[0x1D] >> 3;
+        const unsigned gender = (record[0x1D] >> 1) & 3;
+        std::snprintf(member.icon.data(), member.icon.size(), "module:eevee:%03u_%02u%c",
+                      species, form, "mfns"[gender]);
         ReadNickname(record.data() + 0x40, member.name.data());
         if (!member.name[0])
             std::snprintf(member.name.data(), member.name.size(), "Pokemon #%03u", species);
@@ -229,12 +240,20 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         host->publish_text(host->userdata, key, member.name.data());
         std::snprintf(key, sizeof(key), "party_details_%u", slot);
         host->publish_text(host->userdata, key, member.details.data());
+        if (!member.max_hp)
+            continue;
+        std::snprintf(key, sizeof(key), "party_icon_%u", slot);
+        host->publish_text(host->userdata, key, member.icon.data());
+        std::snprintf(key, sizeof(key), "party_hp_%u", slot);
+        host->publish_i64(host->userdata, key, member.hp);
+        std::snprintf(key, sizeof(key), "party_max_hp_%u", slot);
+        host->publish_i64(host->userdata, key, member.max_hp);
     }
 }
 
 const EdenDsmodModuleApi Module{
     EDEN_DSMOD_MODULE_ABI_VERSION, sizeof(EdenDsmodModuleApi), 0, EDEN_DSMOD_MODULE_ABI_HASH,
-    0x0100187003A36000, "Eevee party reader", 0,
+    0x0100187003A36000, "Eevee party reader", EDEN_DSMOD_CAP_EXTENSIONS | EDEN_DSMOD_CAP_ROMFS_READ,
     [](const char* build) -> EdenDsmodBool {
         return build && std::ranges::any_of(Builds, [build](std::string_view id) {
             return std::string_view(build).starts_with(id);
@@ -246,9 +265,19 @@ const EdenDsmodModuleApi Module{
     [](void*, const EdenDsmodHostApi*) {},
 };
 
+const EdenDsmodModuleExtensions Extensions{
+    EDEN_DSMOD_EXT_VERSION, sizeof(EdenDsmodModuleExtensions), EDEN_DSMOD_EXT_HASH,
+    nullptr, nullptr, eevee::LoadIcon,
+};
+
 } // namespace
 
 extern "C" __attribute__((visibility("default"))) const EdenDsmodModuleApi*
 eden_dsmod_get_module(uint32_t version, uint64_t hash) {
     return version == Module.abi_version && hash == Module.abi_hash ? &Module : nullptr;
+}
+
+extern "C" __attribute__((visibility("default"))) const EdenDsmodModuleExtensions*
+eden_dsmod_get_extensions(uint32_t version, uint64_t hash) {
+    return version == Extensions.version && hash == Extensions.abi_hash ? &Extensions : nullptr;
 }
