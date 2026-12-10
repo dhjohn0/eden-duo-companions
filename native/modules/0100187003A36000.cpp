@@ -299,6 +299,7 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     };
     if (state.popup == Popup::Menu) {
         host.publish_i64(host.userdata, "party_popup_open", 1);
+        host.publish_i64(host.userdata, "party_menu_open", 1);
         text("party_selected_name", member->name.data());
         return;
     }
