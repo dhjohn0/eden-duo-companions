@@ -7,6 +7,7 @@ build/
 out/
 # Local inputs for the generators (your own game files and data derived from them)
 p5r-work/
+/packages/PokemonLetsGoEevee/dumps/
 romfs/
 legacy/
 # Python

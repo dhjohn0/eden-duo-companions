@@ -1,0 +1,351 @@
+{
+  "format": 1,
+  "title_id": "0100187003A36000",
+  "name": "Pokemon: Let's Go, Eevee! Companion",
+  "min_runtime": 18,
+  "canvas_w": 960,
+  "canvas_h": 540,
+  "background": "#231A19",
+  "flags": {
+    "badge_boulder": 0,
+    "badge_cascade": 0,
+    "badge_thunder": 0,
+    "badge_rainbow": 0,
+    "badge_soul": 0,
+    "badge_marsh": 0,
+    "badge_volcano": 0,
+    "badge_earth": 0
+  },
+  "persist_flags": [
+    "badge_boulder",
+    "badge_cascade",
+    "badge_thunder",
+    "badge_rainbow",
+    "badge_soul",
+    "badge_marsh",
+    "badge_volcano",
+    "badge_earth"
+  ],
+  "actions": {
+    "open_exclusives": {
+      "kind": "page",
+      "page": "exclusives"
+    },
+    "badge_boulder": {
+      "kind": "flag",
+      "flag": "badge_boulder"
+    },
+    "badge_cascade": {
+      "kind": "flag",
+      "flag": "badge_cascade"
+    },
+    "badge_thunder": {
+      "kind": "flag",
+      "flag": "badge_thunder"
+    },
+    "badge_rainbow": {
+      "kind": "flag",
+      "flag": "badge_rainbow"
+    },
+    "badge_soul": {
+      "kind": "flag",
+      "flag": "badge_soul"
+    },
+    "badge_marsh": {
+      "kind": "flag",
+      "flag": "badge_marsh"
+    },
+    "badge_volcano": {
+      "kind": "flag",
+      "flag": "badge_volcano"
+    },
+    "badge_earth": {
+      "kind": "flag",
+      "flag": "badge_earth"
+    },
+    "open_party": {
+      "kind": "page",
+      "page": "party"
+    },
+    "open_box": {
+      "kind": "page",
+      "page": "box"
+    },
+    "open_pokedex": {
+      "kind": "page",
+      "page": "pokedex"
+    },
+    "open_bag": {
+      "kind": "page",
+      "page": "bag"
+    },
+    "open_map": {
+      "kind": "page",
+      "page": "map"
+    },
+    "open_trainer": {
+      "kind": "page",
+      "page": "trainer"
+    },
+    "open_box_shortcut": {
+      "kind": "page",
+      "page": "box"
+    },
+    "open_trainer_shortcut": {
+      "kind": "page",
+      "page": "trainer"
+    }
+  },
+  "pages": [
+    {
+      "id": "party",
+      "title": "Party",
+      "widgets": [
+        {"type": "label", "text": "LET'S GO, EEVEE!", "rect": [24,16,500,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 500, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "open_party", "text": "Party", "rect": [24,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#FFCC87", "color": "#231A19", "on_tap": "open_party"},
+        {"type": "button", "id": "open_box", "text": "Box", "rect": [178,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_box"},
+        {"type": "button", "id": "open_pokedex", "text": "Pokedex", "rect": [332,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_pokedex"},
+        {"type": "button", "id": "open_bag", "text": "Bag", "rect": [486,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_bag"},
+        {"type": "button", "id": "open_map", "text": "Map", "rect": [640,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_map"},
+        {"type": "button", "id": "open_trainer", "text": "Trainer Card", "rect": [794,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_trainer"},
+        {"type": "label", "text": "Party", "rect": [24,111,870,0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 870, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Live party data is unavailable.", "rect": [24,148,900,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 900, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [24,193,447,190], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "View your team", "rect": [40,210,415,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Open Party from the field menu.", "rect": [40,251,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Select a Pokemon to check its summary.", "rect": [40,282,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Your active team holds up to six Pokemon.", "rect": [40,313,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [489,193,447,190], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Switch team members", "rect": [505,210,415,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Open the Pokemon Box from the Bag.", "rect": [505,251,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Choose a stored Pokemon to add to your team.", "rect": [505,282,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "open_box_shortcut", "text": "Box guide", "rect": [505,401,180,44], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_box_shortcut"}
+      ]
+    },
+    {
+      "id": "box",
+      "title": "Box",
+      "widgets": [
+        {"type": "label", "text": "LET'S GO, EEVEE!", "rect": [24,16,500,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 500, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "open_party", "text": "Party", "rect": [24,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_party"},
+        {"type": "button", "id": "open_box", "text": "Box", "rect": [178,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#FFCC87", "color": "#231A19", "on_tap": "open_box"},
+        {"type": "button", "id": "open_pokedex", "text": "Pokedex", "rect": [332,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_pokedex"},
+        {"type": "button", "id": "open_bag", "text": "Bag", "rect": [486,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_bag"},
+        {"type": "button", "id": "open_map", "text": "Map", "rect": [640,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_map"},
+        {"type": "button", "id": "open_trainer", "text": "Trainer Card", "rect": [794,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_trainer"},
+        {"type": "label", "text": "Pokemon Box", "rect": [24,111,870,0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 870, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Live storage data is unavailable.", "rect": [24,148,900,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 900, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [24,193,447,190], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Find your catches", "rect": [40,210,415,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Open Bag, then select Pokemon Box.", "rect": [40,251,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "The Box is available from the field menu.", "rect": [40,282,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [489,193,447,190], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Organize your collection", "rect": [505,210,415,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Select a Pokemon to review its summary.", "rect": [505,251,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Use the Box menu to move it into the party.", "rect": [505,282,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2}
+      ]
+    },
+    {
+      "id": "pokedex",
+      "title": "Pokedex",
+      "widgets": [
+        {"type": "label", "text": "LET'S GO, EEVEE!", "rect": [24,16,500,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 500, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "open_party", "text": "Party", "rect": [24,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_party"},
+        {"type": "button", "id": "open_box", "text": "Box", "rect": [178,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_box"},
+        {"type": "button", "id": "open_pokedex", "text": "Pokedex", "rect": [332,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#FFCC87", "color": "#231A19", "on_tap": "open_pokedex"},
+        {"type": "button", "id": "open_bag", "text": "Bag", "rect": [486,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_bag"},
+        {"type": "button", "id": "open_map", "text": "Map", "rect": [640,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_map"},
+        {"type": "button", "id": "open_trainer", "text": "Trainer Card", "rect": [794,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_trainer"},
+        {"type": "label", "text": "Pokedex", "rect": [24,111,870,0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 870, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Seen and caught data is unavailable.", "rect": [24,148,900,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 900, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [24,193,447,190], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "View your registrations", "rect": [40,210,415,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Open Pokedex from the field menu.", "rect": [40,251,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Select a species to view its entry.", "rect": [40,282,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [489,193,447,190], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Version exclusives", "rect": [505,210,415,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Find Eevee encounters and plan trades", "rect": [505,251,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "for Pikachu-exclusive families.", "rect": [505,282,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "open_exclusives", "text": "Exclusives", "rect": [505,401,180,44], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_exclusives"}
+      ]
+    },
+    {
+      "id": "bag",
+      "title": "Bag",
+      "widgets": [
+        {"type": "label", "text": "LET'S GO, EEVEE!", "rect": [24,16,500,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 500, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "open_party", "text": "Party", "rect": [24,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_party"},
+        {"type": "button", "id": "open_box", "text": "Box", "rect": [178,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_box"},
+        {"type": "button", "id": "open_pokedex", "text": "Pokedex", "rect": [332,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_pokedex"},
+        {"type": "button", "id": "open_bag", "text": "Bag", "rect": [486,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#FFCC87", "color": "#231A19", "on_tap": "open_bag"},
+        {"type": "button", "id": "open_map", "text": "Map", "rect": [640,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_map"},
+        {"type": "button", "id": "open_trainer", "text": "Trainer Card", "rect": [794,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_trainer"},
+        {"type": "label", "text": "Bag", "rect": [24,111,870,0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 870, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Live inventory and quantities are unavailable.", "rect": [24,148,900,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 900, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [24,193,447,190], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Items and pockets", "rect": [40,210,415,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Open Bag from the field menu.", "rect": [40,251,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Use the pockets to find medicine, TMs, ", "rect": [40,282,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "and items you can use while catching.", "rect": [40,313,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [489,193,447,190], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Key items and storage", "rect": [505,210,415,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Look in the Bag for the Pokemon Box.", "rect": [505,251,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Open Town Map from the field menu.", "rect": [505,282,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2}
+      ]
+    },
+    {
+      "id": "map",
+      "title": "Map",
+      "widgets": [
+        {"type": "label", "text": "LET'S GO, EEVEE!", "rect": [24,16,500,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 500, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "open_party", "text": "Party", "rect": [24,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_party"},
+        {"type": "button", "id": "open_box", "text": "Box", "rect": [178,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_box"},
+        {"type": "button", "id": "open_pokedex", "text": "Pokedex", "rect": [332,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_pokedex"},
+        {"type": "button", "id": "open_bag", "text": "Bag", "rect": [486,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_bag"},
+        {"type": "button", "id": "open_map", "text": "Map", "rect": [640,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#FFCC87", "color": "#231A19", "on_tap": "open_map"},
+        {"type": "button", "id": "open_trainer", "text": "Trainer Card", "rect": [794,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_trainer"},
+        {"type": "label", "text": "Kanto gym destinations", "rect": [24,111,900,0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 900, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Gym guide in badge order. Open Town Map in-game for your location.", "rect": [24,148,900,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 900, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [24,184,447,62], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Pewter City", "rect": [37,193,421,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Brock / Boulder Badge", "rect": [37,220,421,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [489,184,447,62], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Cerulean City", "rect": [502,193,421,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Misty / Cascade Badge", "rect": [502,220,421,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [24,256,447,62], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Vermilion City", "rect": [37,265,421,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Lt. Surge / Thunder Badge", "rect": [37,292,421,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [489,256,447,62], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Celadon City", "rect": [502,265,421,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Erika / Rainbow Badge", "rect": [502,292,421,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [24,328,447,62], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Fuchsia City", "rect": [37,337,421,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Koga / Soul Badge", "rect": [37,364,421,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [489,328,447,62], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Saffron City", "rect": [502,337,421,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Sabrina / Marsh Badge", "rect": [502,364,421,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [24,400,447,62], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Cinnabar Island", "rect": [37,409,421,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Blaine / Volcano Badge", "rect": [37,436,421,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [489,400,447,62], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Viridian City", "rect": [502,409,421,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Giovanni / Earth Badge", "rect": [502,436,421,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 421, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "open_trainer_shortcut", "text": "Badge tracker", "rect": [24,474,205,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_trainer_shortcut"}
+      ]
+    },
+    {
+      "id": "trainer",
+      "title": "Trainer Card",
+      "widgets": [
+        {"type": "label", "text": "LET'S GO, EEVEE!", "rect": [24,16,500,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 500, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "open_party", "text": "Party", "rect": [24,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_party"},
+        {"type": "button", "id": "open_box", "text": "Box", "rect": [178,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_box"},
+        {"type": "button", "id": "open_pokedex", "text": "Pokedex", "rect": [332,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_pokedex"},
+        {"type": "button", "id": "open_bag", "text": "Bag", "rect": [486,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_bag"},
+        {"type": "button", "id": "open_map", "text": "Map", "rect": [640,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_map"},
+        {"type": "button", "id": "open_trainer", "text": "Trainer Card", "rect": [794,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#FFCC87", "color": "#231A19", "on_tap": "open_trainer"},
+        {"type": "label", "text": "Trainer Card", "rect": [24,107,440,0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 440, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Tap each badge to track it. Find your trainer details on the in-game Save screen.", "rect": [24,132,912,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 912, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [24,159,447,86], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Pewter City", "rect": [37,169,282,0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Brock / Rock", "rect": [37,196,282,0], "text_scale": 2, "color": "#FFCC87", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Bring a Grass or Water type.", "rect": [37,220,282,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "badge_boulder", "text": "Boulder", "rect": [324,168,134,48], "text_scale": 2, "color": "#FFF2E3", "bg": "#543A32", "border": 0, "pill": true, "on_tap": "badge_boulder"},
+        {"type": "label", "text": "Earned", "rect": [324,223,134,0], "text_scale": 2, "color": "#BDE2AD", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "@flag:badge_boulder"},
+        {"type": "label", "text": "Pending", "rect": [324,223,134,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "!@flag:badge_boulder"},
+        {"type": "rect", "rect": [489,159,447,86], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Cerulean City", "rect": [502,169,282,0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Misty / Water", "rect": [502,196,282,0], "text_scale": 2, "color": "#FFCC87", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Bring a Lv. 15+ Pokemon.", "rect": [502,220,282,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "badge_cascade", "text": "Cascade", "rect": [789,168,134,48], "text_scale": 2, "color": "#FFF2E3", "bg": "#543A32", "border": 0, "pill": true, "on_tap": "badge_cascade"},
+        {"type": "label", "text": "Earned", "rect": [789,223,134,0], "text_scale": 2, "color": "#BDE2AD", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "@flag:badge_cascade"},
+        {"type": "label", "text": "Pending", "rect": [789,223,134,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "!@flag:badge_cascade"},
+        {"type": "rect", "rect": [24,248,447,86], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Vermilion City", "rect": [37,258,282,0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Lt. Surge / Electric", "rect": [37,285,282,0], "text_scale": 2, "color": "#FFCC87", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Use Chop Down at the entrance.", "rect": [37,309,282,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "badge_thunder", "text": "Thunder", "rect": [324,257,134,48], "text_scale": 2, "color": "#FFF2E3", "bg": "#543A32", "border": 0, "pill": true, "on_tap": "badge_thunder"},
+        {"type": "label", "text": "Earned", "rect": [324,312,134,0], "text_scale": 2, "color": "#BDE2AD", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "@flag:badge_thunder"},
+        {"type": "label", "text": "Pending", "rect": [324,312,134,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "!@flag:badge_thunder"},
+        {"type": "rect", "rect": [489,248,447,86], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Celadon City", "rect": [502,258,282,0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Erika / Grass", "rect": [502,285,282,0], "text_scale": 2, "color": "#FFCC87", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Show your partner Eevee.", "rect": [502,309,282,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "badge_rainbow", "text": "Rainbow", "rect": [789,257,134,48], "text_scale": 2, "color": "#FFF2E3", "bg": "#543A32", "border": 0, "pill": true, "on_tap": "badge_rainbow"},
+        {"type": "label", "text": "Earned", "rect": [789,312,134,0], "text_scale": 2, "color": "#BDE2AD", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "@flag:badge_rainbow"},
+        {"type": "label", "text": "Pending", "rect": [789,312,134,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "!@flag:badge_rainbow"},
+        {"type": "rect", "rect": [24,337,447,86], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Fuchsia City", "rect": [37,347,282,0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Koga / Poison", "rect": [37,374,282,0], "text_scale": 2, "color": "#FFCC87", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Catch 50 different species.", "rect": [37,398,282,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "badge_soul", "text": "Soul", "rect": [324,346,134,48], "text_scale": 2, "color": "#FFF2E3", "bg": "#543A32", "border": 0, "pill": true, "on_tap": "badge_soul"},
+        {"type": "label", "text": "Earned", "rect": [324,401,134,0], "text_scale": 2, "color": "#BDE2AD", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "@flag:badge_soul"},
+        {"type": "label", "text": "Pending", "rect": [324,401,134,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "!@flag:badge_soul"},
+        {"type": "rect", "rect": [489,337,447,86], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Saffron City", "rect": [502,347,282,0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Sabrina / Psychic", "rect": [502,374,282,0], "text_scale": 2, "color": "#FFCC87", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Clear Silph Co. and bring a Lv. 45+.", "rect": [502,398,282,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "badge_marsh", "text": "Marsh", "rect": [789,346,134,48], "text_scale": 2, "color": "#FFF2E3", "bg": "#543A32", "border": 0, "pill": true, "on_tap": "badge_marsh"},
+        {"type": "label", "text": "Earned", "rect": [789,401,134,0], "text_scale": 2, "color": "#BDE2AD", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "@flag:badge_marsh"},
+        {"type": "label", "text": "Pending", "rect": [789,401,134,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "!@flag:badge_marsh"},
+        {"type": "rect", "rect": [24,426,447,86], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Cinnabar Island", "rect": [37,436,282,0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Blaine / Fire", "rect": [37,463,282,0], "text_scale": 2, "color": "#FFCC87", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Find the Secret Key in the Mansion.", "rect": [37,487,282,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "badge_volcano", "text": "Volcano", "rect": [324,435,134,48], "text_scale": 2, "color": "#FFF2E3", "bg": "#543A32", "border": 0, "pill": true, "on_tap": "badge_volcano"},
+        {"type": "label", "text": "Earned", "rect": [324,490,134,0], "text_scale": 2, "color": "#BDE2AD", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "@flag:badge_volcano"},
+        {"type": "label", "text": "Pending", "rect": [324,490,134,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "!@flag:badge_volcano"},
+        {"type": "rect", "rect": [489,426,447,86], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Viridian City", "rect": [502,436,282,0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Giovanni / Ground", "rect": [502,463,282,0], "text_scale": 2, "color": "#FFCC87", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Earn 7 badges and visit Oak.", "rect": [502,487,282,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 282, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "badge_earth", "text": "Earth", "rect": [789,435,134,48], "text_scale": 2, "color": "#FFF2E3", "bg": "#543A32", "border": 0, "pill": true, "on_tap": "badge_earth"},
+        {"type": "label", "text": "Earned", "rect": [789,490,134,0], "text_scale": 2, "color": "#BDE2AD", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "@flag:badge_earth"},
+        {"type": "label", "text": "Pending", "rect": [789,490,134,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 134, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "!@flag:badge_earth"}
+      ]
+    },
+    {
+      "id": "exclusives",
+      "title": "Exclusives",
+      "widgets": [
+        {"type": "label", "text": "LET'S GO, EEVEE!", "rect": [24,16,500,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 500, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "button", "id": "open_party", "text": "Party", "rect": [24,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_party"},
+        {"type": "button", "id": "open_box", "text": "Box", "rect": [178,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_box"},
+        {"type": "button", "id": "open_pokedex", "text": "Pokedex", "rect": [332,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#FFCC87", "color": "#231A19", "on_tap": "open_pokedex"},
+        {"type": "button", "id": "open_bag", "text": "Bag", "rect": [486,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_bag"},
+        {"type": "button", "id": "open_map", "text": "Map", "rect": [640,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_map"},
+        {"type": "button", "id": "open_trainer", "text": "Trainer Card", "rect": [794,52,142,42], "text_scale": 2, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_trainer"},
+        {"type": "label", "text": "Version exclusives", "rect": [24,109,800,0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 800, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Find Eevee encounters and plan trades for the other edition.", "rect": [24,138,850,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 850, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [24,171,447,342], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Wild in Eevee", "rect": [40,186,415,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Bellsprout", "rect": [40,221,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Route 1", "rect": [40,238,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Ekans", "rect": [40,267,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Routes 3 and 4", "rect": [40,285,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Vulpix", "rect": [40,314,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Routes 5 through 8", "rect": [40,331,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Meowth", "rect": [40,360,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Routes 24 and 25", "rect": [40,378,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Koffing", "rect": [40,407,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Power Plant or Pokemon Mansion", "rect": [40,424,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Pinsir", "rect": [40,453,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Routes 14 and 15", "rect": [40,470,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "rect", "rect": [489,171,447,342], "bg": "#392826", "frame": 0},
+        {"type": "label", "text": "Pikachu edition families", "rect": [505,186,415,0], "text_scale": 3, "color": "#FFCC87", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Oddish", "rect": [505,221,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Gloom / Vileplume", "rect": [505,238,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Sandshrew", "rect": [505,267,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Sandslash", "rect": [505,285,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Growlithe", "rect": [505,314,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Arcanine", "rect": [505,331,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Mankey", "rect": [505,360,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Primeape", "rect": [505,378,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Grimer", "rect": [505,407,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Muk", "rect": [505,424,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Scyther", "rect": [505,453,415,0], "text_scale": 2, "color": "#FFF2E3", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"type": "label", "text": "Trade with a Pikachu player", "rect": [505,470,415,0], "text_scale": 2, "color": "#E2C0A8", "wrap_width": 415, "max_lines": 1, "fit_text": true, "text_min_scale": 2}
+      ]
+    }
+  ]
+}
