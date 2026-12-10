@@ -268,20 +268,46 @@ inline std::array<uint8_t, 3> MoveTypeColor(unsigned type) {
 inline constexpr std::string_view MoveInfoPrefix = "module:eevee-move-info:";
 
 inline acnh::Image MoveInfoPanel(std::string_view source) {
-    unsigned type{};
-    const auto [end, error] = std::from_chars(source.data(), source.data() + source.size(), type);
-    if (error != std::errc{} || end != source.data() + source.size() || type >= 18)
+    const auto separator = source.find(',');
+    if (separator == source.npos)
         return {};
-    auto image = RoundedDetailsMask(608, 546, 24.0f);
+    unsigned type{}, row{};
+    const auto middle = source.data() + separator;
+    const auto end = source.data() + source.size();
+    const auto [type_end, type_error] = std::from_chars(source.data(), middle, type);
+    const auto [row_end, row_error] = std::from_chars(middle + 1, end, row);
+    if (type_error != std::errc{} || type_end != middle || row_error != std::errc{} ||
+        row_end != end || type >= 18 || row >= 4)
+        return {};
+
+    constexpr int bridge = 50, height = 546;
+    constexpr float radius = 24.0f;
+    acnh::Image image(608 + bridge, height);
+    const float center = 76.0f + row * 130.0f;
     const auto fill = MoveTypeColor(type);
     for (int y = 0; y < image.h; ++y) {
         for (int x = 0; x < image.w; ++x) {
+            const float u = x + 0.5f, v = y + 0.5f;
+            const float dx = u - std::clamp(u, bridge + radius, image.w - radius);
+            const float dy = v - std::clamp(v, radius, image.h - radius);
+            const float panel = radius - std::hypot(dx, dy);
+            const float t = std::clamp(u / (bridge + 14.0f), 0.0f, 1.0f);
+            const float shoulder = t * t * (3.0f - 2.0f * t);
+            const float link = u < bridge + 14.0f
+                ? 38.0f + shoulder * 28.0f - std::abs(v - center) : -1.0f;
+            const float edge = std::max(panel, link);
+            if (edge <= -0.5f)
+                continue;
             auto* pixel = image.At(x, y);
             constexpr std::array<float, 3> shadow{92, 110, 113};
-            for (size_t c = 0; c < shadow.size(); ++c)
-                pixel[c] = static_cast<uint8_t>(y < image.h / 2
-                    ? std::lerp(float(fill[c]), 255.0f, 0.17f)
-                    : std::lerp(float(fill[c]), shadow[c], 0.09f));
+            // Ease from the row's shade to the panel's shade across the bridge.
+            const float upper = std::lerp(float(v < center), float(v < height / 2.0f), shoulder);
+            for (size_t c = 0; c < shadow.size(); ++c) {
+                const float light = std::lerp(float(fill[c]), 255.0f, 0.17f);
+                const float dark = std::lerp(float(fill[c]), shadow[c], 0.09f);
+                pixel[c] = static_cast<uint8_t>(std::lerp(dark, light, upper));
+            }
+            pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
         }
     }
     return image;

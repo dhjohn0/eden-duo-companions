@@ -41,6 +41,7 @@ struct Member {
     std::array<char, 48> details{};
     std::array<char, 24> icon{};
     std::array<unsigned, 4> moves{}, move_pp{}, move_pp_ups{};
+    uint32_t record_seed{};
     unsigned combat_power{};
     std::array<unsigned, 5> stats{};
     uint32_t trainer_id{};
@@ -60,7 +61,13 @@ struct State {
     uint64_t selected{};
     int64_t details_tab{};
     int64_t detail_move{-1};
-    bool show_swap_hint{};
+    struct MoveSwap {
+        int64_t source{-1}, destination{-1};
+        uint32_t seed{};
+        std::array<unsigned, 4> moves{};
+    } swap;
+    const char* swap_message{};
+    EdenDsmodHostWriteApi writer{};
     eevee::DetailsText detail_text;
     Clock::time_point next_text_read{};
     std::mutex font_mutex;
@@ -79,26 +86,56 @@ void XorWords(std::span<uint8_t> bytes, uint32_t seed) {
     }
 }
 
-Record DecodeRecord(Record decrypted, bool encrypted) {
+uint32_t RecordSeed(const Record& record) {
+    return Read16(record.data()) | (uint32_t(Read16(record.data() + 2)) << 16);
+}
+
+std::string_view BlockOrder(uint32_t seed) {
     // Each row maps a logical block to its position in the encrypted record.
     constexpr std::array<std::string_view, 24> blocks{
         "0123", "0132", "0213", "0312", "0231", "0321", "1023", "1032",
         "2013", "3012", "2031", "3021", "1203", "1302", "2103", "3102",
         "2301", "3201", "1230", "1320", "2130", "3120", "2310", "3210",
     };
-    const uint32_t seed = Read16(decrypted.data()) |
-                          (uint32_t(Read16(decrypted.data() + 2)) << 16);
+    return blocks[((seed >> 13) & 31) % blocks.size()];
+}
+
+Record DecodeRecord(Record raw, bool encrypted) {
+    const auto seed = RecordSeed(raw);
     if (encrypted) {
-        XorWords(std::span{decrypted}.subspan(8, StoredSize - 8), seed);
-        XorWords(std::span{decrypted}.subspan(StoredSize), seed);
+        XorWords(std::span{raw}.subspan(8, StoredSize - 8), seed);
+        XorWords(std::span{raw}.subspan(StoredSize), seed);
     }
-    Record result = decrypted;
-    const auto order = blocks[((seed >> 13) & 31) % blocks.size()];
+    Record result = raw;
+    const auto order = BlockOrder(seed);
     for (unsigned block = 0; block < order.size(); ++block) {
-        std::copy_n(decrypted.begin() + 8 + BlockSize * (order[block] - '0'), BlockSize,
+        std::copy_n(raw.begin() + 8 + BlockSize * (order[block] - '0'), BlockSize,
                     result.begin() + 8 + BlockSize * block);
     }
     return result;
+}
+
+uint16_t RecordChecksum(const Record& record) {
+    uint16_t checksum = 0;
+    for (unsigned i = 8; i < StoredSize; i += 2)
+        checksum += Read16(record.data() + i);
+    return checksum;
+}
+
+Record EncodeCore(Record record, bool encrypted) {
+    const auto checksum = RecordChecksum(record);
+    record[6] = uint8_t(checksum);
+    record[7] = uint8_t(checksum >> 8);
+    const auto seed = RecordSeed(record);
+    const auto order = BlockOrder(seed);
+    Record raw = record;
+    for (unsigned block = 0; block < order.size(); ++block) {
+        std::copy_n(record.begin() + 8 + BlockSize * block, BlockSize,
+                    raw.begin() + 8 + BlockSize * (order[block] - '0'));
+    }
+    if (encrypted)
+        XorWords(std::span{raw}.subspan(8, StoredSize - 8), seed);
+    return raw;
 }
 
 void ReadNickname(const uint8_t* bytes, char* out) {
@@ -203,11 +240,8 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         Record record{};
         if (!ReadMember(host, pokemon, record))
             return false;
-        uint16_t checksum = 0;
-        for (unsigned i = 8; i < StoredSize; i += 2)
-            checksum += Read16(record.data() + i);
         const unsigned species = Read16(record.data() + 8);
-        if (checksum != Read16(record.data() + 6) || species == 0)
+        if (RecordChecksum(record) != Read16(record.data() + 6) || species == 0)
             return false;
         has_member = true;
         const unsigned level = record[0xEC];
@@ -217,6 +251,7 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
             return false;
 
         member.address = pokemon;
+        member.record_seed = RecordSeed(record);
         member.hp = hp;
         member.max_hp = max_hp;
         member.species = species;
@@ -259,6 +294,84 @@ const Member* SelectedMember(const State& state) {
     return found == state.party.end() ? nullptr : &*found;
 }
 
+bool SwapLiveMoves(const State& state, const EdenDsmodHostApi& host, const Member& member) {
+    const auto& swap = state.swap;
+    if (!state.writer.write_batch || swap.source < 0 || swap.destination < 0 ||
+        swap.source >= 4 || swap.destination >= 4 || swap.source == swap.destination ||
+        member.record_seed != swap.seed || member.moves != swap.moves ||
+        !member.moves[swap.source] || !member.moves[swap.destination])
+        return false;
+
+    // Compare the live pointer chain and complete core inside the suspended guest
+    // batch. No write is applied if the Pokémon moved, changed, or was replaced.
+    std::array<EdenDsmodWriteOp, 16> ops{};
+    size_t count = 0;
+    const auto add_op = [&](uint64_t address, uint32_t size, const void* expected, const void* value) {
+        ops[count++] = {address, size, 0, expected, value};
+    };
+    std::array<uint64_t, 9> pointers{};
+    size_t pointer_count = 0;
+    const auto guard_pointer = [&](uint64_t address) -> uint64_t {
+        const auto pointer = ReadPointer(host, address);
+        if (pointer) {
+            pointers[pointer_count] = pointer;
+            add_op(address, sizeof(pointer), &pointers[pointer_count], &pointers[pointer_count]);
+            ++pointer_count;
+        }
+        return pointer;
+    };
+    const auto got = guard_pointer(host.main_base + GameStateGot);
+    const auto game = got ? guard_pointer(got) : 0;
+    const auto player = game ? guard_pointer(game + PlayerDataOffset) : 0;
+    const auto owner = player ? guard_pointer(player + PlayerStorageOwnerOffset) : 0;
+    const auto storage = owner ? guard_pointer(owner + StorageOffset) : 0;
+    const auto header = storage ? guard_pointer(storage + StorageHeaderOffset) : 0;
+    PartyIndices indices{};
+    if (!header || !host.read_memory(host.userdata, header + PartyIndicesOffset,
+                                      indices.data(), sizeof(indices)) ||
+        indices.back() > StorageCapacity)
+        return false;
+    add_op(header + PartyIndicesOffset, sizeof(indices), &indices, &indices);
+    bool found = false;
+    for (unsigned slot = 0; slot < state.party.size(); ++slot) {
+        if (state.party[slot].address != member.address || indices[slot] >= indices.back())
+            continue;
+        const auto address = storage + StorageMembersOffset + indices[slot] * sizeof(uint64_t);
+        found = guard_pointer(address) == member.address;
+        break;
+    }
+    if (!found)
+        return false;
+
+    const auto accessor = guard_pointer(member.address + MemberAccessorOffset);
+    AccessorData data{};
+    constexpr auto accessor_bytes = offsetof(AccessorData, encrypted) + 1;
+    Record expected{};
+    if (!accessor || !host.read_memory(host.userdata, accessor + 8, &data, accessor_bytes) ||
+        !data.core || !data.calc || data.encrypted > 1 ||
+        !host.read_memory(host.userdata, data.core, expected.data(), StoredSize))
+        return false;
+    add_op(accessor + 8, accessor_bytes, &data, &data);
+    auto decoded = DecodeRecord(expected, data.encrypted != 0);
+    if (RecordSeed(decoded) != swap.seed || RecordChecksum(decoded) != Read16(decoded.data() + 6))
+        return false;
+    for (size_t i = 0; i < swap.moves.size(); ++i) {
+        if (Read16(decoded.data() + 0x5A + 2 * i) != swap.moves[i])
+            return false;
+    }
+    const auto source = static_cast<size_t>(swap.source);
+    const auto destination = static_cast<size_t>(swap.destination);
+    for (size_t byte = 0; byte < 2; ++byte)
+        std::swap(decoded[0x5A + 2 * source + byte], decoded[0x5A + 2 * destination + byte]);
+    std::swap(decoded[0x62 + source], decoded[0x62 + destination]);
+    std::swap(decoded[0x66 + source], decoded[0x66 + destination]);
+    const auto encoded = EncodeCore(decoded, data.encrypted != 0);
+    for (unsigned offset = 0; offset < StoredSize; offset += 64)
+        add_op(data.core + offset, std::min(64u, StoredSize - offset),
+               expected.data() + offset, encoded.data() + offset);
+    return state.writer.write_batch(state.writer.userdata, ops.data(), count);
+}
+
 EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     if (!action)
         return false;
@@ -288,24 +401,47 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     if (name == "party_show_details" && state.popup == Popup::Menu && SelectedMember(state)) {
         state.popup = Popup::Details;
         state.detail_move = -1;
-        state.show_swap_hint = false;
+        state.swap = {};
+        state.swap_message = nullptr;
         return true;
     }
     if (state.popup == Popup::Details) {
         const auto* member = SelectedMember(state);
         if (member && name == "party_inspect_move" && slot >= 0 &&
             static_cast<size_t>(slot) < member->moves.size() && member->moves[slot]) {
-            state.detail_move = state.detail_move == slot ? -1 : slot;
-            state.show_swap_hint = false;
+            if (state.swap.destination >= 0)
+                return false;
+            if (state.swap.source >= 0 && slot != state.swap.source) {
+                state.swap.destination = slot;
+                return true;
+            }
+            state.detail_move = state.detail_move == slot && state.swap.source < 0 ? -1 : slot;
+            state.swap = {};
+            state.swap_message = nullptr;
             return true;
         }
-        if (name == "party_move_swap_hint" && state.detail_move >= 0) {
-            state.show_swap_hint = !state.show_swap_hint;
+        if (name == "party_move_swap" && member && state.detail_move >= 0 &&
+            member->moves[state.detail_move]) {
+            if (state.swap.destination >= 0)
+                return false;
+            state.swap_message = nullptr;
+            if (state.swap.source >= 0) {
+                state.swap = {};
+            } else if (!state.writer.write_batch) {
+                state.swap_message = "Live move swapping is unavailable on this Eden Duo runtime.";
+            } else if (std::ranges::count_if(member->moves, [](unsigned move) { return move != 0; }) < 2) {
+                state.swap_message = "This Pokemon has only one move.";
+            } else {
+                state.swap.source = state.detail_move;
+                state.swap.seed = member->record_seed;
+                state.swap.moves = member->moves;
+            }
             return true;
         }
         if (name == "party_show_stats") {
             state.detail_move = -1;
-            state.show_swap_hint = false;
+            state.swap = {};
+            state.swap_message = nullptr;
             return true;
         }
     }
@@ -430,9 +566,14 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         char key[48];
         std::snprintf(key, sizeof(key), "party_move_info_%u", index);
         host.publish_i64(host.userdata, key, 1);
-        if (state.show_swap_hint)
-            host.publish_i64(host.userdata, "party_move_swap_hint_open", 1);
-        std::snprintf(value, sizeof(value), "%s%u", eevee::MoveInfoPrefix.data(), type);
+        if (state.swap.source >= 0)
+            host.publish_i64(host.userdata, "party_move_swap_armed", 1);
+        if (state.swap.source >= 0 || state.swap_message) {
+            host.publish_i64(host.userdata, "party_move_swap_status_visible", 1);
+            text("party_move_swap_status", state.swap.source >= 0
+                ? "Tap another move to swap their slots." : state.swap_message);
+        }
+        std::snprintf(value, sizeof(value), "%s%u,%u", eevee::MoveInfoPrefix.data(), type, index);
         text("party_move_info_panel", value);
         text("party_move_info_name", eevee::NameAt(names.moves, move));
         text("party_move_info_description",
@@ -453,7 +594,8 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         }
     } else {
         state.detail_move = -1;
-        state.show_swap_hint = false;
+        state.swap = {};
+        state.swap_message = nullptr;
     }
 
     constexpr std::array keys{"party_detail_atk", "party_detail_def", "party_detail_speed",
@@ -484,6 +626,20 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: sampled live party");
             state.logged = true;
         }
+    }
+    if (state.swap.destination >= 0) {
+        const auto* member = state.popup == Popup::Details ? SelectedMember(state) : nullptr;
+        const bool applied = member && SwapLiveMoves(state, *host, *member);
+        if (applied) {
+            state.detail_move = state.swap.destination;
+            state.ready = ReadParty(state, *host);
+            state.next_read = now;
+            state.swap_message = "Moves swapped.";
+            host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: swapped two live move slots");
+        } else {
+            state.swap_message = "Could not swap moves. Try again.";
+        }
+        state.swap = {};
     }
     host->publish_i64(host->userdata, "party_details_open", 0);
     host->publish_i64(host->userdata, "party_detail_tab", state.details_tab);
@@ -619,6 +775,14 @@ const EdenDsmodModuleExtensions Extensions{
     [](void*, const EdenDsmodHostExtensions*) {}, PartyAction, LoadImage,
 };
 
+const EdenDsmodModuleWriteExtensions Writes{
+    EDEN_DSMOD_WRITE_EXT_VERSION, sizeof(EdenDsmodModuleWriteExtensions), EDEN_DSMOD_WRITE_EXT_HASH,
+    [](void* instance, const EdenDsmodHostWriteApi* host) {
+        if (host && host->struct_size >= sizeof(*host))
+            static_cast<State*>(instance)->writer = *host;
+    },
+};
+
 const EdenDsmodFontExtensions Fonts{
     EDEN_DSMOD_FONT_EXT_VERSION, sizeof(EdenDsmodFontExtensions), EDEN_DSMOD_FONT_EXT_HASH,
     DecodeFont,
@@ -639,4 +803,10 @@ eden_dsmod_get_extensions(uint32_t version, uint64_t hash) {
 extern "C" __attribute__((visibility("default"))) const EdenDsmodFontExtensions*
 eden_dsmod_get_font_extensions(uint32_t version, uint64_t hash) {
     return version == Fonts.version && hash == Fonts.abi_hash ? &Fonts : nullptr;
+}
+
+
+extern "C" __attribute__((visibility("default"))) const EdenDsmodModuleWriteExtensions*
+eden_dsmod_get_write_extensions(uint32_t version, uint64_t hash) {
+    return version == Writes.version && hash == Writes.abi_hash ? &Writes : nullptr;
 }
