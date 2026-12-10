@@ -157,9 +157,10 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         return false;
 
     std::array<Member, 6> party{};
+    bool has_member = false;
     for (unsigned slot = 0; slot < party.size(); ++slot) {
         auto& member = party[slot];
-        if (slot >= current.count) {
+        if (!current.members[slot]) {
             std::snprintf(member.name.data(), member.name.size(), "Empty slot");
             continue;
         }
@@ -170,11 +171,18 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         for (unsigned i = 8; i < StoredSize; i += 2)
             checksum += Read16(record.data() + i);
         const unsigned species = Read16(record.data() + 8);
+        if (checksum != Read16(record.data() + 6))
+            return false;
+        // The game can keep allocated empty Pokémon between occupied slots.
+        if (species == 0) {
+            std::snprintf(member.name.data(), member.name.size(), "Empty slot");
+            continue;
+        }
+        has_member = true;
         const unsigned level = record[0xEC];
         const unsigned hp = Read16(record.data() + 0xF0);
         const unsigned max_hp = Read16(record.data() + 0xF2);
-        if (checksum != Read16(record.data() + 6) || species == 0 || level < 1 || level > 100 ||
-            max_hp == 0 || hp > max_hp)
+        if (level < 1 || level > 100 || max_hp == 0 || hp > max_hp)
             return false;
 
         ReadNickname(record.data() + 0x40, member.name.data());
@@ -184,7 +192,7 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
                       level, hp, max_hp, species == 133 && (record[0x1D] >> 3) == 1 ? "   Partner" : "");
     }
     PartyMembers check{};
-    if (address != ResolveParty(host) ||
+    if (!has_member || address != ResolveParty(host) ||
         !host.read_memory(host.userdata, address + PartyMembersOffset, &check, offsetof(PartyMembers, count) + 1) ||
         current.members != check.members || current.count != check.count)
         return false;
