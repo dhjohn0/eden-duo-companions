@@ -12,13 +12,18 @@
 #include <string_view>
 
 namespace {
-// PokePartyGetCount resolves the same field-party layout in Eevee 1.0.0 and 1.0.2.
-// The function is at main + 0x197E90 and main + 0x197E20, respectively.
+// Eevee's virtual Party::GetMember looks up the slot in the game's live Pokémon
+// storage. The base Party object contains allocated placeholder Pokémon.
 constexpr uint64_t GameStateGot = 0x15FAD08;
 constexpr uint64_t PlayerDataOffset = 0x98;
-constexpr uint64_t PartyOffset = 0x60;
-constexpr uint64_t PartyMembersOffset = 0x58;
+constexpr uint64_t PlayerStorageOwnerOffset = 0x58;
+constexpr uint64_t StorageOffset = 0xB0;
+constexpr uint64_t StorageHeaderOffset = 0x3F7F8;
+constexpr uint64_t PartyIndicesOffset = 0x54;
+constexpr uint64_t StorageMembersOffset = 0x3F800;
 constexpr uint64_t MemberAccessorOffset = 0x98;
+constexpr unsigned StorageCapacity = 1000;
+constexpr unsigned EmptySlot = 1001;
 constexpr unsigned RecordSize = 260;
 constexpr unsigned StoredSize = 232;
 constexpr unsigned BlockSize = 56;
@@ -109,19 +114,18 @@ uint64_t ReadPointer(const EdenDsmodHostApi& host, uint64_t address) {
     return value;
 }
 
-uint64_t ResolveParty(const EdenDsmodHostApi& host) {
+uint64_t ResolveStorage(const EdenDsmodHostApi& host) {
     const auto got = ReadPointer(host, host.main_base + GameStateGot);
     const auto game = ReadPointer(host, got);
     if (!game)
         return 0;
     const auto player = ReadPointer(host, game + PlayerDataOffset);
-    return player ? ReadPointer(host, player + PartyOffset) : 0;
+    const auto owner = player ? ReadPointer(host, player + PlayerStorageOwnerOffset) : 0;
+    return owner ? ReadPointer(host, owner + StorageOffset) : 0;
 }
 
-struct PartyMembers {
-    std::array<uint64_t, 6> members;
-    uint8_t count;
-};
+// Six party slots, the partner's storage index, then the number of stored Pokémon.
+using PartyIndices = std::array<uint16_t, 8>;
 
 struct AccessorData {
     uint64_t calc;
@@ -149,35 +153,38 @@ bool ReadMember(const EdenDsmodHostApi& host, uint64_t member, Record& record) {
 }
 
 bool ReadParty(State& state, const EdenDsmodHostApi& host) {
-    const auto address = ResolveParty(host);
-    PartyMembers current{};
-    if (!address ||
-        !host.read_memory(host.userdata, address + PartyMembersOffset, &current, offsetof(PartyMembers, count) + 1) ||
-        current.count > current.members.size())
+    const auto storage = ResolveStorage(host);
+    const auto header = storage ? ReadPointer(host, storage + StorageHeaderOffset) : 0;
+    PartyIndices indices{};
+    if (!header ||
+        !host.read_memory(host.userdata, header + PartyIndicesOffset, indices.data(),
+                          sizeof(indices)) ||
+        indices.back() > StorageCapacity)
         return false;
 
     std::array<Member, 6> party{};
     bool has_member = false;
     for (unsigned slot = 0; slot < party.size(); ++slot) {
         auto& member = party[slot];
-        if (!current.members[slot]) {
+        const unsigned index = indices[slot];
+        if (index == EmptySlot) {
             std::snprintf(member.name.data(), member.name.size(), "Empty slot");
             continue;
         }
+        if (index >= indices.back())
+            return false;
+
+        const auto pokemon = ReadPointer(host, storage + StorageMembersOffset +
+                                               index * sizeof(uint64_t));
         Record record{};
-        if (!ReadMember(host, current.members[slot], record))
+        if (!ReadMember(host, pokemon, record))
             return false;
         uint16_t checksum = 0;
         for (unsigned i = 8; i < StoredSize; i += 2)
             checksum += Read16(record.data() + i);
         const unsigned species = Read16(record.data() + 8);
-        if (checksum != Read16(record.data() + 6))
+        if (checksum != Read16(record.data() + 6) || species == 0)
             return false;
-        // The game can keep allocated empty PokÃ©mon between occupied slots.
-        if (species == 0) {
-            std::snprintf(member.name.data(), member.name.size(), "Empty slot");
-            continue;
-        }
         has_member = true;
         const unsigned level = record[0xEC];
         const unsigned hp = Read16(record.data() + 0xF0);
@@ -189,12 +196,13 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         if (!member.name[0])
             std::snprintf(member.name.data(), member.name.size(), "Pokemon #%03u", species);
         std::snprintf(member.details.data(), member.details.size(), "Lv. %u   HP %u/%u%s",
-                      level, hp, max_hp, species == 133 && (record[0x1D] >> 3) == 1 ? "   Partner" : "");
+                      level, hp, max_hp, index == indices[6] ? "   Partner" : "");
     }
-    PartyMembers check{};
-    if (!has_member || address != ResolveParty(host) ||
-        !host.read_memory(host.userdata, address + PartyMembersOffset, &check, offsetof(PartyMembers, count) + 1) ||
-        current.members != check.members || current.count != check.count)
+    PartyIndices check{};
+    if (!has_member || storage != ResolveStorage(host) ||
+        header != ReadPointer(host, storage + StorageHeaderOffset) ||
+        !host.read_memory(host.userdata, header + PartyIndicesOffset, check.data(), sizeof(check)) ||
+        indices != check)
         return false;
     state.party = party;
     return true;
