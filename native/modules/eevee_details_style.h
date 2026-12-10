@@ -7,6 +7,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <string_view>
 
 namespace eevee {
@@ -107,6 +108,52 @@ inline acnh::Image DetailsTypePill() {
             pixel[0] = pixel[1] = pixel[2] = 255;
             const auto coverage = std::clamp(radius + 0.5f - std::hypot(dx, dy), 0.0f, 1.0f);
             pixel[3] = static_cast<uint8_t>(coverage * 255);
+        }
+    }
+    return image;
+}
+
+inline constexpr std::string_view FolderPrefix = "module:eevee-folder:";
+
+// The shoulders ease inward from the page edge, then round outward into the foot.
+inline acnh::Image FolderTab(std::string_view source) {
+    std::array<unsigned, 5> style{};
+    for (size_t i = 0; i < style.size(); ++i) {
+        const auto comma = source.find(',');
+        const auto field = source.substr(0, comma);
+        const auto [end, error] = std::from_chars(field.data(), field.data() + field.size(),
+                                                  style[i], i == 2 || i == 3 ? 16 : 10);
+        if (error != std::errc{} || end != field.data() + field.size() ||
+            (comma == std::string_view::npos) != (i + 1 == style.size()))
+            return {};
+        if (comma != std::string_view::npos)
+            source.remove_prefix(comma + 1);
+    }
+    const auto [width, height, fill, border, front] = style;
+    if (width < 100 || width > 240 || height < 70 || height > 120 ||
+        fill > 0xffffff || border > 0xffffff || front > 1)
+        return {};
+    acnh::Image image(width, height);
+    const auto ease = [](float t) {
+        t = std::clamp(t, 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    };
+    for (int y = 0; y < image.h; ++y) {
+        const float v = y + 0.5f;
+        const float inset = 29.0f * ease(v / 54.0f) +
+                            12.0f * ease((v - (image.h - 18.0f)) / 18.0f);
+        for (int x = 0; x < image.w; ++x) {
+            const float u = x + 0.5f;
+            const float edge = std::min({u - inset, image.w - inset - u, image.h - v});
+            if (edge <= -0.5f)
+                continue;
+            const bool rim = edge < 2.5f || (!front && v < 2.5f);
+            const auto rgb = rim ? border : fill;
+            auto* pixel = image.At(x, y);
+            pixel[0] = static_cast<uint8_t>(rgb >> 16);
+            pixel[1] = static_cast<uint8_t>(rgb >> 8);
+            pixel[2] = static_cast<uint8_t>(rgb);
+            pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
         }
     }
     return image;
