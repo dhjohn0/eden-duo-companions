@@ -34,7 +34,14 @@ inline void LoadDetailsText(const EdenDsmodHostApi& host, DetailsText& data) {
     };
     read_text("romfs:/bin/message/English/common/monsname.dat", data.species);
     read_text("romfs:/bin/message/English/common/wazaname.dat", data.moves);
-    read_text("romfs:/bin/message/English/common/wazainfo.dat", data.move_descriptions, 256 * 1024);
+    if (data.move_descriptions.empty()) {
+        read_text("romfs:/bin/message/English/common/wazainfo.dat", data.move_descriptions, 256 * 1024);
+        for (auto& description : data.move_descriptions) {
+            // The game stores layout breaks; let the companion wrap to its own width.
+            for (size_t pos = 0; (pos = description.find("\\n", pos)) != std::string::npos; ++pos)
+                description.replace(pos, 2, " ");
+        }
+    }
     read_text("romfs:/bin/message/English/common/seikaku.dat", data.natures);
     read_text("romfs:/bin/message/English/common/typename.dat", data.types);
     if (data.personal.empty())
