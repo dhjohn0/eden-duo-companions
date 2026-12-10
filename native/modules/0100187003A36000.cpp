@@ -347,12 +347,15 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     text("party_detail_chart", value);
 
     const auto [first, second] = eevee::SpeciesTypes(names.personal, member->species, member->form);
-    const char* type = eevee::NameAt(names.types, first);
-    if (first != second) {
-        std::snprintf(value, sizeof(value), "%s / %s", type, eevee::NameAt(names.types, second));
-        type = value;
-    }
-    text("party_detail_types", type);
+    const auto publish_type = [&](unsigned type, const char* id, const char* label) {
+        if (type >= 18)
+            return;
+        host.publish_i64(host.userdata, id, type + 1);
+        text(label, eevee::NameAt(names.types, type));
+    };
+    publish_type(first, "party_detail_type_1", "party_detail_type_label_1");
+    if (first != second)
+        publish_type(second, "party_detail_type_2", "party_detail_type_label_2");
 
     if (member->ball && member->ball <= 16) {
         std::snprintf(value, sizeof(value), "module:eevee-ball:item_%04u^j", member->ball);
@@ -444,6 +447,11 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
                 return false;
             sink(receiver, 1024, 1024, state.font.rgba.data(), state.font.rgba.size());
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee: loaded game font atlas");
+            return true;
+        }
+        if (source == "module:eevee-details:type-pill") {
+            const auto image = eevee::DetailsTypePill();
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
         if (source == "module:eevee-details:background" || source.starts_with(eevee::StatsPrefix)) {

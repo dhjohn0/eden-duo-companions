@@ -94,6 +94,24 @@ inline acnh::Image RenderStats(std::string_view stats) {
     return image;
 }
 
+// A neutral mask tinted by the Details widgets for either type, including empty.
+inline acnh::Image DetailsTypePill() {
+    acnh::Image image(156, 50);
+    constexpr float radius = 25.0f;
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            const float u = x + 0.5f;
+            const float dx = u - std::clamp(u, radius, image.w - radius);
+            const float dy = y + 0.5f - radius;
+            auto* pixel = image.At(x, y);
+            pixel[0] = pixel[1] = pixel[2] = 255;
+            const auto coverage = std::clamp(radius + 0.5f - std::hypot(dx, dy), 0.0f, 1.0f);
+            pixel[3] = static_cast<uint8_t>(coverage * 255);
+        }
+    }
+    return image;
+}
+
 inline acnh::Image DetailsBackground() {
     acnh::Image image(310, 238);
     for (int y = 0; y < image.h; ++y) {
