@@ -8,6 +8,8 @@
 #include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
+#include <vector>
 #include <string_view>
 
 namespace eevee {
@@ -115,7 +117,8 @@ inline acnh::Image DetailsTypePill() {
 
 inline constexpr std::string_view FolderPrefix = "module:eevee-folder:";
 
-// The shoulders ease inward from the page edge, then round outward into the foot.
+// Draw the page edge and front tab as one stroked path. Rear tabs use the same
+// contour without the horizontal page edge, which is drawn in front of them.
 inline acnh::Image FolderTab(std::string_view source) {
     std::array<unsigned, 5> style{};
     for (size_t i = 0; i < style.size(); ++i) {
@@ -129,31 +132,87 @@ inline acnh::Image FolderTab(std::string_view source) {
         if (comma != std::string_view::npos)
             source.remove_prefix(comma + 1);
     }
-    const auto [width, height, fill, border, front] = style;
+    constexpr int page_width = 1240;
+    const auto [width, height, fill, border, anchor] = style;
     if (width < 100 || width > 240 || height < 70 || height > 120 ||
-        fill > 0xffffff || border > 0xffffff || front > 1)
+        fill > 0xffffff || border > 0xffffff ||
+        (anchor && (anchor > page_width || anchor - 1 + width > page_width)))
         return {};
-    acnh::Image image(width, height);
-    const auto ease = [](float t) {
-        t = std::clamp(t, 0.0f, 1.0f);
-        return t * t * (3.0f - 2.0f * t);
+
+    struct Point {
+        float x, y;
     };
+    constexpr float seam = 2.0f, stroke_radius = 1.5f, shoulder = 34.0f;
+    constexpr float neck = 32.0f, corner = 19.0f;
+    const float left = anchor ? anchor - 1.0f : 0.0f;
+    const float right = left + width;
+    const float foot = height - 2.0f;
+    const auto cubic = [](Point a, Point b, Point c, Point d, float t) {
+        const float r = 1.0f - t;
+        return Point{r*r*r*a.x + 3*r*r*t*b.x + 3*r*t*t*c.x + t*t*t*d.x,
+                     r*r*r*a.y + 3*r*r*t*b.y + 3*r*t*t*c.y + t*t*t*d.y};
+    };
+
+    std::vector<Point> side;
+    for (int i = 0; i <= 20; ++i)
+        side.push_back(cubic({left, seam}, {left + 27, seam}, {left + neck, 21},
+                             {left + neck, shoulder}, i / 20.0f));
+    side.push_back({left + neck, foot - corner});
+    for (int i = 1; i <= 12; ++i) {
+        const float angle = i * (std::numbers::pi_v<float> / 24.0f);
+        side.push_back({left + neck + corner * (1 - std::cos(angle)),
+                        foot - corner + corner * std::sin(angle)});
+    }
+    std::vector<Point> path = side;
+    if (anchor)
+        path.insert(path.begin(), {0.0f, seam});
+    for (auto it = side.rbegin(); it != side.rend(); ++it)
+        path.push_back({left + right - it->x, it->y});
+    if (anchor)
+        path.push_back({float(page_width), seam});
+
+    acnh::Image image(anchor ? page_width : width, height);
     for (int y = 0; y < image.h; ++y) {
         const float v = y + 0.5f;
-        const float inset = 29.0f * ease(v / 54.0f) +
-                            12.0f * ease((v - (image.h - 18.0f)) / 18.0f);
+        float inset = right;
+        if (v >= seam && v < foot) {
+            for (size_t i = 1; i < side.size(); ++i) {
+                const auto a = side[i - 1], b = side[i];
+                if (v < b.y) {
+                    inset = std::lerp(a.x, b.x, (v - a.y) / (b.y - a.y));
+                    break;
+                }
+            }
+        }
         for (int x = 0; x < image.w; ++x) {
             const float u = x + 0.5f;
-            const float edge = std::min({u - inset, image.w - inset - u, image.h - v});
-            if (edge <= -0.5f)
+            const bool inside = (anchor && v < seam) || (u >= inset && u <= left + right - inset);
+            float distance = stroke_radius + 0.5f;
+            for (size_t i = 1; i < path.size(); ++i) {
+                const auto a = path[i - 1], b = path[i];
+                if ((!anchor && v < seam) ||
+                    u < std::min(a.x, b.x) - distance || u > std::max(a.x, b.x) + distance ||
+                    v < std::min(a.y, b.y) - distance || v > std::max(a.y, b.y) + distance)
+                    continue;
+                const float dx = b.x - a.x, dy = b.y - a.y;
+                const float length_squared = dx * dx + dy * dy;
+                if (length_squared == 0)
+                    continue;
+                const float t = std::clamp(((u - a.x) * dx + (v - a.y) * dy) /
+                                           length_squared, 0.0f, 1.0f);
+                distance = std::min(distance, std::hypot(u - a.x - t * dx, v - a.y - t * dy));
+            }
+            const float coverage = std::clamp(stroke_radius + 0.5f - distance, 0.0f, 1.0f);
+            if (!inside && coverage == 0)
                 continue;
-            const bool rim = edge < 2.5f || (!front && v < 2.5f);
-            const auto rgb = rim ? border : fill;
             auto* pixel = image.At(x, y);
-            pixel[0] = static_cast<uint8_t>(rgb >> 16);
-            pixel[1] = static_cast<uint8_t>(rgb >> 8);
-            pixel[2] = static_cast<uint8_t>(rgb);
-            pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
+            for (int channel = 0; channel < 3; ++channel) {
+                const auto shift = 16 - 8 * channel;
+                const float base = (fill >> shift) & 0xff;
+                const float edge = (border >> shift) & 0xff;
+                pixel[channel] = static_cast<uint8_t>(inside ? std::lerp(base, edge, coverage) : edge);
+            }
+            pixel[3] = static_cast<uint8_t>(inside ? 255.0f : coverage * 255);
         }
     }
     return image;
