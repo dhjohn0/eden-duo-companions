@@ -352,6 +352,9 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
             return;
         host.publish_i64(host.userdata, id, type + 1);
         text(label, eevee::NameAt(names.types, type));
+        char icon[48];
+        std::snprintf(icon, sizeof(icon), "%s_icon_%u", id, type);
+        host.publish_i64(host.userdata, icon, 1);
     };
     publish_type(first, "party_detail_type_1", "party_detail_type_label_1");
     if (first != second)
