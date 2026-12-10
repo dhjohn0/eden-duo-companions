@@ -40,7 +40,7 @@ struct Member {
     std::array<char, 49> name{};
     std::array<char, 48> details{};
     std::array<char, 24> icon{};
-    std::array<unsigned, 4> moves{}, move_pp{};
+    std::array<unsigned, 4> moves{}, move_pp{}, move_pp_ups{};
     unsigned combat_power{};
     std::array<unsigned, 5> stats{};
     uint32_t trainer_id{};
@@ -228,6 +228,7 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         for (size_t i = 0; i < member.moves.size(); ++i) {
             member.moves[i] = Read16(record.data() + 0x5A + i * 2);
             member.move_pp[i] = record[0x62 + i];
+            member.move_pp_ups[i] = record[0x66 + i];
         }
         for (size_t i = 0; i < member.stats.size(); ++i)
             member.stats[i] = Read16(record.data() + 0xF4 + i * 2);
@@ -366,14 +367,25 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     }
 
     for (unsigned i = 0; i < member->moves.size(); ++i) {
-        char key[32];
+        char key[48];
         std::snprintf(key, sizeof(key), "party_detail_move_%u", i);
         const auto move = member->moves[i];
         text(key, move ? eevee::NameAt(names.moves, move) : "-");
         std::snprintf(key, sizeof(key), "party_detail_pp_%u", i);
         if (move) {
-            std::snprintf(value, sizeof(value), "%u PP", member->move_pp[i]);
+            const auto entry = eevee::MoveData(names.move_data, move);
+            if (entry.empty() || !entry[5]) {
+                std::snprintf(value, sizeof(value), "%u PP", member->move_pp[i]);
+            } else {
+                const auto max_pp = entry[5] * (5 + std::min(member->move_pp_ups[i], 3u)) / 5;
+                std::snprintf(value, sizeof(value), "%u / %u", member->move_pp[i], max_pp);
+            }
             text(key, value);
+            if (!entry.empty() && entry[0] < 18) {
+                std::snprintf(key, sizeof(key), "party_detail_move_%u_icon_%u", i,
+                              static_cast<unsigned>(entry[0]));
+                host.publish_i64(host.userdata, key, 1);
+            }
         }
     }
 
@@ -452,8 +464,9 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee: loaded game font atlas");
             return true;
         }
-        if (source == "module:eevee-details:type-pill") {
-            const auto image = eevee::DetailsTypePill();
+        if (source == "module:eevee-details:type-pill" || source == "module:eevee-details:move-row") {
+            const auto image = source.ends_with("move-row") ? eevee::DetailsMoveRow()
+                                                            : eevee::DetailsTypePill();
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }

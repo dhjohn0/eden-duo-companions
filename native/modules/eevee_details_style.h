@@ -112,6 +112,35 @@ inline acnh::Image DetailsTypePill() {
     return image;
 }
 
+inline acnh::Image DetailsMoveRow() {
+    acnh::Image image(500, 58);
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            const float u = x + 0.5f, v = y + 0.5f;
+            const float dx = u - std::clamp(u, 10.0f, 490.0f);
+            const float dy = v - std::clamp(v, 10.0f, 48.0f);
+            const float edge = 10.0f - std::hypot(dx, dy);
+            const float bevel = std::abs(v - 29.0f) * 0.78f;
+            std::array<uint8_t, 3> color;
+            if (edge < 2.5f)
+                color = {102, 116, 109};
+            else if (edge < 5.0f)
+                color = {240, 245, 235};
+            else if (u >= 380.0f + bevel)
+                color = {58, 70, 72};
+            else if (u >= 353.0f + bevel)
+                color = {154, 173, 174};
+            else
+                color = y < 29 ? std::array<uint8_t, 3>{223, 233, 226}
+                               : std::array<uint8_t, 3>{211, 224, 219};
+            auto* pixel = image.At(x, y);
+            std::copy(color.begin(), color.end(), pixel);
+            pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
+        }
+    }
+    return image;
+}
+
 inline acnh::Image DetailsBackground() {
     acnh::Image image(310, 238);
     for (int y = 0; y < image.h; ++y) {

@@ -7,7 +7,7 @@
 namespace eevee {
 struct DetailsText {
     std::vector<std::string> species, moves, natures, types;
-    std::vector<uint8_t> personal;
+    std::vector<uint8_t> personal, move_data;
 };
 
 inline std::vector<uint8_t> ReadDetailsFile(const EdenDsmodHostApi& host, const char* path) {
@@ -36,6 +36,23 @@ inline void LoadDetailsText(const EdenDsmodHostApi& host, DetailsText& data) {
     read_text("romfs:/bin/message/English/common/typename.dat", data.types);
     if (data.personal.empty())
         data.personal = ReadDetailsFile(host, "romfs:/bin/pokelib/personal/personal_total.bin");
+    if (data.move_data.empty())
+        data.move_data = ReadDetailsFile(host, "romfs:/bin/pokelib/waza/waza_data.bin");
+}
+
+inline std::span<const uint8_t> MoveData(std::span<const uint8_t> table, unsigned move) {
+    // BinLinker stores a count followed by an offset for each entry and an end offset.
+    if (!Contains(table, 0, 4))
+        return {};
+    const auto count = ReadLittleEndian<uint16_t>(table, 2);
+    const size_t offset = 4 + size_t(move) * 4;
+    if (!move || move >= count || !Contains(table, offset, 8))
+        return {};
+    const auto begin = ReadLittleEndian<uint32_t>(table, offset);
+    const auto end = ReadLittleEndian<uint32_t>(table, offset + 4);
+    if (begin < 4 + (size_t(count) + 1) * 4 || end > table.size() || end < begin || end - begin < 6)
+        return {};
+    return table.subspan(begin, end - begin);
 }
 
 inline const char* NameAt(const std::vector<std::string>& table, unsigned index,
