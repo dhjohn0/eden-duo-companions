@@ -45,7 +45,6 @@ struct Member {
     std::array<unsigned, 5> stats{};
     uint32_t trainer_id{};
     unsigned species{}, form{}, gender{}, level{}, ball{}, nature{};
-    bool nicknamed{};
     unsigned hp{};
     unsigned max_hp{};
 };
@@ -225,7 +224,6 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         member.nature = record[0x1C];
         member.ball = record[0xDC];
         member.trainer_id = eevee::ReadLittleEndian<uint32_t>(record, 0x0C) % 1000000;
-        member.nicknamed = (record[0x77] & 0x80) != 0;
         member.combat_power = Read16(record.data() + 0xFE);
         for (size_t i = 0; i < member.moves.size(); ++i) {
             member.moves[i] = Read16(record.data() + 0x5A + i * 2);
@@ -323,7 +321,6 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     }
     const auto& names = state.detail_text;
     text("party_detail_species", eevee::NameAt(names.species, member->species, member->name.data()));
-    text("party_detail_nickname", member->nicknamed ? member->name.data() : "-");
     text("party_detail_display_name", member->name.data());
     text("party_detail_sprite", member->icon.data());
     text("party_detail_nature", eevee::NameAt(names.natures, member->nature));
@@ -336,12 +333,12 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     text("party_detail_pokedex", value);
     std::snprintf(value, sizeof(value), "%06u", member->trainer_id);
     text("party_detail_id", value);
-    std::snprintf(value, sizeof(value), "%u", member->level);
-    text("party_detail_level", value);
     std::snprintf(value, sizeof(value), "Lv. %u", member->level);
     text("party_detail_header_level", value);
     std::snprintf(value, sizeof(value), "%u / %u", member->hp, member->max_hp);
     text("party_detail_hp", value);
+    host.publish_i64(host.userdata, "party_detail_hp_current", member->hp);
+    host.publish_i64(host.userdata, "party_detail_hp_max", member->max_hp);
     std::snprintf(value, sizeof(value), "CP %u", member->combat_power);
     text("party_detail_cp", value);
     std::snprintf(value, sizeof(value), "module:eevee-stats:%u,%u,%u,%u,%u,%u",
