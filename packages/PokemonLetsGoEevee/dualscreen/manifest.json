@@ -87,10 +87,6 @@
       "kind": "page",
       "page": "trainer"
     },
-    "open_box_shortcut": {
-      "kind": "page",
-      "page": "box"
-    },
     "open_trainer_shortcut": {
       "kind": "page",
       "page": "trainer"
@@ -102,7 +98,6 @@
       "title": "Party",
       "widgets": [
         {"type": "label", "text": "Party", "rect": [31, 40, 1124, 0], "text_scale": 5, "color": "#FFF2E3", "wrap_width": 1124, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "rect": [31, 130, 1178, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 1178, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "text": "Waiting for live party data.", "hide_bind": "party_ready"},
         {"type": "rect", "rect": [31, 208, 577, 180], "bg": "#392826", "frame": 0, "need_bind": "party_ready"},
         {"type": "label", "rect": [52, 234, 536, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "party_name_0", "need_bind": "party_ready"},
         {"type": "label", "rect": [52, 312, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "party_details_0", "need_bind": "party_ready"},
@@ -121,7 +116,6 @@
         {"type": "rect", "rect": [632, 618, 577, 178], "bg": "#392826", "frame": 0, "need_bind": "party_ready"},
         {"type": "label", "rect": [652, 642, 536, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "party_name_5", "need_bind": "party_ready"},
         {"type": "label", "rect": [652, 722, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "party_details_5", "need_bind": "party_ready"},
-        {"type": "button", "id": "open_box_shortcut", "text": "Box guide", "rect": [31, 838, 233, 90], "text_scale": 3, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_box_shortcut"},
         {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#30211F", "frame": 0},
         {"type": "button", "id": "open_party", "text": "Party", "rect": [31, 972, 183, 88], "text_scale": 3, "border": 0, "pill": true, "bg": "#FFCC87", "color": "#231A19", "on_tap": "open_party"},
         {"type": "button", "id": "open_box", "text": "Box", "rect": [230, 972, 183, 88], "text_scale": 3, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_box"},
