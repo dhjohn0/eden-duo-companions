@@ -267,7 +267,7 @@ const EdenDsmodModuleApi Module{
 
 const EdenDsmodModuleExtensions Extensions{
     EDEN_DSMOD_EXT_VERSION, sizeof(EdenDsmodModuleExtensions), EDEN_DSMOD_EXT_HASH,
-    nullptr, nullptr, eevee::LoadIcon,
+    [](void*, const EdenDsmodHostExtensions*) {}, nullptr, eevee::LoadIcon,
 };
 
 } // namespace
