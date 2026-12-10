@@ -13,6 +13,8 @@
 namespace eevee {
 constexpr char IconArchive[] = "romfs:/bin/app/icon_pokemon/dummy.arc#timg/__Combined.bntx";
 constexpr std::string_view IconKeyPrefix = "module:eevee:";
+constexpr std::string_view BallKeyPrefix = "module:eevee-ball:";
+constexpr char BallArchive[] = "romfs:/bin/app/icon_item/itemdummy.arc#timg/__Combined.bntx";
 constexpr std::string_view TexturePrefix = "poke_icon_";
 constexpr std::string_view TextureSuffix = "_n^j";
 constexpr unsigned CardSpriteWidth = 52;
@@ -48,8 +50,8 @@ inline int IconRank(std::string_view request, std::string_view name) {
 }
 
 inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
-                       void* receiver, EdenDsmodImageSink sink) {
-    if (request.size() != 7 || !Contains(data, 0, 0x30) ||
+                       void* receiver, EdenDsmodImageSink sink, bool party_sprite = true) {
+    if ((party_sprite && request.size() != 7) || !Contains(data, 0, 0x30) ||
         std::memcmp(data.data(), "BNTX", 4) != 0)
         return false;
 
@@ -71,7 +73,7 @@ inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
         if (!Contains(data, name + 2, length))
             continue;
         const std::string_view texture(reinterpret_cast<const char*>(data.data() + name + 2), length);
-        const int rank = IconRank(request, texture);
+        const int rank = party_sprite ? IconRank(request, texture) : texture == request ? 0 : -1;
         if (rank > best_rank) {
             selected = entry;
             best_rank = rank;
@@ -80,8 +82,9 @@ inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
     if (!selected)
         return false;
 
-    // The party textures are 68 x 56 RGB5A1, stored in Tegra block-linear order.
-    constexpr unsigned width = 68, height = 56;
+    // Both icon archives use RGB5A1 in Tegra block-linear order.
+    const unsigned width = party_sprite ? 68u : 32u;
+    const unsigned height = party_sprite ? 56u : 32u;
     if (ReadLittleEndian<uint16_t>(data, selected + 0x12) != 0 ||
         ReadLittleEndian<uint32_t>(data, selected + 0x1C) != 0x0501 ||
         ReadLittleEndian<uint32_t>(data, selected + 0x24) != width ||
@@ -98,9 +101,9 @@ inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
         return false;
 
     const auto source = data.subspan(mip, size);
-    constexpr unsigned gobs_per_row = (width * 2 + 63) / 64;
+    const unsigned gobs_per_row = (width * 2 + 63) / 64;
     const unsigned gob_block_size = 512 * block_height;
-    std::array<uint8_t, width * height * 4> rgba{};
+    std::array<uint8_t, 68 * 56 * 4> rgba{};
     unsigned left = width, top = height, right = 0, bottom = 0;
     const auto expand = [](unsigned channel) {
         const unsigned value = channel & 31;
@@ -130,6 +133,10 @@ inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
                 bottom = std::max(bottom, y + 1);
             }
         }
+    }
+    if (!party_sprite) {
+        sink(receiver, width, height, rgba.data(), width * height * 4);
+        return true;
     }
     if (left >= right || top >= bottom)
         return false;
@@ -165,18 +172,23 @@ inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
 
 inline EdenDsmodBool LoadIcon(void*, const EdenDsmodHostApi* host, const char* key,
                              void* receiver, EdenDsmodImageSink sink) {
-    if (!key || !sink || !host->read_romfs || !std::string_view(key).starts_with(IconKeyPrefix))
+    if (!key || !sink || !host->read_romfs)
         return false;
-    const auto request = std::string_view(key).substr(IconKeyPrefix.size());
-    const auto size = host->read_romfs(host->userdata, IconArchive, 0, nullptr, 0);
+    const std::string_view image_key(key);
+    const bool party_sprite = image_key.starts_with(IconKeyPrefix);
+    if (!party_sprite && !image_key.starts_with(BallKeyPrefix))
+        return false;
+    const auto request = image_key.substr(party_sprite ? IconKeyPrefix.size() : BallKeyPrefix.size());
+    const char* archive = party_sprite ? IconArchive : BallArchive;
+    const auto size = host->read_romfs(host->userdata, archive, 0, nullptr, 0);
     if (!size || size > 4 * 1024 * 1024)
         return false;
     try {
         // Keep the archive bytes only for this decode. The host receives one RGBA sprite.
         std::vector<uint8_t> texture(size);
-        return host->read_romfs(host->userdata, IconArchive, 0, texture.data(), texture.size()) ==
+        return host->read_romfs(host->userdata, archive, 0, texture.data(), texture.size()) ==
                    texture.size() &&
-               DecodeIcon(texture, request, receiver, sink);
+               DecodeIcon(texture, request, receiver, sink, party_sprite);
     } catch (...) {
         return false;
     }

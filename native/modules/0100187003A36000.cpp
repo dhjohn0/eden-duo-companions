@@ -2,7 +2,7 @@
 
 #include "core/mods/dsmod_module_abi.h"
 
-#include "eevee_party_icons.h"
+#include "eevee_party_details.h"
 
 #include <algorithm>
 #include <array>
@@ -38,6 +38,11 @@ struct Member {
     std::array<char, 49> name{};
     std::array<char, 48> details{};
     std::array<char, 24> icon{};
+    std::array<unsigned, 4> moves{};
+    std::array<unsigned, 5> stats{};
+    uint32_t trainer_id{};
+    unsigned species{}, form{}, gender{}, level{}, ball{}, nature{};
+    bool nicknamed{};
     unsigned hp{};
     unsigned max_hp{};
 };
@@ -51,6 +56,9 @@ struct State {
     bool logged{};
     Popup popup{Popup::Closed};
     uint64_t selected{};
+    int64_t details_tab{};
+    eevee::DetailsText detail_text;
+    Clock::time_point next_text_read{};
 };
 
 unsigned Read16(const uint8_t* p) {
@@ -205,10 +213,20 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         member.address = pokemon;
         member.hp = hp;
         member.max_hp = max_hp;
-        const unsigned form = record[0x1D] >> 3;
-        const unsigned gender = (record[0x1D] >> 1) & 3;
+        member.species = species;
+        member.form = record[0x1D] >> 3;
+        member.gender = (record[0x1D] >> 1) & 3;
+        member.level = level;
+        member.nature = record[0x1C];
+        member.ball = record[0xDC];
+        member.trainer_id = eevee::ReadLittleEndian<uint32_t>(record, 0x0C) % 1000000;
+        member.nicknamed = (record[0x77] & 0x80) != 0;
+        for (size_t i = 0; i < member.moves.size(); ++i)
+            member.moves[i] = Read16(record.data() + 0x5A + i * 2);
+        for (size_t i = 0; i < member.stats.size(); ++i)
+            member.stats[i] = Read16(record.data() + 0xF4 + i * 2);
         std::snprintf(member.icon.data(), member.icon.size(), "module:eevee:%03u_%02u%c",
-                      species, form, "mfns"[gender]);
+                      species, member.form, "mfns"[member.gender]);
         ReadNickname(record.data() + 0x40, member.name.data());
         if (!member.name[0])
             std::snprintf(member.name.data(), member.name.size(), "Pokemon #%03u", species);
@@ -242,6 +260,12 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.selected = 0;
         return true;
     }
+    if (name == "party_leave_details" && state.popup == Popup::Details && slot >= 1 && slot <= 6) {
+        state.popup = Popup::Closed;
+        state.selected = 0;
+        state.details_tab = slot;
+        return true;
+    }
     if (!state.ready)
         return false;
     if (name == "party_menu" && slot >= 0 && static_cast<size_t>(slot) < state.party.size()) {
@@ -264,21 +288,74 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         return;
     const auto* member = SelectedMember(state);
     if (!member) {
+        if (state.popup == Popup::Details)
+            state.details_tab = 1;
         state.popup = Popup::Closed;
         state.selected = 0;
         return;
     }
-    host.publish_i64(host.userdata, "party_popup_open", 1);
-    host.publish_text(host.userdata, "party_selected_name", member->name.data());
+    const auto text = [&](const char* key, const char* value) {
+        host.publish_text(host.userdata, key, value);
+    };
     if (state.popup == Popup::Menu) {
-        host.publish_i64(host.userdata, "party_menu_open", 1);
+        host.publish_i64(host.userdata, "party_popup_open", 1);
+        text("party_selected_name", member->name.data());
         return;
     }
     host.publish_i64(host.userdata, "party_details_open", 1);
-    host.publish_text(host.userdata, "party_selected_stats", member->details.data());
-    host.publish_text(host.userdata, "party_selected_icon", member->icon.data());
-    host.publish_i64(host.userdata, "party_selected_hp", member->hp);
-    host.publish_i64(host.userdata, "party_selected_max_hp", member->max_hp);
+    const auto now = Clock::now();
+    if (now >= state.next_text_read) {
+        state.next_text_read = now + std::chrono::seconds(1);
+        try {
+            eevee::LoadDetailsText(host, state.detail_text);
+        } catch (...) {
+            // Keep publishing numeric fields while a game text file is unavailable.
+        }
+    }
+    const auto& names = state.detail_text;
+    text("party_detail_species", eevee::NameAt(names.species, member->species, member->name.data()));
+    text("party_detail_nickname", member->nicknamed ? member->name.data() : "-");
+    text("party_detail_nature", eevee::NameAt(names.natures, member->nature));
+    text("party_detail_gender_icon", eevee::GenderIcon(member->gender));
+    if (member->gender >= 2)
+        host.publish_i64(host.userdata, "party_detail_genderless", 1);
+
+    char value[64];
+    std::snprintf(value, sizeof(value), "#%03u", member->species);
+    text("party_detail_pokedex", value);
+    std::snprintf(value, sizeof(value), "%06u", member->trainer_id);
+    text("party_detail_id", value);
+    std::snprintf(value, sizeof(value), "%u", member->level);
+    text("party_detail_level", value);
+    std::snprintf(value, sizeof(value), "%u / %u", member->hp, member->max_hp);
+    text("party_detail_hp", value);
+
+    const auto [first, second] = eevee::SpeciesTypes(names.personal, member->species, member->form);
+    const char* type = eevee::NameAt(names.types, first);
+    if (first != second) {
+        std::snprintf(value, sizeof(value), "%s / %s", type, eevee::NameAt(names.types, second));
+        type = value;
+    }
+    text("party_detail_types", type);
+
+    if (member->ball && member->ball <= 16) {
+        std::snprintf(value, sizeof(value), "module:eevee-ball:item_%04u^j", member->ball);
+        text("party_detail_ball", value);
+    }
+
+    for (unsigned i = 0; i < member->moves.size(); ++i) {
+        char key[32];
+        std::snprintf(key, sizeof(key), "party_detail_move_%u", i);
+        const auto move = member->moves[i];
+        text(key, move ? eevee::NameAt(names.moves, move) : "-");
+    }
+
+    constexpr std::array keys{"party_detail_atk", "party_detail_def", "party_detail_speed",
+                              "party_detail_sp_atk", "party_detail_sp_def"};
+    for (unsigned i = 0; i < keys.size(); ++i) {
+        std::snprintf(value, sizeof(value), "%u", member->stats[i]);
+        text(keys[i], value);
+    }
 }
 
 void Sample(void* instance, const EdenDsmodHostApi* host) {
@@ -292,6 +369,9 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             state.logged = true;
         }
     }
+    host->publish_i64(host->userdata, "party_details_open", 0);
+    host->publish_i64(host->userdata, "party_detail_tab", state.details_tab);
+    state.details_tab = 0;
     if (!state.ready)
         return;
     host->publish_i64(host->userdata, "party_ready", 1);
