@@ -3,6 +3,7 @@
 
 #include "core/mods/dsmod_module_extensions.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <span>
@@ -14,6 +15,8 @@ constexpr char IconArchive[] = "romfs:/bin/app/icon_pokemon/dummy.arc#timg/__Com
 constexpr std::string_view IconKeyPrefix = "module:eevee:";
 constexpr std::string_view TexturePrefix = "poke_icon_";
 constexpr std::string_view TextureSuffix = "_n^j";
+constexpr unsigned CardSpriteWidth = 52;
+constexpr unsigned CardSpriteHeight = 44;
 
 template <typename T>
 T ReadLittleEndian(std::span<const uint8_t> data, size_t offset) {
@@ -98,6 +101,7 @@ inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
     constexpr unsigned gobs_per_row = (width * 2 + 63) / 64;
     const unsigned gob_block_size = 512 * block_height;
     std::array<uint8_t, width * height * 4> rgba{};
+    unsigned left = width, top = height, right = 0, bottom = 0;
     const auto expand = [](unsigned channel) {
         const unsigned value = channel & 31;
         return uint8_t((value << 3) | (value >> 2));
@@ -118,10 +122,44 @@ inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
             out[0] = expand(pixel);
             out[1] = expand(pixel >> 5);
             out[2] = expand(pixel >> 10);
-            out[3] = pixel & 0x8000 ? 255 : 0;
+            if (pixel & 0x8000) {
+                out[3] = 255;
+                left = std::min(left, x);
+                top = std::min(top, y);
+                right = std::max(right, x + 1);
+                bottom = std::max(bottom, y + 1);
+            }
         }
     }
-    sink(receiver, width, height, rgba.data(), rgba.size());
+    if (left >= right || top >= bottom)
+        return false;
+
+    // Center the visible pixels. Keep their original scale unless the sprite is
+    // too large for the card, then fit its whole silhouette without distortion.
+    const unsigned source_width = right - left, source_height = bottom - top;
+    unsigned draw_width = source_width, draw_height = source_height;
+    if (source_width > CardSpriteWidth || source_height > CardSpriteHeight) {
+        if (source_width * CardSpriteHeight > source_height * CardSpriteWidth) {
+            draw_width = CardSpriteWidth;
+            draw_height = std::max(1u, source_height * CardSpriteWidth / source_width);
+        } else {
+            draw_height = CardSpriteHeight;
+            draw_width = std::max(1u, source_width * CardSpriteHeight / source_height);
+        }
+    }
+    const unsigned x_pad = (CardSpriteWidth - draw_width) / 2;
+    const unsigned y_pad = (CardSpriteHeight - draw_height) / 2;
+    std::array<uint8_t, CardSpriteWidth * CardSpriteHeight * 4> card{};
+    for (unsigned y = 0; y < draw_height; ++y) {
+        const unsigned source_y = top + (y * source_height + source_height / 2) / draw_height;
+        for (unsigned x = 0; x < draw_width; ++x) {
+            const unsigned source_x = left + (x * source_width + source_width / 2) / draw_width;
+            const auto* pixel = rgba.data() + 4 * (source_y * width + source_x);
+            auto* out = card.data() + 4 * ((y + y_pad) * CardSpriteWidth + x + x_pad);
+            std::memcpy(out, pixel, 4);
+        }
+    }
+    sink(receiver, CardSpriteWidth, CardSpriteHeight, card.data(), card.size());
     return true;
 }
 
@@ -144,4 +182,3 @@ inline EdenDsmodBool LoadIcon(void*, const EdenDsmodHostApi* host, const char* k
     }
 }
 } // namespace eevee
-
