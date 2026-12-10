@@ -471,9 +471,16 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
+        if (source.starts_with(eevee::DetailsPanelPrefix)) {
+            const auto image = eevee::DetailsPanel(source.substr(eevee::DetailsPanelPrefix.size()));
+            if (image.Empty())
+                return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
         if (source == "module:eevee-details:type-pill" || source == "module:eevee-details:move-row") {
             const auto image = source.ends_with("move-row") ? eevee::DetailsMoveRow()
-                                                            : eevee::DetailsTypePill();
+                                                            : eevee::RoundedDetailsMask(156, 50, 25.0f);
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }

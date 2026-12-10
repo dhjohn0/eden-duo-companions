@@ -97,15 +97,15 @@ inline acnh::Image RenderStats(std::string_view stats) {
     return image;
 }
 
-// A neutral mask tinted by the Details widgets for either type, including empty.
-inline acnh::Image DetailsTypePill() {
-    acnh::Image image(156, 50);
-    constexpr float radius = 25.0f;
+// Neutral rounded masks take their fill color from the Details widgets.
+inline acnh::Image RoundedDetailsMask(int width, int height, float radius) {
+    acnh::Image image(width, height);
     for (int y = 0; y < image.h; ++y) {
         for (int x = 0; x < image.w; ++x) {
             const float u = x + 0.5f;
             const float dx = u - std::clamp(u, radius, image.w - radius);
-            const float dy = y + 0.5f - radius;
+            const float v = y + 0.5f;
+            const float dy = v - std::clamp(v, radius, image.h - radius);
             auto* pixel = image.At(x, y);
             pixel[0] = pixel[1] = pixel[2] = 255;
             const auto coverage = std::clamp(radius + 0.5f - std::hypot(dx, dy), 0.0f, 1.0f);
@@ -113,6 +113,18 @@ inline acnh::Image DetailsTypePill() {
         }
     }
     return image;
+}
+
+inline constexpr std::string_view DetailsPanelPrefix = "module:eevee-details:panel-";
+
+inline acnh::Image DetailsPanel(std::string_view name) {
+    if (name == "moves")
+        return RoundedDetailsMask(540, 546, 24.0f);
+    if (name == "stats")
+        return RoundedDetailsMask(608, 546, 24.0f);
+    if (name == "info")
+        return RoundedDetailsMask(364, 278, 24.0f);
+    return {};
 }
 
 inline constexpr std::string_view FolderPrefix = "module:eevee-folder:";
