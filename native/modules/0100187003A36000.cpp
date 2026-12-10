@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "core/mods/dsmod_module_abi.h"
-#include "core/mods/dsmod_module_extensions.h"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <new>
 #include <span>
 #include <string_view>
 
 namespace {
-// LGPE uses six indices into its Pokémon storage, followed by the partner index and storage count.
-// Layout reference: PKHeX's BelugaBlockIndex, PokeListHeader, PB7 and PokeCrypto.
-constexpr unsigned PartyOffset = 0x5A00;
-constexpr unsigned StorageOffset = 0x5C00;
+// Eevee 1.0.2: PokePartyGetCount (main + 0x197E20) resolves the field party.
+constexpr uint64_t GameStateGot = 0x15FAD08;
+constexpr uint64_t PlayerDataOffset = 0x98;
+constexpr uint64_t PartyOffset = 0x60;
+constexpr uint64_t PartyMembersOffset = 0x58;
+constexpr uint64_t MemberAccessorOffset = 0x98;
 constexpr unsigned RecordSize = 260;
 constexpr unsigned StoredSize = 232;
 constexpr unsigned BlockSize = 56;
-constexpr unsigned Capacity = 1000;
-constexpr unsigned Empty = 1001;
-constexpr char SaveFile[] = "savedata.bin";
 constexpr std::string_view Build = "5831EC64D6B696FD";
 using Record = std::array<uint8_t, RecordSize>;
 using Clock = std::chrono::steady_clock;
@@ -32,9 +31,7 @@ struct Member {
 };
 
 struct State {
-    EdenDsmodHostSaveApi save{};
     Clock::time_point next_read{};
-    std::array<uint8_t, StorageOffset - PartyOffset + Capacity * RecordSize> data{};
     std::array<Member, 6> party{};
     bool ready{};
     bool logged{};
@@ -52,18 +49,19 @@ void XorWords(std::span<uint8_t> bytes, uint32_t seed) {
     }
 }
 
-Record DecodeRecord(const uint8_t* bytes) {
+Record DecodeRecord(Record decrypted, bool encrypted) {
     // Each row maps a logical block to its position in the encrypted record.
     constexpr std::array<std::string_view, 24> blocks{
         "0123", "0132", "0213", "0312", "0231", "0321", "1023", "1032",
         "2013", "3012", "2031", "3021", "1203", "1302", "2103", "3102",
         "2301", "3201", "1230", "1320", "2130", "3120", "2310", "3210",
     };
-    const uint32_t seed = Read16(bytes) | (uint32_t(Read16(bytes + 2)) << 16);
-    Record decrypted{};
-    std::copy_n(bytes, RecordSize, decrypted.begin());
-    XorWords(std::span{decrypted}.subspan(8, StoredSize - 8), seed);
-    XorWords(std::span{decrypted}.subspan(StoredSize), seed);
+    const uint32_t seed = Read16(decrypted.data()) |
+                          (uint32_t(Read16(decrypted.data() + 2)) << 16);
+    if (encrypted) {
+        XorWords(std::span{decrypted}.subspan(8, StoredSize - 8), seed);
+        XorWords(std::span{decrypted}.subspan(StoredSize), seed);
+    }
     Record result = decrypted;
     const auto order = blocks[((seed >> 13) & 31) % blocks.size()];
     for (unsigned block = 0; block < order.size(); ++block) {
@@ -102,33 +100,71 @@ void ReadNickname(const uint8_t* bytes, char* out) {
     *out = '\0';
 }
 
-bool ReadParty(State& state) {
-    const auto& save = state.save;
-    if (!save.read_save_file ||
-        save.read_save_file(save.userdata, SaveFile, PartyOffset, state.data.data(),
-                            state.data.size()) != state.data.size())
-        return false;
+// The Android and Linux module targets and the guest are little-endian.
+uint64_t ReadPointer(const EdenDsmodHostApi& host, uint64_t address) {
+    uint64_t value{};
+    if (!address || !host.read_memory(host.userdata, address, &value, sizeof(value)))
+        return 0;
+    return value;
+}
 
-    const unsigned partner = Read16(state.data.data() + 12);
-    const unsigned stored = Read16(state.data.data() + 14);
-    if (stored > Capacity)
+uint64_t ResolveParty(const EdenDsmodHostApi& host) {
+    const auto got = ReadPointer(host, host.main_base + GameStateGot);
+    const auto game = ReadPointer(host, got);
+    if (!game)
+        return 0;
+    const auto player = ReadPointer(host, game + PlayerDataOffset);
+    return player ? ReadPointer(host, player + PartyOffset) : 0;
+}
+
+struct PartyMembers {
+    std::array<uint64_t, 6> members;
+    uint8_t count;
+};
+
+struct AccessorData {
+    uint64_t calc;
+    uint64_t core;
+    uint8_t encrypted;
+};
+
+bool ReadMember(const EdenDsmodHostApi& host, uint64_t member, Record& record) {
+    if (!member)
+        return false;
+    const auto accessor = ReadPointer(host, member + MemberAccessorOffset);
+    AccessorData data{};
+    AccessorData check{};
+    Record raw{};
+    if (!accessor || !host.read_memory(host.userdata, accessor + 8, &data, offsetof(AccessorData, encrypted) + 1) ||
+        !data.calc || !data.core || data.encrypted > 1 ||
+        !host.read_memory(host.userdata, data.core, raw.data(), StoredSize) ||
+        !host.read_memory(host.userdata, data.calc, raw.data() + StoredSize,
+                          RecordSize - StoredSize) ||
+        !host.read_memory(host.userdata, accessor + 8, &check, offsetof(AccessorData, encrypted) + 1) ||
+        data.core != check.core || data.calc != check.calc || data.encrypted != check.encrypted)
+        return false;
+    record = DecodeRecord(raw, data.encrypted != 0);
+    return true;
+}
+
+bool ReadParty(State& state, const EdenDsmodHostApi& host) {
+    const auto address = ResolveParty(host);
+    PartyMembers current{};
+    if (!address ||
+        !host.read_memory(host.userdata, address + PartyMembersOffset, &current, offsetof(PartyMembers, count) + 1) ||
+        current.count > current.members.size())
         return false;
 
     std::array<Member, 6> party{};
-    std::array<bool, Capacity> seen{};
     for (unsigned slot = 0; slot < party.size(); ++slot) {
-        const unsigned index = Read16(state.data.data() + slot * 2);
         auto& member = party[slot];
-        if (index == Empty) {
+        if (slot >= current.count) {
             std::snprintf(member.name.data(), member.name.size(), "Empty slot");
             continue;
         }
-        if (index >= stored || seen[index])
+        Record record{};
+        if (!ReadMember(host, current.members[slot], record))
             return false;
-        seen[index] = true;
-
-        const auto record = DecodeRecord(state.data.data() + StorageOffset - PartyOffset +
-                                         RecordSize * index);
         uint16_t checksum = 0;
         for (unsigned i = 8; i < StoredSize; i += 2)
             checksum += Read16(record.data() + i);
@@ -144,8 +180,13 @@ bool ReadParty(State& state) {
         if (!member.name[0])
             std::snprintf(member.name.data(), member.name.size(), "Pokemon #%03u", species);
         std::snprintf(member.details.data(), member.details.size(), "Lv. %u   HP %u/%u%s",
-                      level, hp, max_hp, index == partner ? "   Partner" : "");
+                      level, hp, max_hp, species == 133 && (record[0x1D] >> 3) == 1 ? "   Partner" : "");
     }
+    PartyMembers check{};
+    if (address != ResolveParty(host) ||
+        !host.read_memory(host.userdata, address + PartyMembersOffset, &check, offsetof(PartyMembers, count) + 1) ||
+        current.members != check.members || current.count != check.count)
+        return false;
     state.party = party;
     return true;
 }
@@ -154,10 +195,10 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     auto& state = *static_cast<State*>(instance);
     const auto now = Clock::now();
     if (now >= state.next_read) {
-        state.next_read = now + std::chrono::seconds(1);
-        state.ready = ReadParty(state);
+        state.next_read = now + std::chrono::milliseconds(100);
+        state.ready = ReadParty(state, *host);
         if (state.ready && !state.logged) {
-            host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: loaded saved party");
+            host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: sampled live party");
             state.logged = true;
         }
     }
@@ -184,21 +225,9 @@ const EdenDsmodModuleApi Module{
     [](void*, const EdenDsmodHostApi*) {},
 };
 
-const EdenDsmodModuleSaveExtensions SaveExtension{
-    EDEN_DSMOD_SAVE_EXT_VERSION, sizeof(EdenDsmodModuleSaveExtensions), EDEN_DSMOD_SAVE_EXT_HASH,
-    [](void* instance, const EdenDsmodHostSaveApi* host) {
-        static_cast<State*>(instance)->save = *host;
-    },
-};
 } // namespace
 
 extern "C" __attribute__((visibility("default"))) const EdenDsmodModuleApi*
 eden_dsmod_get_module(uint32_t version, uint64_t hash) {
     return version == Module.abi_version && hash == Module.abi_hash ? &Module : nullptr;
 }
-
-extern "C" __attribute__((visibility("default"))) const EdenDsmodModuleSaveExtensions*
-eden_dsmod_get_save_extensions(uint32_t version, uint64_t hash) {
-    return version == SaveExtension.version && hash == SaveExtension.abi_hash ? &SaveExtension : nullptr;
-}
-
