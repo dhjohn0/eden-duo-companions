@@ -58,11 +58,4 @@ inline std::array<unsigned, 2> SpeciesTypes(std::span<const uint8_t> personal, u
     return {personal[row + 6], personal[row + 7]};
 }
 
-inline constexpr const char* GenderIcon(unsigned gender) {
-    switch (gender) {
-    case 0: return "romfs:/bin/app/status/bin/status_info_00.arc#timg/__Combined.bntx#icon_osu_00^u";
-    case 1: return "romfs:/bin/app/status/bin/status_info_00.arc#timg/__Combined.bntx#icon_mesu_00^u";
-    default: return "";
-    }
-}
 } // namespace eevee

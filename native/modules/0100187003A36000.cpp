@@ -317,9 +317,9 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     text("party_detail_species", eevee::NameAt(names.species, member->species, member->name.data()));
     text("party_detail_nickname", member->nicknamed ? member->name.data() : "-");
     text("party_detail_nature", eevee::NameAt(names.natures, member->nature));
-    text("party_detail_gender_icon", eevee::GenderIcon(member->gender));
-    if (member->gender >= 2)
-        host.publish_i64(host.userdata, "party_detail_genderless", 1);
+    constexpr std::array gender_keys{"party_detail_male", "party_detail_female",
+                                     "party_detail_genderless"};
+    host.publish_i64(host.userdata, gender_keys[std::min(member->gender, 2u)], 1);
 
     char value[64];
     std::snprintf(value, sizeof(value), "#%03u", member->species);
