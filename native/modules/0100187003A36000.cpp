@@ -5,6 +5,7 @@
 #include "eevee_party_details.h"
 #include "eevee_details_style.h"
 #include "eevee_page_style.h"
+#include "eevee_map_state.h"
 #include "eevee_popup_menu.h"
 
 #include <algorithm>
@@ -54,6 +55,7 @@ struct Member {
 enum class Popup { Closed, Menu, Details };
 
 struct State {
+    eevee::LiveMap map;
     Clock::time_point next_read{};
     std::array<Member, 6> party{};
     bool ready{};
@@ -180,12 +182,14 @@ uint64_t ReadPointer(const EdenDsmodHostApi& host, uint64_t address) {
     return value;
 }
 
-uint64_t ResolveStorage(const EdenDsmodHostApi& host) {
+uint64_t ResolvePlayer(const EdenDsmodHostApi& host) {
     const auto got = ReadPointer(host, host.main_base + GameStateGot);
     const auto game = ReadPointer(host, got);
-    if (!game)
-        return 0;
-    const auto player = ReadPointer(host, game + PlayerDataOffset);
+    return game ? ReadPointer(host, game + PlayerDataOffset) : 0;
+}
+
+uint64_t ResolveStorage(const EdenDsmodHostApi& host) {
+    const auto player = ResolvePlayer(host);
     const auto owner = player ? ReadPointer(host, player + PlayerStorageOwnerOffset) : 0;
     return owner ? ReadPointer(host, owner + StorageOffset) : 0;
 }
@@ -712,6 +716,9 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     if (now >= state.next_read) {
         state.next_read = now + std::chrono::milliseconds(100);
         state.ready = ReadParty(state, *host);
+        const auto player = ResolvePlayer(*host);
+        const auto owner = player ? ReadPointer(*host, player + PlayerStorageOwnerOffset) : 0;
+        eevee::SampleLiveMap(state.map, *host, player, owner);
         if (state.ready && !state.logged) {
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: sampled live party");
             state.logged = true;
@@ -743,6 +750,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         }
         state.swap = {};
     }
+    eevee::PublishLiveMap(state.map, *host);
     host->publish_i64(host->userdata, "party_details_open", 0);
     host->publish_i64(host->userdata, "party_detail_tab", state.details_tab);
     state.details_tab = 0;
