@@ -12,8 +12,8 @@ import lz4.block
 
 TITLE = "0100187003A36000"
 COMMAND_READ = {
-    "0A3F0D21E67DAD80BB39BEEAEDBB0BAB00000000000000000000000000000000": 0xAB1A94,
-    "5831EC64D6B696FD69E69505821B97B100000000000000000000000000000000": 0xAB19D4,
+    "0A3F0D21E67DAD80BB39BEEAEDBB0BAB00000000000000000000000000000000": 0xAB1A64,
+    "5831EC64D6B696FD69E69505821B97B100000000000000000000000000000000": 0xAB19A4,
 }
 
 
@@ -26,13 +26,13 @@ def make_plan(main, code):
     packed_size, = struct.unpack_from("<I", data, 0x60)
     text = lz4.block.decompress(data[file_offset:file_offset + packed_size],
                                 uncompressed_size=size)
-    signature = bytes.fromhex("00013fd6080040b9a8feff34")
+    signature = bytes.fromhex("e80740f9095942b9a9000034")
     if text[site - location - 4:site - location + 8] != signature:
         raise ValueError(f"{build}: unexpected instructions at command-event read")
     # The helper has three external references. Check the instruction templates
     # before passing their offsets to the load-plan relocator.
     words = struct.unpack(f"<{len(code) // 4}I", code)
-    if len(words) != 13 or (words[1], words[2], words[-1]) != (0x90000009, 0x91000129, 0x14000000):
+    if len(words) != 14 or (words[2], words[3], words[-1]) != (0x9000000A, 0x9100014A, 0x14000000):
         raise ValueError("Unexpected helper instruction layout")
     return {
         "title_id": TITLE, "build_id": build, "module": "main", "format": 2,
@@ -42,14 +42,14 @@ def make_plan(main, code):
         },
         "mailbox_size": 4096, "mailbox_epoch_offset": 4092,
         "patches": [{
-            "offset": site, "expected": "080040b9", "replacement": "00000014",
+            "offset": site, "expected": "095942b9", "replacement": "00000014",
             "relocations": [{"offset": 0, "kind": "aarch64_branch26", "target": "code", "addend": 0}],
         }],
         "guest_code": {
             "bytes": code.hex(),
             "relocations": [
-                {"offset": 4, "kind": "aarch64_adrp", "target": "mailbox", "addend": 0},
-                {"offset": 8, "kind": "aarch64_add_lo12", "target": "mailbox", "addend": 0},
+                {"offset": 8, "kind": "aarch64_adrp", "target": "mailbox", "addend": 0},
+                {"offset": 12, "kind": "aarch64_add_lo12", "target": "mailbox", "addend": 0},
                 {"offset": len(code) - 4, "kind": "aarch64_branch26", "target": "main", "addend": site + 4},
             ],
         },

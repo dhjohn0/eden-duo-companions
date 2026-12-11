@@ -66,7 +66,7 @@ struct State {
     Clock::time_point battle_last_poll{};
     bool battle_command_ready{};
     bool battle_mailbox_logged{};
-    bool battle_reader_logged{};
+    uint32_t battle_gate{UINT32_MAX};
     std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
     Popup popup{Popup::Closed};
@@ -799,9 +799,12 @@ void ObserveBattleCommands(State& state, const EdenDsmodHostApi& host, Clock::ti
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, attached ? "Eevee Battle: guest mailbox attached"
                                                              : "Eevee Battle: guest mailbox unavailable");
     }
-    if (attached && reads && !state.battle_reader_logged) {
-        state.battle_reader_logged = true;
-        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Battle: native command reader ran");
+    uint32_t gate{};
+    if (attached && reads && mailbox.load_u32(mailbox.userdata, 8, &gate) && gate != state.battle_gate) {
+        state.battle_gate = gate;
+        char message[96];
+        std::snprintf(message, sizeof(message), "Eevee Battle: command gate value %u", gate);
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, message);
     }
     uint32_t poll{};
     if (mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 0, &poll) && poll != state.battle_poll) {
@@ -812,8 +815,8 @@ void ObserveBattleCommands(State& state, const EdenDsmodHostApi& host, Clock::ti
                        now - state.battle_last_poll < std::chrono::milliseconds(150);
     if (ready != state.battle_command_ready) {
         state.battle_command_ready = ready;
-        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, ready ? "Eevee Battle: command menu accepting input"
-                                                          : "Eevee Battle: command menu stopped accepting input");
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, ready ? "Eevee Battle: command gate open"
+                                                          : "Eevee Battle: command gate closed");
     }
     host.publish_i64(host.userdata, "battle_command_ready", ready);
 }

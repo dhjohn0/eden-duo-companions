@@ -24,8 +24,8 @@
   "mailbox_epoch_offset": 4092,
   "patches": [
     {
-      "offset": 11213460,
-      "expected": "080040b9",
+      "offset": 11213412,
+      "expected": "095942b9",
       "replacement": "00000014",
       "relocations": [
         {
@@ -38,25 +38,25 @@
     }
   ],
   "guest_code": {
-    "bytes": "e92bbfa909000090290100912a0540b94a0500112a0500b9080040b9880000352a0140b94a0500112afd9f88e92bc1a800000014",
+    "bytes": "095942b9ea2fbfa90a0000904a010091490900b94b0540b96b0500114b0500b9890000354b0140b96b0500114bfd9f88ea2fc1a800000014",
     "relocations": [
       {
-        "offset": 4,
+        "offset": 8,
         "kind": "aarch64_adrp",
         "target": "mailbox",
         "addend": 0
       },
       {
-        "offset": 8,
+        "offset": 12,
         "kind": "aarch64_add_lo12",
         "target": "mailbox",
         "addend": 0
       },
       {
-        "offset": 48,
+        "offset": 52,
         "kind": "aarch64_branch26",
         "target": "main",
-        "addend": 11213464
+        "addend": 11213416
       }
     ]
   }
