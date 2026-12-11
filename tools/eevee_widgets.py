@@ -231,7 +231,9 @@ def party_status_pills(component):
         binding = component.get("bind", "party_status_{status}_{i}").replace("{status}", str(status))
         widgets.extend([
             {"type": "button", "rect": component["rect"], "pill": True, "border": 0,
-             "bg": color, "color": color, "need_bind": binding, **repeat},
+             "bg": "#FFF8EF", "color": "#FFF8EF", "need_bind": binding, **repeat},
+            {"type": "button", "rect": [x + 2, y + 2, width - 4, height - 4],
+             "pill": True, "border": 0, "bg": color, "color": color, "need_bind": binding, **repeat},
             {"type": "label", "rect": [x + width // 2, y + 5, width - 12, height],
              "text": label, "align": "center", "text_scale": 3, "color": "#FFF8EF",
              "need_bind": binding, **repeat},
