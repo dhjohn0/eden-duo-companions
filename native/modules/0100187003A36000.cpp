@@ -61,6 +61,10 @@ struct State {
     std::array<Member, 6> party{};
     bool ready{};
     size_t battle_member{};
+    EdenDsmodHostExtensions battle_mailbox{};
+    uint32_t battle_poll{};
+    Clock::time_point battle_last_poll{};
+    bool battle_command_ready{};
     std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
     Popup popup{Popup::Closed};
@@ -784,6 +788,23 @@ void PublishBattle(State& state, const EdenDsmodHostApi& host) {
     }
 }
 
+void ObserveBattleCommands(State& state, const EdenDsmodHostApi& host, Clock::time_point now) {
+    const auto& mailbox = state.battle_mailbox;
+    uint32_t poll{};
+    if (mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 0, &poll) && poll != state.battle_poll) {
+        state.battle_poll = poll;
+        state.battle_last_poll = now;
+    }
+    const bool ready = state.battle_last_poll != Clock::time_point{} &&
+                       now - state.battle_last_poll < std::chrono::milliseconds(150);
+    if (ready != state.battle_command_ready) {
+        state.battle_command_ready = ready;
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, ready ? "Eevee Battle: command menu accepting input"
+                                                          : "Eevee Battle: command menu stopped accepting input");
+    }
+    host.publish_i64(host.userdata, "battle_command_ready", ready);
+}
+
 void Sample(void* instance, const EdenDsmodHostApi* host) {
     auto& state = *static_cast<State*>(instance);
     const auto now = Clock::now();
@@ -824,6 +845,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         }
         state.swap = {};
     }
+    ObserveBattleCommands(state, *host, now);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
     host->publish_i64(host->userdata, "party_details_open", 0);
@@ -1017,7 +1039,10 @@ const EdenDsmodModuleApi Module{
 
 const EdenDsmodModuleExtensions Extensions{
     EDEN_DSMOD_EXT_VERSION, sizeof(EdenDsmodModuleExtensions), EDEN_DSMOD_EXT_HASH,
-    [](void*, const EdenDsmodHostExtensions*) {}, PartyAction, LoadImage,
+    [](void* instance, const EdenDsmodHostExtensions* host) {
+        if (host && host->mailbox_size >= 4096)
+            static_cast<State*>(instance)->battle_mailbox = *host;
+    }, PartyAction, LoadImage,
 };
 
 const EdenDsmodModuleWriteExtensions Writes{

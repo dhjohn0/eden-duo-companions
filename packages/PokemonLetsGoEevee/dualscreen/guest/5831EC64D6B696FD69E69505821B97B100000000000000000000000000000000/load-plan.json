@@ -1,0 +1,63 @@
+{
+  "title_id": "0100187003A36000",
+  "build_id": "5831EC64D6B696FD69E69505821B97B100000000000000000000000000000000",
+  "module": "main",
+  "format": 2,
+  "layout": {
+    "segments": [
+      {
+        "location": 0,
+        "size": 13839256
+      },
+      {
+        "location": 13840384,
+        "size": 8335740
+      },
+      {
+        "location": 22179840,
+        "size": 938032
+      }
+    ],
+    "bss_size": 9261008
+  },
+  "mailbox_size": 4096,
+  "mailbox_epoch_offset": 4092,
+  "patches": [
+    {
+      "offset": 11213268,
+      "expected": "080040b9",
+      "replacement": "00000014",
+      "relocations": [
+        {
+          "offset": 0,
+          "kind": "aarch64_branch26",
+          "target": "code",
+          "addend": 0
+        }
+      ]
+    }
+  ],
+  "guest_code": {
+    "bytes": "e92bbfa90900009029010091080040b9880000352a0140b94a0500112afd9f88e92bc1a800000014",
+    "relocations": [
+      {
+        "offset": 4,
+        "kind": "aarch64_adrp",
+        "target": "mailbox",
+        "addend": 0
+      },
+      {
+        "offset": 8,
+        "kind": "aarch64_add_lo12",
+        "target": "mailbox",
+        "addend": 0
+      },
+      {
+        "offset": 36,
+        "kind": "aarch64_branch26",
+        "target": "main",
+        "addend": 11213272
+      }
+    ]
+  }
+}
