@@ -652,8 +652,11 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         const auto& member = state.party[slot];
         std::snprintf(key, sizeof(key), "party_name_%u", slot);
         host->publish_text(host->userdata, key, member.name.data());
-        if (!member.max_hp)
+        if (!member.max_hp) {
+            std::snprintf(key, sizeof(key), "party_empty_%u", slot);
+            host->publish_i64(host->userdata, key, 1);
             continue;
+        }
         char value[48];
         std::snprintf(key, sizeof(key), "party_level_%u", slot);
         std::snprintf(value, sizeof(value), "Lv. %u", member.level);
