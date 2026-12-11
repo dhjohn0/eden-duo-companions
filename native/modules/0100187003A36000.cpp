@@ -826,6 +826,21 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
+        if (source == "module:eevee-map:outline" || source == "module:eevee-map:mask") {
+            const bool outline = source.ends_with(":outline");
+            auto image = outline ? eevee::RoundedDetailsMask(1220, 932, 24.0f)
+                                 : eevee::RoundedDetailsMask(1214, 926, 21.0f);
+            if (outline) {
+                const auto color = eevee::ResolvePageTheme("map")->border;
+                for (size_t i = 0; i < image.rgba.size(); i += 4) {
+                    image.rgba[i] = static_cast<uint8_t>(color >> 16);
+                    image.rgba[i + 1] = static_cast<uint8_t>(color >> 8);
+                    image.rgba[i + 2] = static_cast<uint8_t>(color);
+                }
+            }
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
         if (source == "module:eevee-party:card" || source == "module:eevee-party:empty") {
             const auto image = source.ends_with(":card") ? eevee::PartyCard()
                                                         : eevee::RoundedDetailsMask(530, 232, 32.0f);
