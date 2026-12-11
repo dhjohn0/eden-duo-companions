@@ -11,7 +11,7 @@ namespace eevee {
 inline constexpr std::string_view PopupMenuPrefix = "module:eevee-popup:";
 
 struct PopupMenu {
-    static constexpr int Width = 344, Height = 172, Pointer = 22;
+    static constexpr int Width = 368, Height = 204, Pointer = 22;
     int x, y;
     bool points_right;
 

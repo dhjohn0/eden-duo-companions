@@ -164,11 +164,11 @@
         {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "open_party"},
         {"type": "label", "rect": [1206, 43, 980, 0], "bind_text": "party_swap_status", "need_bind": "party_swap_status_visible", "color": "#FFF2E3", "align": "right", "text_scale": 4, "max_lines": 1, "fit_text": true, "wrap_width": 980, "text_min_scale": 3},
         {"type": "rect", "rect": [0, 0, 1240, 1080], "bg": "#240D1711", "color": "#00000000", "frame": 0, "need_bind": "party_menu_open", "on_tap": "party_close"},
-        {"type": "image", "rect": [0, 0, 366, 172], "src_bind": "party_menu_surface", "src_hold": false, "need_bind": "party_menu_open", "x_bind": "party_menu_x", "y_bind": "party_menu_y"},
-        {"type": "rect", "rect": [0, 0, 344, 172], "bg": "#00000000", "color": "#00000000", "frame": 0, "tap_block": true, "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"},
-        {"type": "rect", "rect": [20, 85, 304, 2], "bg": "#CBD9D2", "color": "#CBD9D2", "frame": 0, "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"},
-        {"type": "button", "rect": [10, 9, 324, 73], "text": "Details", "id": "party_show_details", "align": "center", "text_scale": 5, "bg": "#FFFFFF", "color": "#253F35", "border": 0, "on_tap": "party_show_details", "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"},
-        {"type": "button", "rect": [10, 90, 324, 73], "text": "Swap Pokémon", "id": "party_swap_pokemon", "align": "center", "text_scale": 5, "bg": "#FFFFFF", "color": "#253F35", "border": 0, "on_tap": "party_swap_pokemon", "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"}
+        {"type": "image", "rect": [0, 0, 390, 204], "src_bind": "party_menu_surface", "src_hold": false, "need_bind": "party_menu_open", "x_bind": "party_menu_x", "y_bind": "party_menu_y"},
+        {"type": "rect", "rect": [0, 0, 368, 204], "bg": "#00000000", "color": "#00000000", "frame": 0, "tap_block": true, "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"},
+        {"type": "rect", "rect": [20, 101, 328, 2], "bg": "#CBD9D2", "color": "#CBD9D2", "frame": 0, "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"},
+        {"type": "button", "rect": [12, 10, 344, 87], "text": "Details", "id": "party_show_details", "align": "center", "text_scale": 5, "bg": "#FFFFFF", "color": "#253F35", "border": 0, "on_tap": "party_show_details", "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"},
+        {"type": "button", "rect": [12, 107, 344, 87], "text": "Swap Pokémon", "id": "party_swap_pokemon", "align": "center", "text_scale": 5, "bg": "#FFFFFF", "color": "#253F35", "border": 0, "on_tap": "party_swap_pokemon", "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"}
       ]
     },
     {
