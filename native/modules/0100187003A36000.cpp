@@ -73,7 +73,16 @@ struct State {
     Clock::time_point battle_skill_last_tick{};
     bool battle_skill_open{};
     uint32_t battle_skill_usable{};
-    uint64_t battle_skill_view{};
+    uint32_t battle_command_tick{};
+    Clock::time_point battle_command_last_tick{};
+    std::array<uint32_t, 4> battle_displayed_moves{};
+    struct MoveChoice {
+        int slot{-1};
+        uint32_t move{};
+        bool needs_menu{};
+        Clock::time_point expires{};
+    } battle_choice;
+    bool battle_choice_failed{};
     std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
     Popup popup{Popup::Closed};
@@ -468,11 +477,13 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         return true;
     }
     if (name == "battle_choose_move") {
-        return slot >= 0 && slot < 4 && state.battle_skill_open &&
-               (state.battle_skill_usable & (1u << slot)) &&
-               Clock::now() - state.battle_skill_last_tick < std::chrono::milliseconds(150) &&
-               state.commands.Submit(state.battle_mailbox, eevee::CommandKind::BattleMove,
-                                     state.battle_skill_tick, static_cast<uint8_t>(slot + 1));
+        if (slot < 0 || slot >= 4 || !(state.battle_skill_usable & (1u << slot)) ||
+            state.battle_choice.slot >= 0 || state.commands.Pending())
+            return false;
+        state.battle_choice = {static_cast<int>(slot), state.battle_displayed_moves[slot],
+                               !state.battle_skill_open, Clock::now() + std::chrono::seconds(3)};
+        state.battle_choice_failed = false;
+        return true;
     }
     if (name == "battle_clear") {
         state.opponent_types = {-1, -1};
@@ -812,34 +823,6 @@ void PublishBattle(State& state, const EdenDsmodHostApi& host) {
     }
 }
 
-uint64_t ResolveSkillPane(const EdenDsmodHostApi& host, uint64_t view) {
-    // The skill view owns its own layout. Its name table points at panes in
-    // that layout only, so HP and dialogue never enter this search.
-    const auto layouts = ReadPointer(host, view + 0x128);
-    const auto layout = ReadPointer(host, layouts);
-    if (!layout)
-        return 0;
-    const auto panes = ReadPointer(host, layout + 0x220);
-    const auto count = ReadPointer(host, layout + 0x228);
-    if (!panes || count > 4096)
-        return 0;
-    uint64_t all{};
-    for (uint64_t i = 0; i < count; ++i) {
-        auto pane = ReadPointer(host, panes + i * 16 + 8);
-        for (unsigned depth = 0; pane && depth < 24; ++depth) {
-            char name[9]{};
-            if (!host.read_memory(host.userdata, pane + 0xb0, name, sizeof(name)))
-                break;
-            if (std::string_view(name, sizeof(name)) == std::string_view("RootPane", 9))
-                return pane;
-            if (name[0] == 'a' && name[1] == 'l' && name[2] == 'l' && name[3] == 0)
-                all = pane;
-            pane = ReadPointer(host, pane + 0x18);
-        }
-    }
-    return all;
-}
-
 void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::time_point now) {
     const auto& mailbox = state.battle_mailbox;
     uint32_t scene{};
@@ -880,31 +863,30 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const bool fresh_skill = skill_attached && state.battle_skill_last_tick != Clock::time_point{} &&
                              now - state.battle_skill_last_tick < std::chrono::milliseconds(150);
     const bool skill_open = in_battle && on_fight && fresh_skill;
+    uint32_t command_tick{};
+    const bool command_attached = attached && mailbox.load_u32(mailbox.userdata, 0, &command_tick);
+    if (command_attached && command_tick != state.battle_command_tick) {
+        state.battle_command_tick = command_tick;
+        state.battle_command_last_tick = now;
+    }
+    const bool command_ready = in_battle && command_attached &&
+        state.battle_command_last_tick != Clock::time_point{} &&
+        now - state.battle_command_last_tick < std::chrono::milliseconds(150);
+
     uint8_t argument{};
+    const auto menu_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleMenu,
+                                                  command_tick, command_ready, argument);
     const auto move_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleMove,
                                                   skill_tick, skill_open, argument);
-    if (move_result == eevee::CommandResult::Accepted) {
+    const bool accepted = move_result == eevee::CommandResult::Accepted;
+    if (accepted) {
+        state.battle_choice = {};
         state.battle_skill_last_tick = {};
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Fight: submitted native move choice");
     }
-    state.battle_skill_open = skill_open && move_result != eevee::CommandResult::Accepted;
-    if (state.battle_skill_open && mailbox.load_u64 && mailbox.store_u64) {
-        uint64_t view{};
-        if (mailbox.load_u64(mailbox.userdata, 32, &view) && view && view != state.battle_skill_view) {
-            state.battle_skill_view = view;
-            const auto pane = ResolveSkillPane(host, view);
-            mailbox.store_u64(mailbox.userdata, 128, pane);
-            mailbox.store_u64(mailbox.userdata, 136, view);
-            host.log(host.userdata, EDEN_DSMOD_LOG_INFO, pane ? "Eevee Fight: resolved the native skill layout"
-                                                             : "Eevee Fight: native skill layout unavailable");
-        }
-    } else if (!fresh_skill) {
-        state.battle_skill_view = 0;
-    }
-    if (mailbox.store_u32)
-        mailbox.store_u32(mailbox.userdata, 92, state.battle_skill_open ? skill_tick : 0);
+    state.battle_skill_open = skill_open && !accepted;
     int destination = 0;
-    if (in_battle && !on_battle_page)
+    if (in_battle && (!on_battle_page || (accepted && on_fight)))
         destination = 1;
     else if (!in_battle && on_battle_page)
         destination = state.field_return_page;
@@ -933,8 +915,38 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             count = 0;
         }
     }
-    host.publish_text(host.userdata, "battle_fight_status", state.battle_skill_open ? "Choose a move" :
-        count ? "Live moves. Open Fight in-game to choose by touch." : "Waiting for live battle moves");
+    auto& choice = state.battle_choice;
+    if (choice.slot >= 0) {
+        if (menu_result == eevee::CommandResult::Expired || move_result == eevee::CommandResult::Expired ||
+            !in_battle || !on_fight || now >= choice.expires) {
+            choice = {};
+            state.battle_choice_failed = in_battle && on_fight;
+        } else if (!state.commands.Pending()) {
+            if (state.battle_skill_open) {
+                const auto slot = static_cast<unsigned>(choice.slot);
+                const uint64_t row = moves[slot];
+                if (slot >= count || static_cast<uint32_t>(row) != choice.move ||
+                    !((row >> 32) & 255) || !((eligible >> (8 * slot)) & 255) ||
+                    !mailbox.store_u32 || !mailbox.store_u32(mailbox.userdata, 92, choice.move) ||
+                    !state.commands.Submit(mailbox, eevee::CommandKind::BattleMove,
+                                           skill_tick, static_cast<uint8_t>(slot + 1))) {
+                    choice = {};
+                    state.battle_choice_failed = true;
+                }
+            } else if (choice.needs_menu && command_ready &&
+                       state.commands.Submit(mailbox, eevee::CommandKind::BattleMenu, command_tick, 1)) {
+                choice.needs_menu = false;
+            }
+        }
+    }
+    if (!on_fight)
+        state.battle_choice_failed = false;
+    const char* status = count ? "Choose a move" : "Waiting for live battle moves";
+    if (choice.slot >= 0)
+        status = "Sending move choice";
+    else if (state.battle_choice_failed)
+        status = "Move choice unavailable. Try again.";
+    host.publish_text(host.userdata, "battle_fight_status", status);
     state.battle_skill_usable = 0;
     for (unsigned slot = 0; slot < moves.size(); ++slot) {
         const uint64_t row = slot < count ? moves[slot] : 0;
@@ -946,8 +958,11 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             return key;
         };
         const bool present = move && move <= 800 && pp <= max_pp && max_pp <= 64;
-        const bool usable = present && state.battle_skill_open && pp &&
-                            ((eligible >> (8 * slot)) & 255) && !state.commands.Pending();
+        const bool selectable = state.battle_skill_open ? ((eligible >> (8 * slot)) & 255) != 0
+                                                        : command_ready;
+        const bool usable = present && selectable && pp && !accepted &&
+                            choice.slot < 0 && !state.commands.Pending();
+        state.battle_displayed_moves[slot] = present ? move : 0;
         host.publish_i64(host.userdata, field("present"), present);
         host.publish_i64(host.userdata, field("usable"), usable);
         if (!present)

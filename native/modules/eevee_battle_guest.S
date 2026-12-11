@@ -108,16 +108,9 @@ eevee_skill_tick:
     add w12, w12, #1
     stlr w12, [x10]
     cmp w8, #3
-    b.ne 4f
+    b.ne 5f
     ldr w10, [x9, #84]
-    cbz w10, 4f
-    add x10, x9, #92
-    ldar w10, [x10]
-    cbz w10, 4f
-    sub w10, w12, w10
-    cmp w10, #6
-    b.hi 4f
-    bl eevee_hide_skill_layout
+    cbz w10, 5f
     add x10, x9, #8
     ldar x11, [x10]
     and w12, w11, #0xffffff00
@@ -138,13 +131,16 @@ eevee_skill_tick:
     add x10, x19, #0x298
     ldrb w10, [x10, w1, uxtw]
     cbz w10, 5f
-    // Read PP from the same packed move row that supplies the UI.
-    add x10, x9, #52
+    // Check the slot still holds the move displayed when the user tapped.
+    add x10, x9, #48
     add x10, x10, w1, uxtw #3
-    ldrb w10, [x10]
+    ldr w12, [x10]
+    ldr w8, [x9, #92]
+    cmp w12, w8
+    b.ne 5f
+    ldrb w10, [x10, #4]
     cbz w10, 5f
     str x11, [sp, #56]
-    bl eevee_restore_skill_layout
     mov x0, x19
     bl eevee_native_move_select
     adrp x9, eevee_mailbox
@@ -152,9 +148,6 @@ eevee_skill_tick:
     ldr x11, [sp, #56]
     add x9, x9, #16
     stlr x11, [x9]
-    b 5f
-4:
-    bl eevee_restore_skill_layout
 5:
     ldr w8, [x19, #0x29c]
     ldr x30, [sp, #48]
@@ -163,39 +156,7 @@ eevee_skill_tick:
     ldp x0, x1, [sp], #64
     b eevee_skill_tick_resume
 
-// The module only publishes a pane resolved from this exact skill view.
-// The same visible bit is used by the game's layout visibility setter.
-eevee_hide_skill_layout:
-    ldr x10, [x9, #104]
-    cbnz x10, 2f
-    ldr x11, [x9, #136]
-    cmp x11, x19
-    b.ne 1f
-    ldr x10, [x9, #128]
-    cbz x10, 1f
-    ldrb w11, [x10, #0x58]
-    and w11, w11, #1
-    strb w11, [x9, #112]
-    str x10, [x9, #104]
-2:
-    ldrb w11, [x10, #0x58]
-    and w11, w11, #0xfe
-    strb w11, [x10, #0x58]
-1:
-    ret
-
-eevee_restore_skill_layout:
-    ldr x10, [x9, #104]
-    cbz x10, 1f
-    ldrb w11, [x9, #112]
-    ldrb w12, [x10, #0x58]
-    bfxil w12, w11, #0, #1
-    strb w12, [x10, #0x58]
-    str xzr, [x9, #104]
-1:
-    ret
-
-// Restore before closing the menu, including a physical B press.
+// Stop reporting the skill view when it closes, including on a physical B press.
 .global eevee_skill_close
 eevee_skill_close:
     stp x9, x10, [sp, #-32]!
@@ -205,7 +166,6 @@ eevee_skill_close:
     ldr x10, [x9, #32]
     cmp x0, x10
     b.ne 1f
-    bl eevee_restore_skill_layout
     str xzr, [x9, #32]
 1:
     ldp x11, x30, [sp, #16]
