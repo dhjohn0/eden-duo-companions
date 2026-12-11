@@ -488,8 +488,13 @@ inline acnh::Image DetailsBackground(bool party = false) {
             constexpr std::array<float, 3> party_base{46, 73, 64}, details_base{86, 118, 102};
             constexpr std::array<float, 3> light{144, 119, 123};
             const auto& base = party ? party_base : details_base;
+            constexpr std::array<float, 3> details_tab{40, 69, 54};
+            const float t = std::clamp((v - 0.78f) / 0.22f, 0.0f, 1.0f);
+            const float footer_blend = t * t * (3.0f - 2.0f * t);
             for (size_t c = 0; c < base.size(); ++c)
-                pixel[c] = static_cast<uint8_t>(base[c] + value * fade * light[c]);
+                pixel[c] = static_cast<uint8_t>(party
+                    ? base[c] + value * fade * light[c]
+                    : std::lerp(base[c] + value * light[c], details_tab[c], footer_blend));
             pixel[3] = 255;
         }
     }

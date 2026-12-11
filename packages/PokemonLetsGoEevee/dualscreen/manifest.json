@@ -171,8 +171,7 @@
       "id": "party_details",
       "title": "Details",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 932], "src": "module:eevee-details:background"},
-        {"type": "image", "rect": [0, 932, 1240, 20], "src": "module:eevee-folder:150,106,284536,91B88A,0", "src_rect": [0.45, 0.4, 0.55, 0.5]},
+        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-details:background"},
         {"type": "image", "rect": [34, 32, 540, 546], "src": "module:eevee-details:panel-moves", "tint": "#254336"},
         {"type": "image", "rect": [598, 32, 608, 546], "src": "module:eevee-details:panel-stats", "tint": "#223C32", "hide_bind": "party_move_info_open"},
         {"type": "button", "rect": [1024, 49, 164, 48], "border": 0, "pill": true, "bg": "#466455", "color": "#466455", "hide_bind": "party_move_info_open"},
@@ -308,7 +307,7 @@
         {"type": "image", "rect": [996, 691, 29, 35], "src": "romfs:/bin/app/status/bin/status_info_00.arc#timg/__Combined.bntx#icon_mesu_00^u", "need_bind": "party_detail_female"},
         {"type": "label", "rect": [1123, 756, 138, 0], "text_scale": 3, "color": "#B7CDBB", "align": "center", "wrap_width": 138, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "text": "Genderless", "need_bind": "party_detail_genderless"},
         {"type": "image", "rect": [659, 738, 61, 61], "src_bind": "party_detail_ball", "src_hold": false},
-        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
+        {"type": "image", "rect": [0, 952, 1240, 128], "src": "module:eevee-folder:150,106,284536,91B88A,0", "src_rect": [0.45, 0.4, 0.55, 0.5]},
         {"type": "image", "rect": [276, 950, 237, 92], "src": "module:eevee-folder:237,92,31445E,759AC0,0"},
         {"type": "label", "text": "Box", "rect": [394, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
         {"type": "rect", "rect": [316, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_box", "on_tap": "party_detail_to_box"},
