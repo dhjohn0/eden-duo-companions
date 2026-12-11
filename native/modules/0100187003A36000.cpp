@@ -64,7 +64,15 @@ struct State {
     size_t battle_member{};
     EdenDsmodHostExtensions battle_mailbox{};
     bool in_battle{};
-    bool battle_switch_notice{};
+    bool battle_switch_ready{};
+    const char* battle_switch_status{};
+    struct SwitchChoice {
+        int slot{-1};
+        uint64_t address{};
+        uint32_t seed{};
+        uint32_t tick{};
+        Clock::time_point expires{};
+    } battle_switch;
     int field_return_page{5};
     eevee::CommandChannel commands;
     bool battle_mailbox_logged{};
@@ -479,7 +487,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     }
     if (name == "battle_choose_move") {
         if (slot < 0 || slot >= 4 || !(state.battle_skill_usable & (1u << slot)) ||
-            state.battle_choice.slot >= 0 || state.commands.Pending())
+            state.battle_choice.slot >= 0 || state.battle_switch.slot >= 0 || state.commands.Pending())
             return false;
         state.battle_choice = {static_cast<int>(slot), state.battle_displayed_moves[slot],
                                0, Clock::now() + std::chrono::seconds(3)};
@@ -531,15 +539,25 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             return true;
         }
         state.party_swap_status = nullptr;
-        state.battle_switch_notice = false;
+        state.battle_switch_status = nullptr;
         state.selected = member.address;
         state.popup = Popup::Menu;
         return true;
     }
     if (name == "battle_switch_pokemon" && state.in_battle && state.popup == Popup::Menu) {
+        const auto* member = SelectedMember(state);
+        if (!member || state.battle_switch.slot >= 0)
+            return false;
         state.popup = Popup::Closed;
         state.selected = 0;
-        state.battle_switch_notice = true;
+        if (!state.battle_switch_ready ||
+            state.commands.Pending() || state.battle_choice.slot >= 0) {
+            state.battle_switch_status = "That party member cannot switch in now.";
+            return true;
+        }
+        state.battle_switch = {static_cast<int>(member - state.party.data()), member->address,
+                               member->record_seed, 0, Clock::now() + std::chrono::seconds(3)};
+        state.battle_switch_status = "Sending switch choice";
         return true;
     }
     if (name == "party_swap_pokemon" && !state.in_battle && state.popup == Popup::Menu) {
@@ -882,9 +900,8 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     if (in_battle && !on_battle_party) {
         state.popup = Popup::Closed;
         state.selected = 0;
-        state.battle_switch_notice = false;
+        state.battle_switch_status = nullptr;
     }
-    host.publish_i64(host.userdata, "battle_switch_notice", in_battle && state.battle_switch_notice);
     uint32_t skill_tick{}, skill_phase{}, trainer{}, eligible{}, move_count{};
     const bool skill_attached = attached &&
         mailbox.load_u32(mailbox.userdata, 80, &skill_tick) &&
@@ -911,6 +928,51 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         now - state.battle_command_last_tick < std::chrono::milliseconds(150);
 
     uint8_t argument{};
+    auto& switch_choice = state.battle_switch;
+    uint32_t trainer_mode{};
+    state.battle_switch_ready = command_ready && !fresh_skill &&
+        mailbox.load_u32(mailbox.userdata, 84, &trainer_mode) && trainer_mode;
+    bool switch_fresh = in_battle && switch_choice.slot >= 0 && now < switch_choice.expires;
+    uint64_t rejected{};
+    if (switch_choice.tick && mailbox.load_u64 && mailbox.load_u64(mailbox.userdata, 256, &rejected) &&
+        rejected == ((uint64_t{switch_choice.tick} << 32) |
+                     static_cast<uint32_t>(eevee::CommandKind::BattleSwitch) |
+                     static_cast<unsigned>(switch_choice.slot + 1)))
+        switch_fresh = false;
+    const auto switch_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleSwitch,
+                                                   switch_choice.tick, switch_fresh, argument);
+    const bool switched = switch_result == eevee::CommandResult::Accepted;
+    if (switched) {
+        switch_choice = {};
+        state.battle_switch_status = nullptr;
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO,
+                 "Eevee Pokemon: submitted switch without opening the menu");
+    } else if (switch_choice.slot >= 0) {
+        if (!switch_fresh) {
+            if (mailbox.store_u64)
+                mailbox.store_u64(mailbox.userdata, 240, 0);
+            switch_choice = {};
+            state.battle_switch_status = in_battle ? "That party member cannot switch in now." : nullptr;
+        } else if (!switch_choice.tick && on_battle_party && state.battle_switch_ready) {
+            const auto& member = state.party[static_cast<size_t>(switch_choice.slot)];
+            if (!state.ready || member.address != switch_choice.address ||
+                member.record_seed != switch_choice.seed) {
+                switch_choice = {};
+                state.battle_switch_status = "That party member cannot switch in now.";
+            } else if (mailbox.store_u64 && mailbox.store_u32 &&
+                       mailbox.store_u64(mailbox.userdata, 256, 0) &&
+                       mailbox.store_u32(mailbox.userdata, 264, switch_choice.seed) &&
+                       mailbox.store_u32(mailbox.userdata, 272, member.species) &&
+                       state.commands.Submit(mailbox, eevee::CommandKind::BattleSwitch, command_tick,
+                                             static_cast<uint8_t>(switch_choice.slot + 1))) {
+                switch_choice.tick = command_tick;
+            }
+        }
+    }
+    host.publish_i64(host.userdata, "battle_switch_notice", in_battle && state.battle_switch_status);
+    if (in_battle && state.battle_switch_status)
+        host.publish_text(host.userdata, "battle_switch_status", state.battle_switch_status);
+
     auto& choice = state.battle_choice;
     const bool direct_fresh = in_battle && choice.slot >= 0 && now < choice.expires;
     const auto direct_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleDirectMove,
@@ -930,7 +992,7 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     }
     state.battle_skill_open = skill_open && !accepted;
     int destination = 0;
-    if (in_battle && (!on_battle_page || (accepted && on_fight)))
+    if (in_battle && (!on_battle_page || (accepted && on_fight) || switched))
         destination = 1;
     else if (!in_battle && on_battle_page)
         destination = state.field_return_page;
@@ -1006,7 +1068,7 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         const bool selectable = state.battle_skill_open ? ((eligible >> (8 * slot)) & 255) != 0
                                                         : command_ready;
         const bool usable = present && selectable && pp && !accepted &&
-                            choice.slot < 0 && !state.commands.Pending();
+                            choice.slot < 0 && state.battle_switch.slot < 0 && !state.commands.Pending();
         state.battle_displayed_moves[slot] = present ? move : 0;
         host.publish_i64(host.userdata, field("present"), present);
         host.publish_i64(host.userdata, field("usable"), usable);

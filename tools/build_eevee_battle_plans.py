@@ -15,6 +15,8 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_switch_setup": (0xAA5F3C, 0xAA5E7C, "e00313aa0d000094fd7b43a9f50b40f9", -4),
+    "eevee_switch_commit": (0xAA6240, 0xAA6180, "601240f9b76a0094", 0),
     "eevee_skill_setup": (0xAA50C0, 0xAA5000, "ff8301d1f85f02a9f65703a9f44f04a9fd7b05a9fd430191", 0),
     "eevee_command_moves": (0xAB3628, 0xAB3568, "163c40f9d30240f9b30000b4e00313aa", 0),
     "eevee_battle_enter": (0x28BC30, 0x28BB00, "ff8301d1f85f02a9f65703a9f44f04a9fd7b05a9", 0),
@@ -38,6 +40,8 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_switch_setup_resume": "eevee_switch_setup",
+    "eevee_switch_commit_resume": "eevee_switch_commit",
     "eevee_skill_setup_resume": "eevee_skill_setup",
     "eevee_command_moves_resume": "eevee_command_moves",
     "eevee_battle_enter_resume": "eevee_battle_enter",
@@ -79,6 +83,16 @@ def make_plan(main, code, symbols, externals):
     for offset, kind, symbol in externals:
         if symbol == "eevee_mailbox":
             target, addend = "mailbox", 0
+        elif symbol in ("eevee_native_party_open", "eevee_native_party_eligibility"):
+            targets = {
+                "eevee_native_party_open": ((0xAA5F70, 0xAA5EB0), "ff0301d1f65701a9f44f02a9fd7b03a9"),
+                "eevee_native_party_eligibility": ((0xAA6E30, 0xAA6D70), "f70f1cf8f65701a9f44f02a9fd7b03a9"),
+            }
+            offsets, signature = targets[symbol]
+            target, addend = "main", offsets[variant]
+            expected = bytes.fromhex(signature)
+            if text[addend:addend + len(expected)] != expected:
+                raise ValueError(f"{build}: unexpected instructions for {symbol}")
         elif symbol == "eevee_native_party_swap":
             target, addend = "main", (0x875090, 0x874F60)[variant]
             if text[addend:addend + 16] != bytes.fromhex("ff4301d1f70b00f9f65702a9f44f03a9"):
@@ -128,7 +142,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 9:
+    if len(externals) != 3 * len(HOOKS) + 11:
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

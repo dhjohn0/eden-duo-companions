@@ -7,7 +7,7 @@
 
 namespace eevee {
 
-enum class CommandKind : uint32_t { BattleMenu = 0x100, BattleMove = 0x200, SwapParty = 0x300, SwapMoves = 0x400, BattleDirectMove = 0x500 };
+enum class CommandKind : uint32_t { BattleMenu = 0x100, BattleMove = 0x200, SwapParty = 0x300, SwapMoves = 0x400, BattleDirectMove = 0x500, BattleSwitch = 0x600 };
 enum class CommandResult { Waiting, Accepted, Expired };
 
 // Keep the guest protocol paired with eevee_battle_guest.S. A request carries

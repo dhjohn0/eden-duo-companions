@@ -15,6 +15,8 @@ eevee_command_probe:
     cmp w12, #0x100
     b.eq 3f
     cmp w12, #0x500
+    b.eq 3f
+    cmp w12, #0x600
     b.ne 1f
 3:
     str xzr, [x10]
@@ -38,6 +40,8 @@ eevee_command_probe:
     and w10, w11, #0xffffff00
     cmp w10, #0x500
     b.eq 4f
+    cmp w10, #0x600
+    b.eq 5f
     sub w10, w11, #0x101
     cmp w10, #2
     b.hi 2f
@@ -57,8 +61,18 @@ eevee_command_probe:
     // Dispatch the Fight command. Its setup hook consumes the queued move
     // before creating the native move frame.
     str x11, [x9, #232]
-    mov w8, #1
     mov x12, #1
+    b 6f
+5:
+    ldr w10, [x9, #84]
+    cbz w10, 2f
+    sub w10, w11, #0x601
+    cmp w10, #5
+    b.hi 2f
+    str x11, [x9, #240]
+    mov x12, #2
+6:
+    mov w8, #1
     orr x12, x8, x12, lsl #32
     str x12, [x19, #0x270]
 2:
@@ -483,3 +497,133 @@ eevee_skill_setup:
 1:
     sub sp, sp, #0x60
     b eevee_skill_setup_resume
+
+// The voluntary party selector has initialized its result and battle context.
+// Use its native slot eligibility table before creating the party view.
+.global eevee_switch_setup
+eevee_switch_setup:
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    ldr x10, [x9, #240]
+    cbnz x10, 1f
+    bl eevee_native_party_open
+    b 3f
+1:
+    sub sp, sp, #64
+    stp x9, x10, [sp, #32]
+    sub w11, w10, #0x601
+    str w11, [sp, #48]
+    cmp w11, #5
+    b.hi 2f
+    ldr w12, [x9, #84]
+    cbz w12, 2f
+    ldrb w12, [x19, #0x345]
+    cmp w12, #1
+    b.ne 2f
+    ldr w12, [x19, #0x340]
+    cbnz w12, 2f
+    ldr x12, [x19, #0x20]
+    cbz x12, 2f
+    ldr x0, [x12, #0x58]
+    cbz x0, 2f
+    ldr x8, [x0]
+    ldr x8, [x8, #0x6b8]
+    blr x8
+    cbz x0, 2f
+    ldrb w12, [x0, #0x30]
+    cmp w12, #6
+    b.hi 2f
+    // Battle swaps the active member into the front of its own party array.
+    // Match the field selection to the live member's cached PB7 seed and species.
+    ldr x9, [sp, #32]
+    ldr w13, [x9, #264]
+    ldr w14, [x9, #272]
+    mov w11, #-1
+    mov w15, wzr
+4:
+    cmp w15, w12
+    b.hs 5f
+    ldr x16, [x0, w15, uxtw #3]
+    cbz x16, 6f
+    ldr w17, [x16, #0x70]
+    cmp w17, w13
+    b.ne 6f
+    ldrh w17, [x16, #0x78]
+    cmp w17, w14
+    b.ne 6f
+    cmn w11, #1
+    b.ne 2f
+    mov w11, w15
+6:
+    add w15, w15, #1
+    b 4b
+5:
+    cmp w11, #5
+    b.hi 2f
+    str w11, [sp, #48]
+    ldr x12, [x19, #0x318]
+    cbz x12, 2f
+    ldrb w13, [x12, #0x19]
+    cbnz w13, 2f
+    ldrb w13, [x12, #0x1a]
+    cmp w13, #1
+    b.ne 2f
+    mov x0, x19
+    mov x1, sp
+    bl eevee_native_party_eligibility
+    ldr w11, [sp, #48]
+    ldr w12, [sp, w11, uxtw #2]
+    cbnz w12, 2f
+    ldp x9, x10, [sp, #32]
+    ldr x12, [x9, #240]
+    cmp x10, x12
+    b.ne 2f
+    str x19, [x9, #248]
+    str w11, [x9, #268]
+    mov w12, #1
+    str w12, [x19, #0x1b0]
+    strb w11, [x19, #0x1b4]
+    mov w12, #4
+    strb w12, [x19, #0x33c]
+    add sp, sp, #64
+    b 3f
+2:
+    ldp x9, x10, [sp, #32]
+    str xzr, [x9, #240]
+    str x10, [x9, #256]
+    // Follow the normal cancel path without creating a menu.
+    mov w12, #1
+    str w12, [x19, #0x11c]
+    strb w12, [x19, #0x33c]
+    add sp, sp, #64
+3:
+    b eevee_switch_setup_resume
+
+// Acknowledge only after the native result writer recorded the chosen slot.
+.global eevee_switch_commit
+eevee_switch_commit:
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    ldr x10, [x9, #240]
+    cbz x10, 1f
+    ldr x11, [x9, #248]
+    cmp x11, x19
+    b.ne 1f
+    str xzr, [x9, #240]
+    str xzr, [x9, #248]
+    ldr x11, [x19, #0x318]
+    ldrb w12, [x11, #0x19]
+    cmp w12, #1
+    b.ne 2f
+    ldrb w12, [x11]
+    ldr w11, [x9, #268]
+    cmp w11, w12
+    b.ne 2f
+    add x9, x9, #16
+    stlr x10, [x9]
+1:
+    ldr x0, [x19, #0x20]
+    b eevee_switch_commit_resume
+2:
+    str x10, [x9, #256]
+    b 1b

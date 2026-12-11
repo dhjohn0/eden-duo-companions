@@ -329,7 +329,7 @@
         {"type": "label", "rect": [52, 48, 1136, 0], "text": "Pokémon", "text_scale": 6, "color": "#FFF2E3"},
         {"component": "party_cards"},
         {"component": "navigation", "group": "battle"},
-        {"type": "label", "rect": [1206, 43, 930, 0], "text": "Use the game's Pokémon menu to switch.", "need_bind": "battle_switch_notice", "color": "#FFF2E3", "align": "right", "text_scale": 4, "wrap_width": 930},
+        {"type": "label", "rect": [1206, 43, 930, 0], "bind_text": "battle_switch_status", "need_bind": "battle_switch_notice", "color": "#FFF2E3", "align": "right", "text_scale": 4, "wrap_width": 930},
         {"component": "context_menu", "id": "party_menu", "anchor": "party_card_{i}", "dismiss": "party_close",
          "items": [{"text": "Switch", "action": "battle_switch_pokemon"},
                    {"text": "Details", "action": "party_show_details"}]}
