@@ -446,7 +446,7 @@
       "title": "Map",
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:map"},
-        {"type": "image", "rect": [20, 20, 1200, 912], "src": "romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#town_map_bg_00^o", "src_rect": [0, 0, 0.74013, 1]},
+        {"type": "image", "rect": [100, 101, 1040, 750], "src": "romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#town_map_bg_00^o", "src_rect": [0.0421875, 0.0555556, 0.7015625, 0.9]},
         {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
         {"type": "image", "rect": [94, 950, 237, 92], "src": "module:eevee-folder:237,92,party,0"},
         {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
