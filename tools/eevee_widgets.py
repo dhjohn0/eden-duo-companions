@@ -219,19 +219,19 @@ def party_status_pills(component):
     x, y, width, height = component["rect"]
     repeat = {key: value for key, value in component.items() if key.startswith("repeat")}
     statuses = (
-        ("Paralyzed", "#7D5311"),
-        ("Asleep", "#535C79"),
-        ("Frozen", "#255C76"),
-        ("Burned", "#9F3E2D"),
-        ("Poisoned", "#70428D"),
-        ("Fainted", "#694048"),
+        ("Paralyzed", "#7D5311", "#E4B54A"),
+        ("Asleep", "#535C79", "#A9B5DB"),
+        ("Frozen", "#255C76", "#82C8E9"),
+        ("Burned", "#9F3E2D", "#F39A7D"),
+        ("Poisoned", "#70428D", "#C69BDA"),
+        ("Fainted", "#694048", "#BE8B95"),
     )
     widgets = []
-    for status, (label, color) in enumerate(statuses, 1):
+    for status, (label, color, outline) in enumerate(statuses, 1):
         binding = component.get("bind", "party_status_{status}_{i}").replace("{status}", str(status))
         widgets.extend([
             {"type": "button", "rect": component["rect"], "pill": True, "border": 0,
-             "bg": "#FFF8EF", "color": "#FFF8EF", "need_bind": binding, **repeat},
+             "bg": outline, "color": outline, "need_bind": binding, **repeat},
             {"type": "button", "rect": [x + 2, y + 2, width - 4, height - 4],
              "pill": True, "border": 0, "bg": color, "color": color, "need_bind": binding, **repeat},
             {"type": "label", "rect": [x + width // 2, y + 5, width - 12, height],
