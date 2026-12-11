@@ -128,6 +128,25 @@ def context_menu(component, anchor, canvas_width, canvas_height):
     return widgets
 
 
+MOVE_TYPE_ICON_PREFIX = "romfs:/bin/app/status/bin/status_info_01.arc#timg/__Combined.bntx#typeIcon_"
+MOVE_TYPE_ICON_SUFFIXES = (
+    "00_normal_00^q", "01_kakutou_00^t", "02_hikou_00^t",
+    "03_doku_00^t", "04_jimen_00^t", "05_iwa_00^t",
+    "06_mushi_00^t", "07_ghost_00^t", "08_hagane_00^t",
+    "09_honoo_00^t", "10_mizu_00^t", "11_kusa_00^t",
+    "12_denki_00^t", "13_esper_00^t", "14_koori_00^t",
+    "15_dragon_00^t", "16_aku_00^t", "17_yousei_00^t",
+)
+
+
+def move_type_icons(rect, binding, **fields):
+    return [
+        {"type": "image", "rect": rect, "src": MOVE_TYPE_ICON_PREFIX + suffix,
+          "need_bind": binding.replace("{type}", str(move_type)), **fields}
+        for move_type, suffix in enumerate(MOVE_TYPE_ICON_SUFFIXES)
+    ]
+
+
 def move_details(component):
     """Render the details body, with an optional header and full-card action."""
     left, top, width, height = component["rect"]
@@ -161,8 +180,7 @@ def move_details(component):
                  "hide_bind": visible},
                 {"type": "image", "rect": rect, "src_bind": bind("card"), "src_hold": False,
                  "need_bind": visible},
-                {"type": "image", "rect": [x + 13, y + 13, 50, 50], "src_bind": bind("type_icon"),
-                 "src_hold": False, "need_bind": visible},
+                *move_type_icons([x + 13, y + 13, 50, 50], bind("type_icon_{type}")),
                 label([x + 70, y + 22, width - 238, 0], 6, bind_text=bind("name")),
                 {**label([x + width - 58, y + 27, 100, 0], 4, bind_text=bind("pp")),
                  "align": "center", "color": "#F3F8EE"},
@@ -214,6 +232,9 @@ def expand_widgets(source):
             if component == "navigation":
                 widgets.extend(navigation(page["id"], widget, groups[widget.get("group", "field")],
                                           *canvas, actions, page_binds))
+            elif component == "move_type_icons":
+                widgets.extend(move_type_icons(widget["rect"], widget["bind"],
+                                               repeat=widget["repeat"], repeat_dy=widget["repeat_dy"]))
             elif component == "move_details":
                 widgets.extend(move_details(widget))
             elif component == "context_menu":
