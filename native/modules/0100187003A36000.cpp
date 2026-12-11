@@ -600,24 +600,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     return false;
 }
 
-void PublishMoveTypeIcon(const EdenDsmodHostApi& host, const char* binding, unsigned type) {
-    constexpr std::array<std::string_view, 18> icons{
-        "00_normal_00^q", "01_kakutou_00^t", "02_hikou_00^t",
-        "03_doku_00^t", "04_jimen_00^t", "05_iwa_00^t",
-        "06_mushi_00^t", "07_ghost_00^t", "08_hagane_00^t",
-        "09_honoo_00^t", "10_mizu_00^t", "11_kusa_00^t",
-        "12_denki_00^t", "13_esper_00^t", "14_koori_00^t",
-        "15_dragon_00^t", "16_aku_00^t", "17_yousei_00^t",
-    };
-    if (type >= icons.size())
-        return;
-    char source[160];
-    std::snprintf(source, sizeof(source),
-                  "romfs:/bin/app/status/bin/status_info_01.arc#timg/__Combined.bntx#typeIcon_%.*s",
-                  static_cast<int>(icons[type].size()), icons[type].data());
-    host.publish_text(host.userdata, binding, source);
-}
-
 void PublishMoveDetails(const EdenDsmodHostApi& host, const eevee::DetailsText& names,
                         unsigned move, std::span<const uint8_t> entry, const char* prefix,
                         const char* suffix) {
@@ -745,8 +727,9 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
             }
             text(key, value);
             if (!entry.empty() && entry[0] < 18) {
-                std::snprintf(key, sizeof(key), "party_detail_move_%u_icon", i);
-                PublishMoveTypeIcon(host, key, entry[0]);
+                std::snprintf(key, sizeof(key), "party_detail_move_%u_icon_%u", i,
+                              static_cast<unsigned>(entry[0]));
+                host.publish_i64(host.userdata, key, 1);
             }
         }
     }
@@ -1010,14 +993,18 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         const unsigned displayed_move = state.battle_displayed_moves[slot];
         const auto entry = eevee::MoveData(state.detail_text.move_data, displayed_move);
         PublishMoveDetails(host, state.detail_text, displayed_move, entry, "battle_fight", suffix);
+        const unsigned type = entry.empty() ? 18 : entry[0];
+        for (unsigned icon = 0; icon < 18; ++icon) {
+            char binding[24];
+            std::snprintf(binding, sizeof(binding), "type_icon_%u", icon);
+            host.publish_i64(host.userdata, field(binding), present && icon == type);
+        }
         if (!present)
             continue;
-        const unsigned type = entry.empty() ? 18 : entry[0];
         char card_source[64];
         std::snprintf(card_source, sizeof(card_source), "%s%u,%u", eevee::MoveCardPrefix.data(),
                       std::min(type, 18u), usable ? 1u : 0u);
         host.publish_text(host.userdata, field("card"), card_source);
-        PublishMoveTypeIcon(host, field("type_icon"), type);
         std::snprintf(value, sizeof(value), "Move #%u", move);
         host.publish_text(host.userdata, field("name"), eevee::NameAt(state.detail_text.moves, move, value));
         std::snprintf(value, sizeof(value), "%u / %u PP", pp, max_pp);
