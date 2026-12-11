@@ -712,6 +712,11 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee: loaded game font atlas");
             return true;
         }
+        if (source == "module:eevee-party:background") {
+            const auto image = eevee::DetailsBackground(true);
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
         if (source == "module:eevee-party:card" || source == "module:eevee-party:empty") {
             const auto image = source.ends_with(":card") ? eevee::PartyCard()
                                                         : eevee::RoundedDetailsMask(530, 232, 32.0f);

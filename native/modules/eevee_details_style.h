@@ -475,7 +475,7 @@ inline acnh::Image DetailsMoveRow(std::string_view source) {
     return image;
 }
 
-inline acnh::Image DetailsBackground() {
+inline acnh::Image DetailsBackground(bool party = false) {
     acnh::Image image(310, 238);
     for (int y = 0; y < image.h; ++y) {
         for (int x = 0; x < image.w; ++x) {
@@ -484,9 +484,12 @@ inline acnh::Image DetailsBackground() {
             const float band = ((x + 2 * y) / 92) % 2 ? 0.04f : 0.0f;
             const auto value = glow * 0.68f + band;
             auto* pixel = image.At(x, y);
-            pixel[0] = uint8_t(86 + value * 144);
-            pixel[1] = uint8_t(118 + value * 119);
-            pixel[2] = uint8_t(102 + value * 123);
+            const float fade = party ? std::clamp((1.0f - v) * 5.0f, 0.0f, 1.0f) : 1.0f;
+            constexpr std::array<float, 3> party_base{46, 73, 64}, details_base{86, 118, 102};
+            constexpr std::array<float, 3> light{144, 119, 123};
+            const auto& base = party ? party_base : details_base;
+            for (size_t c = 0; c < base.size(); ++c)
+                pixel[c] = static_cast<uint8_t>(base[c] + value * fade * light[c]);
             pixel[3] = 255;
         }
     }
