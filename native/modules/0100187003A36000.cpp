@@ -600,6 +600,39 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     return false;
 }
 
+void PublishMoveDetails(const EdenDsmodHostApi& host, const eevee::DetailsText& names,
+                        unsigned move, std::span<const uint8_t> entry, const char* prefix,
+                        const char* suffix) {
+    char key[64], value[16];
+    const auto field = [&](const char* name) {
+        std::snprintf(key, sizeof(key), "%s_%s%s", prefix, name, suffix);
+        return key;
+    };
+
+    for (unsigned category = 0; category < 3; ++category) {
+        char name[16];
+        std::snprintf(name, sizeof(name), "category_%u", category);
+        host.publish_i64(host.userdata, field(name), !entry.empty() && entry[2] == category);
+    }
+    if (!move)
+        return;
+
+    host.publish_text(host.userdata, field("description"),
+                      eevee::NameAt(names.move_descriptions, move, "Description unavailable"));
+    const char* power = "-";
+    if (!entry.empty() && entry[3]) {
+        std::snprintf(value, sizeof(value), "%u", static_cast<unsigned>(entry[3]));
+        power = value;
+    }
+    host.publish_text(host.userdata, field("power"), power);
+    const char* accuracy = "-";
+    if (!entry.empty() && entry[4]) {
+        std::snprintf(value, sizeof(value), "%u%%", static_cast<unsigned>(entry[4]));
+        accuracy = value;
+    }
+    host.publish_text(host.userdata, field("accuracy"), accuracy);
+}
+
 void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     if (state.popup == Popup::Closed)
         return;
@@ -719,25 +752,7 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         }
         std::snprintf(value, sizeof(value), "%s%u,%u", eevee::MoveInfoPrefix.data(), type, index);
         text("party_move_info_panel", value);
-        text("party_move_heading_category", "Category");
-        text("party_move_heading_power", "Power");
-        text("party_move_heading_accuracy", "Accuracy");
-        text("party_move_info_description",
-             eevee::NameAt(names.move_descriptions, move, "Description unavailable"));
-        if (!entry.empty() && entry[2] < 3) {
-            std::snprintf(key, sizeof(key), "party_move_category_%u", static_cast<unsigned>(entry[2]));
-            host.publish_i64(host.userdata, key, 1);
-        }
-        text("party_move_info_power", "-");
-        text("party_move_info_accuracy", "-");
-        if (!entry.empty() && entry[3]) {
-            std::snprintf(value, sizeof(value), "%u", static_cast<unsigned>(entry[3]));
-            text("party_move_info_power", value);
-        }
-        if (!entry.empty() && entry[4]) {
-            std::snprintf(value, sizeof(value), "%u%%", static_cast<unsigned>(entry[4]));
-            text("party_move_info_accuracy", value);
-        }
+        PublishMoveDetails(host, names, move, entry, "party_move_info", "");
     } else {
         state.detail_move = -1;
         state.swap = {};
@@ -973,6 +988,11 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.battle_displayed_moves[slot] = present ? move : 0;
         host.publish_i64(host.userdata, field("present"), present);
         host.publish_i64(host.userdata, field("usable"), usable);
+        char suffix[8];
+        std::snprintf(suffix, sizeof(suffix), "_%u", slot);
+        const unsigned displayed_move = state.battle_displayed_moves[slot];
+        const auto entry = eevee::MoveData(state.detail_text.move_data, displayed_move);
+        PublishMoveDetails(host, state.detail_text, displayed_move, entry, "battle_fight", suffix);
         if (!present)
             continue;
         std::snprintf(value, sizeof(value), "Move #%u", move);

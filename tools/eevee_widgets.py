@@ -128,6 +128,73 @@ def context_menu(component, anchor, canvas_width, canvas_height):
     return widgets
 
 
+def move_details(component):
+    """Render the details body, with an optional header and full-card action."""
+    left, top, width, height = component["rect"]
+    columns = component.get("columns", 1)
+    gap = component.get("gap", 0)
+    show_header = component.get("show_header", False)
+    widgets = []
+
+    for index in range(component.get("slots", 1)):
+        x = left + (index % columns) * (width + gap)
+        y = top + (index // columns) * (height + gap)
+        prefix = component["bind"]
+        suffix = f"_{index}" if "slots" in component else ""
+
+        def bind(field):
+            return f"{prefix}_{field}{suffix}"
+
+        visible = component.get("visible", bind("present"))
+        dark = "#24342D"
+
+        def label(rect, scale, **fields):
+            return {"type": "label", "rect": rect, "align": "left", "text_scale": scale,
+                    "color": dark, "wrap_width": rect[2], "max_lines": 1,
+                    "fit_text": True, "text_min_scale": 2, "need_bind": visible, **fields}
+
+        if show_header:
+            rect = [x, y, width, height]
+            usable = bind("usable")
+            widgets.extend([
+                {"type": "rect", "rect": rect, "bg": "#493D46", "frame": 0},
+                {"type": "rect", "rect": rect, "bg": "#D7C7CF", "frame": 0,
+                 "need_bind": visible},
+                {"type": "rect", "rect": rect, "bg": "#F5DEE7", "frame": 0,
+                 "need_bind": usable},
+                label([x + 20, y + 16, width - 206, 0], 6, bind_text=bind("name")),
+                label([x + width - 168, y + 23, 148, 0], 4, bind_text=bind("pp")),
+            ])
+            body_x, body_y, body_width = x + 20, y + 76, width - 40
+            animation = {}
+        else:
+            body_x, body_y, body_width = x, y, width
+            animation = {"anim": {"bind": visible, "from": "fade", "ms": 280,
+                                  "easing": "ease_out"}}
+
+        for offset, heading in zip((0, 185, 362), ("Category", "Power", "Accuracy")):
+            widgets.append(label([body_x + offset, body_y, 156, 0], 4, text=heading))
+        for category in range(3):
+            widgets.append({"type": "image", "rect": [body_x + 9, body_y + 41, 44, 44],
+                            "src": f"module:eevee-category:{category}",
+                            "need_bind": bind(f"category_{category}"), **animation})
+        for offset, field in ((185, "power"), (362, "accuracy")):
+            widgets.append(label([body_x + offset, body_y + 43, 156, 0], 6,
+                                 bind_text=bind(field), **animation))
+        widgets.append({"type": "rect", "rect": [body_x, body_y + 104, body_width, 2],
+                        "bg": "#758A79", "color": "#758A79", "frame": 0,
+                        "need_bind": visible, **animation})
+        description = label([body_x, body_y + 127, body_width - 6, 0],
+                            4 if show_header else 5, bind_text=bind("description"), **animation)
+        description.update(max_lines=5 if show_header else 6, fit_text=False)
+        widgets.append(description)
+
+        if "action" in component:
+            widgets.append(tap_rect(rect, id=f"{component['action']}{suffix}",
+                                    on_tap=f"{component['action']}{suffix}", need_bind=usable))
+    return widgets
+
+
 def expand_widgets(source):
     """Keep the packaged manifest compatible with the original runtime."""
     manifest = deepcopy(source)
@@ -145,6 +212,8 @@ def expand_widgets(source):
             if component == "navigation":
                 widgets.extend(navigation(page["id"], widget, groups[widget.get("group", "field")],
                                           *canvas, actions, page_binds))
+            elif component == "move_details":
+                widgets.extend(move_details(widget))
             elif component == "context_menu":
                 anchor = next((w for w in widgets if w.get("id") == widget["anchor"]), None)
                 if anchor is None:
