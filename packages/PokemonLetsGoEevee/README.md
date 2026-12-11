@@ -5,7 +5,7 @@ The companion has six second-screen tabs.
 - **Party** shows your active field party in order, including names, levels, and current and maximum HP. Species icons load from the running game’s RomFS, and the HP bar tracks current HP. It refreshes during play without requiring a save. Battles may update a separate copy of the team until you return to the field.
 - **Box** and **Bag** show how to reach the relevant game menus.
 - **Pokédex** links to **Exclusives**, which lists encounter locations for Eevee-exclusive base species and Pikachu-exclusive families for trade planning.
-- **Map** lists Kanto gym destinations in badge order.
+- **Map** displays the original Kanto Town Map artwork from RomFS while the game is running.
 - **Trainer Card** contains the manual badge tracker. Tap each badge to mark it earned or pending. The companion retains these marks across sessions and package updates.
 
 Build the `dsmod-eevee` target for Android arm64 using the [native module instructions](../../native/README.md). From the repository root, package the compiled module with Python 3. Use the version and minimum runtime in `package.json`.

@@ -109,10 +109,6 @@
     "open_trainer": {
       "kind": "page",
       "page": "trainer"
-    },
-    "open_trainer_shortcut": {
-      "kind": "page",
-      "page": "trainer"
     }
   },
   "page_binds": [
@@ -450,33 +446,7 @@
       "title": "Map",
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:map"},
-        {"type": "label", "text": "Kanto gym destinations", "rect": [31, 40, 1163, 0], "text_scale": 5, "color": "#FFF2E3", "wrap_width": 1163, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Gym guide in badge order. Open Town Map in-game for your location.", "rect": [31, 122, 1163, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 1163, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [31, 200, 577, 136], "bg": "#392826", "frame": 0},
-        {"type": "label", "text": "Pewter City", "rect": [48, 220, 544, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Brock / Boulder Badge", "rect": [48, 278, 544, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [632, 200, 577, 136], "bg": "#392826", "frame": 0},
-        {"type": "label", "text": "Cerulean City", "rect": [648, 220, 544, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Misty / Cascade Badge", "rect": [648, 278, 544, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [31, 358, 577, 136], "bg": "#392826", "frame": 0},
-        {"type": "label", "text": "Vermilion City", "rect": [48, 378, 544, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Lt. Surge / Thunder Badge", "rect": [48, 436, 544, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [632, 358, 577, 136], "bg": "#392826", "frame": 0},
-        {"type": "label", "text": "Celadon City", "rect": [648, 378, 544, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Erika / Rainbow Badge", "rect": [648, 436, 544, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [31, 516, 577, 136], "bg": "#392826", "frame": 0},
-        {"type": "label", "text": "Fuchsia City", "rect": [48, 536, 544, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Koga / Soul Badge", "rect": [48, 594, 544, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [632, 516, 577, 136], "bg": "#392826", "frame": 0},
-        {"type": "label", "text": "Saffron City", "rect": [648, 536, 544, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Sabrina / Marsh Badge", "rect": [648, 594, 544, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [31, 674, 577, 136], "bg": "#392826", "frame": 0},
-        {"type": "label", "text": "Cinnabar Island", "rect": [48, 694, 544, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Blaine / Volcano Badge", "rect": [48, 752, 544, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [632, 674, 577, 136], "bg": "#392826", "frame": 0},
-        {"type": "label", "text": "Viridian City", "rect": [648, 694, 544, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Giovanni / Earth Badge", "rect": [648, 752, 544, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 544, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "button", "id": "open_trainer_shortcut", "text": "Badge tracker", "rect": [31, 836, 265, 92], "text_scale": 3, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_trainer_shortcut"},
+        {"type": "image", "rect": [20, 20, 1200, 912], "src": "romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#town_map_bg_00^o", "src_rect": [0, 0, 0.74013, 1]},
         {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
         {"type": "image", "rect": [94, 950, 237, 92], "src": "module:eevee-folder:237,92,party,0"},
         {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
