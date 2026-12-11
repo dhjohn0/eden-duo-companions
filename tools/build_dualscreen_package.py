@@ -25,6 +25,8 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from eevee_widgets import expand_widgets as expand_eevee_widgets
+
 
 TITLE_ID_RE = re.compile(r"^[0-9A-Fa-f]{16}$")
 BUILD_ID_RE = re.compile(r"^(?:[0-9A-F]{16}|[0-9A-F]{64})$")
@@ -339,6 +341,11 @@ def build_package(
         # untouched.  Existing, differing IDs are rejected instead of silently retargeting them.
         staged_manifest_path = staged_dualscreen / "manifest.json"
         staged_manifest = read_json(staged_manifest_path)
+        if expected_title == "0100187003A36000" and "navigation_tabs" in staged_manifest:
+            try:
+                staged_manifest = expand_eevee_widgets(staged_manifest)
+            except (KeyError, ValueError) as exc:
+                raise PackageError(f"invalid Eevee UI component: {exc}") from exc
         source_manifest_title = staged_manifest.get("title_id")
         if source_manifest_title is not None and title_id(str(source_manifest_title), "manifest title_id") != expected_title:
             raise PackageError("source dualscreen manifest title_id does not match package title")

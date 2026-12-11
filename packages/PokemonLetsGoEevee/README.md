@@ -16,6 +16,10 @@ python tools/build_dualscreen_package.py --package packages/PokemonLetsGoEevee -
 
 Open **Add-ons → Install → Dual screen mods** for Let's Go, Eevee! and select `dist/0100187003A36000.dsmod.zip`. The live party reader supports the Eevee 1.0.0 and 1.0.2 builds listed above. The package requires Eden Duo runtime 18 or newer. Live storage, Pokédex, inventory and trainer data are pending game integration.
 
+The package builder expands the UI components in `dualscreen/manifest.json` into standard runtime widgets. Add a top-level destination to `navigation_tabs`, define its palette in `native/modules/eevee_page_style.h`, and give its page a `navigation` widget. A subtab uses the same widget with a `parent` page and can supply a `leave` action when it needs to clear module state before navigating.
+
+For a contextual menu, place a `context_menu` widget after its trigger in the page's widget list. Reference the trigger's widget ID as the anchor and supply the menu items and dismiss action. The module publishes `<menu id>_open` and `<menu id>_anchor_<index>` for the selected trigger. The builder lays out the surface, rows, and hit regions from the trigger bounds and item list.
+
 The two editions have different title IDs, so Pikachu support would need its own install archive. Both editions can share gym layout and tracking logic, with edition-specific requirements and encounter reference data.
 
 Game references

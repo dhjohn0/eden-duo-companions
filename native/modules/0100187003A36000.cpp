@@ -437,7 +437,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.party_swap_status = nullptr;
         return true;
     }
-    if (name == "party_leave_details" && state.popup == Popup::Details && slot >= 1 && slot <= 6) {
+    if (name == "party_leave_details" && state.popup == Popup::Details && slot >= 1) {
         state.popup = Popup::Closed;
         state.selected = 0;
         state.details_tab = slot;
@@ -549,15 +549,10 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         host.publish_text(host.userdata, key, value);
     };
     if (state.popup == Popup::Menu) {
-        const auto slot = static_cast<int>(member - state.party.data());
-        const int left = 77 + (slot % 2) * 556;
-        const auto menu = eevee::PopupMenu::Opposite(left, left + 530, 240 + (slot / 2) * 264, 1240);
+        char anchor[32];
+        std::snprintf(anchor, sizeof(anchor), "party_menu_anchor_%td", member - state.party.data());
         host.publish_i64(host.userdata, "party_menu_open", 1);
-        host.publish_i64(host.userdata, "party_menu_x", menu.x);
-        host.publish_i64(host.userdata, "party_menu_y", menu.y);
-        host.publish_i64(host.userdata, "party_menu_body_x",
-                         menu.x + (menu.points_right ? 0 : eevee::PopupMenu::Pointer));
-        text("party_menu_surface", menu.points_right ? "module:eevee-popup:right" : "module:eevee-popup:left");
+        host.publish_i64(host.userdata, anchor, 1);
         return;
     }
     host.publish_i64(host.userdata, "party_details_open", 1);
@@ -862,8 +857,10 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
-        if (source == "module:eevee-popup:left" || source == "module:eevee-popup:right") {
-            const auto image = eevee::PopupMenu::Draw(source.ends_with(":right"));
+        if (source.starts_with(eevee::PopupMenuPrefix)) {
+            const auto image = eevee::PopupMenuSurface(source.substr(eevee::PopupMenuPrefix.size()));
+            if (image.Empty())
+                return false;
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }

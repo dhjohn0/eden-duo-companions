@@ -8,6 +8,14 @@
   "font": "romfs:/bin/font/FOT-UDKakugoC80Pro-DB.BFOTF",
   "font_atlas": "module:eevee-details:font",
   "background": "#231A19",
+  "navigation_tabs": [
+    {"page": "party", "label": "Party"},
+    {"page": "box", "label": "Box"},
+    {"page": "pokedex", "label": "Pokedex"},
+    {"page": "bag", "label": "Bag"},
+    {"page": "map", "label": "Map"},
+    {"page": "trainer", "label": "Trainer Card"}
+  ],
   "composites": {
     "eevee_town_map": {
       "w": 1220,
@@ -45,12 +53,6 @@
     "party_inspect_move_3": {"kind": "module", "action": "party_inspect_move", "argument": 3},
     "party_move_swap": {"kind": "module", "action": "party_move_swap"},
     "party_show_stats": {"kind": "module", "action": "party_show_stats"},
-    "party_detail_to_party": {"kind": "module", "action": "party_leave_details", "argument": 1},
-    "party_detail_to_box": {"kind": "module", "action": "party_leave_details", "argument": 2},
-    "party_detail_to_pokedex": {"kind": "module", "action": "party_leave_details", "argument": 3},
-    "party_detail_to_bag": {"kind": "module", "action": "party_leave_details", "argument": 4},
-    "party_detail_to_map": {"kind": "module", "action": "party_leave_details", "argument": 5},
-    "party_detail_to_trainer": {"kind": "module", "action": "party_leave_details", "argument": 6},
     "party_open_menu_0": {"kind": "module", "action": "party_menu", "argument": 0, "enabled_bind": "party_max_hp_0"},
     "party_open_menu_1": {"kind": "module", "action": "party_menu", "argument": 1, "enabled_bind": "party_max_hp_1"},
     "party_open_menu_2": {"kind": "module", "action": "party_menu", "argument": 2, "enabled_bind": "party_max_hp_2"},
@@ -95,40 +97,10 @@
     "badge_earth": {
       "kind": "flag",
       "flag": "badge_earth"
-    },
-    "open_party": {
-      "kind": "page",
-      "page": "party"
-    },
-    "open_box": {
-      "kind": "page",
-      "page": "box"
-    },
-    "open_pokedex": {
-      "kind": "page",
-      "page": "pokedex"
-    },
-    "open_bag": {
-      "kind": "page",
-      "page": "bag"
-    },
-    "open_map": {
-      "kind": "page",
-      "page": "map"
-    },
-    "open_trainer": {
-      "kind": "page",
-      "page": "trainer"
     }
   },
   "page_binds": [
-    {"point": "party_details_open", "equals": 1, "when_equal": {"page": "party_details"}},
-    {"point": "party_detail_tab", "equals": 1, "when_equal": {"page": "party"}},
-    {"point": "party_detail_tab", "equals": 2, "when_equal": {"page": "box"}},
-    {"point": "party_detail_tab", "equals": 3, "when_equal": {"page": "pokedex"}},
-    {"point": "party_detail_tab", "equals": 4, "when_equal": {"page": "bag"}},
-    {"point": "party_detail_tab", "equals": 5, "when_equal": {"page": "map"}},
-    {"point": "party_detail_tab", "equals": 6, "when_equal": {"page": "trainer"}}
+    {"point": "party_details_open", "equals": 1, "when_equal": {"page": "party_details"}}
   ],
   "pages": [
     {
@@ -149,32 +121,11 @@
         {"type": "image", "rect": [299, 286, 169, 22], "src_bind": "party_hp_bar_{i}", "src_hold": false, "need_bind": "party_max_hp_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
         {"type": "label", "rect": [569, 283, 93, 0], "text_scale": 4, "color": "#24372B", "align": "right", "wrap_width": 93, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "party_hp_text_{i}", "need_bind": "party_max_hp_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
         {"type": "rect", "id": "party_card_{i}", "rect": [77, 124, 530, 232], "bg": "#00000000", "color": "#00000000", "frame": 0, "need_bind": "party_max_hp_{i}", "on_tap": "party_open_menu_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
-        {"type": "image", "rect": [276, 950, 237, 92], "src": "module:eevee-folder:237,92,box,0"},
-        {"type": "label", "text": "Box", "rect": [394, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [316, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_box", "on_tap": "open_box"},
-        {"type": "image", "rect": [458, 950, 237, 92], "src": "module:eevee-folder:237,92,pokedex,0"},
-        {"type": "label", "text": "Pokedex", "rect": [576, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [498, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_pokedex", "on_tap": "open_pokedex"},
-        {"type": "image", "rect": [640, 950, 237, 92], "src": "module:eevee-folder:237,92,bag,0"},
-        {"type": "label", "text": "Bag", "rect": [758, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [680, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_bag", "on_tap": "open_bag"},
-        {"type": "image", "rect": [822, 950, 237, 92], "src": "module:eevee-folder:237,92,map,0"},
-        {"type": "label", "text": "Map", "rect": [940, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [862, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_map", "on_tap": "open_map"},
-        {"type": "image", "rect": [1003, 950, 237, 92], "src": "module:eevee-folder:237,92,trainer,0"},
-        {"type": "label", "text": "Trainer Card", "rect": [1122, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [1044, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_trainer", "on_tap": "open_trainer"},
-        {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:237,106,party,95"},
-        {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "open_party"},
+        {"component": "navigation"},
         {"type": "label", "rect": [1206, 43, 980, 0], "bind_text": "party_swap_status", "need_bind": "party_swap_status_visible", "color": "#FFF2E3", "align": "right", "text_scale": 4, "max_lines": 1, "fit_text": true, "wrap_width": 980, "text_min_scale": 3},
-        {"type": "rect", "rect": [0, 0, 1240, 1080], "bg": "#240D1711", "color": "#00000000", "frame": 0, "need_bind": "party_menu_open", "on_tap": "party_close"},
-        {"type": "image", "rect": [0, 0, 390, 204], "src_bind": "party_menu_surface", "src_hold": false, "need_bind": "party_menu_open", "x_bind": "party_menu_x", "y_bind": "party_menu_y"},
-        {"type": "rect", "rect": [0, 0, 368, 204], "bg": "#00000000", "color": "#00000000", "frame": 0, "tap_block": true, "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"},
-        {"type": "rect", "rect": [20, 101, 328, 2], "bg": "#CBD9D2", "color": "#CBD9D2", "frame": 0, "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"},
-        {"type": "button", "rect": [12, 10, 344, 87], "text": "Details", "id": "party_show_details", "align": "center", "text_scale": 5, "bg": "#FFFFFF", "color": "#253F35", "border": 0, "on_tap": "party_show_details", "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"},
-        {"type": "button", "rect": [12, 107, 344, 87], "text": "Swap Pokémon", "id": "party_swap_pokemon", "align": "center", "text_scale": 5, "bg": "#FFFFFF", "color": "#253F35", "border": 0, "on_tap": "party_swap_pokemon", "need_bind": "party_menu_open", "x_bind": "party_menu_body_x", "y_bind": "party_menu_y"}
+        {"component": "context_menu", "id": "party_menu", "anchor": "party_card_{i}", "dismiss": "party_close",
+         "items": [{"text": "Details", "action": "party_show_details"},
+                   {"text": "Swap Pokémon", "action": "party_swap_pokemon"}]}
       ]
     },
     {
@@ -317,28 +268,8 @@
         {"type": "image", "rect": [996, 691, 29, 35], "src": "romfs:/bin/app/status/bin/status_info_00.arc#timg/__Combined.bntx#icon_mesu_00^u", "need_bind": "party_detail_female"},
         {"type": "label", "rect": [1123, 756, 138, 0], "text_scale": 3, "color": "#B7CDBB", "align": "center", "wrap_width": 138, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "text": "Genderless", "need_bind": "party_detail_genderless"},
         {"type": "image", "rect": [659, 738, 61, 61], "src_bind": "party_detail_ball", "src_hold": false},
-        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
-        {"type": "image", "rect": [276, 950, 237, 92], "src": "module:eevee-folder:237,92,box,0"},
-        {"type": "label", "text": "Box", "rect": [394, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [316, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_box", "on_tap": "party_detail_to_box"},
-        {"type": "image", "rect": [458, 950, 237, 92], "src": "module:eevee-folder:237,92,pokedex,0"},
-        {"type": "label", "text": "Pokedex", "rect": [576, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [498, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_pokedex", "on_tap": "party_detail_to_pokedex"},
-        {"type": "image", "rect": [640, 950, 237, 92], "src": "module:eevee-folder:237,92,bag,0"},
-        {"type": "label", "text": "Bag", "rect": [758, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [680, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_bag", "on_tap": "party_detail_to_bag"},
-        {"type": "image", "rect": [822, 950, 237, 92], "src": "module:eevee-folder:237,92,map,0"},
-        {"type": "label", "text": "Map", "rect": [940, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [862, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_map", "on_tap": "party_detail_to_map"},
-        {"type": "image", "rect": [1003, 950, 237, 92], "src": "module:eevee-folder:237,92,trainer,0"},
-        {"type": "label", "text": "Trainer Card", "rect": [1122, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [1044, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_trainer", "on_tap": "party_detail_to_trainer"},
-        {"type": "image", "rect": [94, 950, 237, 99], "src": "module:eevee-folder:237,99,party,0"},
-        {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "party_detail_to_party"},
-        {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:150,106,party.light,1"},
-        {"type": "image", "rect": [56, 1000, 38, 38], "src": "module:eevee-folder-close", "tint": "#FFF8EF"},
-        {"type": "rect", "rect": [34, 977, 82, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "close_party_details", "on_tap": "party_detail_to_party"}
+        {"component": "navigation", "parent": "party",
+         "leave": {"action": "party_leave_details", "destination_bind": "party_detail_tab"}}
       ]
     },
     {
@@ -356,25 +287,7 @@
         {"type": "label", "text": "Organize your collection", "rect": [652, 364, 536, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Select a Pokemon to review its summary.", "rect": [652, 498, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Use the Box menu to move it into the party.", "rect": [652, 598, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
-        {"type": "image", "rect": [94, 950, 237, 92], "src": "module:eevee-folder:237,92,party,0"},
-        {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "open_party"},
-        {"type": "image", "rect": [458, 950, 237, 92], "src": "module:eevee-folder:237,92,pokedex,0"},
-        {"type": "label", "text": "Pokedex", "rect": [576, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [498, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_pokedex", "on_tap": "open_pokedex"},
-        {"type": "image", "rect": [640, 950, 237, 92], "src": "module:eevee-folder:237,92,bag,0"},
-        {"type": "label", "text": "Bag", "rect": [758, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [680, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_bag", "on_tap": "open_bag"},
-        {"type": "image", "rect": [822, 950, 237, 92], "src": "module:eevee-folder:237,92,map,0"},
-        {"type": "label", "text": "Map", "rect": [940, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [862, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_map", "on_tap": "open_map"},
-        {"type": "image", "rect": [1003, 950, 237, 92], "src": "module:eevee-folder:237,92,trainer,0"},
-        {"type": "label", "text": "Trainer Card", "rect": [1122, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [1044, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_trainer", "on_tap": "open_trainer"},
-        {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:237,106,box,277"},
-        {"type": "label", "text": "Box", "rect": [394, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [316, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_box", "on_tap": "open_box"}
+        {"component": "navigation"}
       ]
     },
     {
@@ -393,25 +306,7 @@
         {"type": "label", "text": "Find Eevee encounters and plan trades", "rect": [652, 412, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "for Pikachu-exclusive families.", "rect": [652, 494, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "button", "id": "open_exclusives", "text": "Exclusives", "rect": [652, 812, 233, 116], "text_scale": 3, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_exclusives"},
-        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
-        {"type": "image", "rect": [94, 950, 237, 92], "src": "module:eevee-folder:237,92,party,0"},
-        {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "open_party"},
-        {"type": "image", "rect": [276, 950, 237, 92], "src": "module:eevee-folder:237,92,box,0"},
-        {"type": "label", "text": "Box", "rect": [394, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [316, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_box", "on_tap": "open_box"},
-        {"type": "image", "rect": [640, 950, 237, 92], "src": "module:eevee-folder:237,92,bag,0"},
-        {"type": "label", "text": "Bag", "rect": [758, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [680, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_bag", "on_tap": "open_bag"},
-        {"type": "image", "rect": [822, 950, 237, 92], "src": "module:eevee-folder:237,92,map,0"},
-        {"type": "label", "text": "Map", "rect": [940, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [862, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_map", "on_tap": "open_map"},
-        {"type": "image", "rect": [1003, 950, 237, 92], "src": "module:eevee-folder:237,92,trainer,0"},
-        {"type": "label", "text": "Trainer Card", "rect": [1122, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [1044, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_trainer", "on_tap": "open_trainer"},
-        {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:237,106,pokedex,459"},
-        {"type": "label", "text": "Pokedex", "rect": [576, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [498, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_pokedex", "on_tap": "open_pokedex"}
+        {"component": "navigation"}
       ]
     },
     {
@@ -430,25 +325,7 @@
         {"type": "label", "text": "Key items and storage", "rect": [652, 364, 536, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Look in the Bag for the Pokemon Box.", "rect": [652, 498, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Open Town Map from the field menu.", "rect": [652, 598, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
-        {"type": "image", "rect": [94, 950, 237, 92], "src": "module:eevee-folder:237,92,party,0"},
-        {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "open_party"},
-        {"type": "image", "rect": [276, 950, 237, 92], "src": "module:eevee-folder:237,92,box,0"},
-        {"type": "label", "text": "Box", "rect": [394, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [316, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_box", "on_tap": "open_box"},
-        {"type": "image", "rect": [458, 950, 237, 92], "src": "module:eevee-folder:237,92,pokedex,0"},
-        {"type": "label", "text": "Pokedex", "rect": [576, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [498, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_pokedex", "on_tap": "open_pokedex"},
-        {"type": "image", "rect": [822, 950, 237, 92], "src": "module:eevee-folder:237,92,map,0"},
-        {"type": "label", "text": "Map", "rect": [940, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [862, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_map", "on_tap": "open_map"},
-        {"type": "image", "rect": [1003, 950, 237, 92], "src": "module:eevee-folder:237,92,trainer,0"},
-        {"type": "label", "text": "Trainer Card", "rect": [1122, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [1044, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_trainer", "on_tap": "open_trainer"},
-        {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:237,106,bag,641"},
-        {"type": "label", "text": "Bag", "rect": [758, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [680, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_bag", "on_tap": "open_bag"}
+        {"component": "navigation"}
       ]
     },
     {
@@ -603,25 +480,7 @@
         {"type": "image", "rect": [341.11, 871.92, 61.247, 61.247], "bind": "map.arrived.41", "src_names": ["romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#town_map_dun_00_un^u", "romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#town_map_dun_00^u"]},
         {"type": "image", "rect": [49.457, 230.282, 61.247, 61.247], "bind": "map.arrived.42", "src_names": ["romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#town_map_dun_00_un^u", "romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#town_map_dun_00^u"]},
         {"type": "image", "rect": [-35, -35, 70, 70], "src": "romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#icon_player_00^u", "x_bind": "map.player.x", "y_bind": "map.player.y", "need_bind": "map.player.valid"},
-        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
-        {"type": "image", "rect": [94, 950, 237, 92], "src": "module:eevee-folder:237,92,party,0"},
-        {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "open_party"},
-        {"type": "image", "rect": [276, 950, 237, 92], "src": "module:eevee-folder:237,92,box,0"},
-        {"type": "label", "text": "Box", "rect": [394, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [316, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_box", "on_tap": "open_box"},
-        {"type": "image", "rect": [458, 950, 237, 92], "src": "module:eevee-folder:237,92,pokedex,0"},
-        {"type": "label", "text": "Pokedex", "rect": [576, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [498, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_pokedex", "on_tap": "open_pokedex"},
-        {"type": "image", "rect": [640, 950, 237, 92], "src": "module:eevee-folder:237,92,bag,0"},
-        {"type": "label", "text": "Bag", "rect": [758, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [680, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_bag", "on_tap": "open_bag"},
-        {"type": "image", "rect": [1003, 950, 237, 92], "src": "module:eevee-folder:237,92,trainer,0"},
-        {"type": "label", "text": "Trainer Card", "rect": [1122, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [1044, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_trainer", "on_tap": "open_trainer"},
-        {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:237,106,map,823"},
-        {"type": "label", "text": "Map", "rect": [940, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [862, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_map", "on_tap": "open_map"}
+        {"component": "navigation"}
       ]
     },
     {
@@ -687,25 +546,7 @@
         {"type": "button", "id": "badge_earth", "text": "Earth", "rect": [1019, 760, 173, 104], "text_scale": 3, "color": "#FFF2E3", "bg": "#543A32", "border": 0, "pill": true, "on_tap": "badge_earth"},
         {"type": "label", "text": "Earned", "rect": [1019, 880, 173, 0], "text_scale": 3, "color": "#BDE2AD", "wrap_width": 173, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "@flag:badge_earth"},
         {"type": "label", "text": "Pending", "rect": [1019, 880, 173, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 173, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "align": "center", "need_bind": "!@flag:badge_earth"},
-        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
-        {"type": "image", "rect": [94, 950, 237, 92], "src": "module:eevee-folder:237,92,party,0"},
-        {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "open_party"},
-        {"type": "image", "rect": [276, 950, 237, 92], "src": "module:eevee-folder:237,92,box,0"},
-        {"type": "label", "text": "Box", "rect": [394, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [316, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_box", "on_tap": "open_box"},
-        {"type": "image", "rect": [458, 950, 237, 92], "src": "module:eevee-folder:237,92,pokedex,0"},
-        {"type": "label", "text": "Pokedex", "rect": [576, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [498, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_pokedex", "on_tap": "open_pokedex"},
-        {"type": "image", "rect": [640, 950, 237, 92], "src": "module:eevee-folder:237,92,bag,0"},
-        {"type": "label", "text": "Bag", "rect": [758, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [680, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_bag", "on_tap": "open_bag"},
-        {"type": "image", "rect": [822, 950, 237, 92], "src": "module:eevee-folder:237,92,map,0"},
-        {"type": "label", "text": "Map", "rect": [940, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [862, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_map", "on_tap": "open_map"},
-        {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:237,106,trainer,1004"},
-        {"type": "label", "text": "Trainer Card", "rect": [1122, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [1044, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_trainer", "on_tap": "open_trainer"}
+        {"component": "navigation"}
       ]
     },
     {
@@ -743,28 +584,7 @@
         {"type": "label", "text": "Muk", "rect": [652, 732, 536, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Scyther", "rect": [652, 796, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Trade with a Pikachu player", "rect": [652, 834, 536, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
-        {"type": "image", "rect": [94, 950, 237, 92], "src": "module:eevee-folder:237,92,party,0"},
-        {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "open_party"},
-        {"type": "image", "rect": [276, 950, 237, 92], "src": "module:eevee-folder:237,92,box,0"},
-        {"type": "label", "text": "Box", "rect": [394, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [316, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_box", "on_tap": "open_box"},
-        {"type": "image", "rect": [640, 950, 237, 92], "src": "module:eevee-folder:237,92,bag,0"},
-        {"type": "label", "text": "Bag", "rect": [758, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [680, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_bag", "on_tap": "open_bag"},
-        {"type": "image", "rect": [822, 950, 237, 92], "src": "module:eevee-folder:237,92,map,0"},
-        {"type": "label", "text": "Map", "rect": [940, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [862, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_map", "on_tap": "open_map"},
-        {"type": "image", "rect": [1003, 950, 237, 92], "src": "module:eevee-folder:237,92,trainer,0"},
-        {"type": "label", "text": "Trainer Card", "rect": [1122, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [1044, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_trainer", "on_tap": "open_trainer"},
-        {"type": "image", "rect": [458, 950, 237, 99], "src": "module:eevee-folder:237,99,pokedex,0"},
-        {"type": "label", "text": "Pokedex", "rect": [576, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "rect", "rect": [498, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_pokedex", "on_tap": "open_pokedex"},
-        {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:150,106,pokedex.light,1"},
-        {"type": "image", "rect": [56, 1000, 38, 38], "src": "module:eevee-folder-close", "tint": "#FFF8EF"},
-        {"type": "rect", "rect": [34, 977, 82, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "close_exclusives", "on_tap": "open_pokedex"}
+        {"component": "navigation", "parent": "pokedex"}
       ]
     }
   ]
