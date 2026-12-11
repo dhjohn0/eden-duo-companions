@@ -117,6 +117,62 @@ inline acnh::Image RoundedDetailsMask(int width, int height, float radius) {
     return image;
 }
 
+inline acnh::Image PartyCard() {
+    auto image = RoundedDetailsMask(530, 232, 32.0f);
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            const float u = x + 0.5f, v = y + 0.5f;
+            const float dx = u - std::clamp(u, 32.0f, 498.0f);
+            const float dy = v - std::clamp(v, 32.0f, 200.0f);
+            const float edge = 32.0f - std::hypot(dx, dy);
+            const float glow = std::clamp(1.0f - std::hypot((u - 265.0f) / 430.0f,
+                                                          (v - 151.0f) / 167.0f), 0.0f, 1.0f);
+            const std::array<float, 3> mint{142, 215, 165}, cream{252, 253, 226};
+            const std::array<uint8_t, 3> rim{130, 208, 152}, border{248, 255, 232};
+            auto* pixel = image.At(x, y);
+            for (size_t c = 0; c < mint.size(); ++c) {
+                pixel[c] = edge < 2.5f ? rim[c] : edge < 6.0f ? border[c] :
+                    static_cast<uint8_t>(std::lerp(mint[c], cream[c], glow));
+            }
+        }
+    }
+    return image;
+}
+
+inline constexpr std::string_view PartyHpPrefix = "module:eevee-party:hp:";
+
+inline acnh::Image PartyHpTrack(std::string_view source) {
+    unsigned percent{};
+    const auto [end, error] = std::from_chars(source.data(), source.data() + source.size(), percent);
+    if (error != std::errc{} || end != source.data() + source.size() || percent > 100)
+        return {};
+    auto image = RoundedDetailsMask(224, 22, 11.0f);
+    const float fill = 216.0f * percent / 100.0f;
+    const float radius = std::min(7.0f, fill / 2.0f);
+    using RGB = std::array<uint8_t, 3>;
+    const RGB first = percent <= 20 ? RGB{219, 66, 63} : percent <= 50 ? RGB{242, 170, 45} :
+                                                                           RGB{62, 190, 111};
+    const RGB last = percent <= 20 ? RGB{253, 118, 91} : percent <= 50 ? RGB{255, 217, 89} :
+                                                                           RGB{169, 222, 75};
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            const float u = x + 0.5f, v = y + 0.5f;
+            const float dx = u - std::clamp(u, 11.0f, 213.0f);
+            auto* pixel = image.At(x, y);
+            const RGB track = std::hypot(dx, v - 11.0f) >= 8.0f
+                ? RGB{50, 151, 173} : RGB{49, 89, 85};
+            std::copy(track.begin(), track.end(), pixel);
+            const float fx = u - std::clamp(u, 4.0f + radius, 4.0f + fill - radius);
+            const float fy = v - std::clamp(v, 4.0f + radius, 18.0f - radius);
+            if (percent && std::hypot(fx, fy) <= radius) {
+                for (size_t c = 0; c < first.size(); ++c)
+                    pixel[c] = static_cast<uint8_t>(std::lerp(float(first[c]), float(last[c]), u / 224.0f));
+            }
+        }
+    }
+    return image;
+}
+
 inline constexpr std::string_view DetailsPanelPrefix = "module:eevee-details:panel-";
 
 inline acnh::Image DetailsPanel(std::string_view name) {

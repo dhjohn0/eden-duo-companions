@@ -38,7 +38,6 @@ using Clock = std::chrono::steady_clock;
 struct Member {
     uint64_t address{};
     std::array<char, 49> name{};
-    std::array<char, 48> details{};
     std::array<char, 24> icon{};
     std::array<unsigned, 4> moves{}, move_pp{}, move_pp_ups{};
     uint32_t record_seed{};
@@ -274,8 +273,6 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         ReadNickname(record.data() + 0x40, member.name.data());
         if (!member.name[0])
             std::snprintf(member.name.data(), member.name.size(), "Pokemon #%03u", species);
-        std::snprintf(member.details.data(), member.details.size(), "Lv. %u   HP %u/%u",
-                      level, hp, max_hp);
     }
     PartyIndices check{};
     if (!has_member || storage != ResolveStorage(host) ||
@@ -655,14 +652,27 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         const auto& member = state.party[slot];
         std::snprintf(key, sizeof(key), "party_name_%u", slot);
         host->publish_text(host->userdata, key, member.name.data());
-        std::snprintf(key, sizeof(key), "party_details_%u", slot);
-        host->publish_text(host->userdata, key, member.details.data());
         if (!member.max_hp)
             continue;
+        char value[48];
+        std::snprintf(key, sizeof(key), "party_level_%u", slot);
+        std::snprintf(value, sizeof(value), "Lv. %u", member.level);
+        host->publish_text(host->userdata, key, value);
+        std::snprintf(key, sizeof(key), "party_hp_text_%u", slot);
+        std::snprintf(value, sizeof(value), "%u/%u", member.hp, member.max_hp);
+        host->publish_text(host->userdata, key, value);
+        std::snprintf(key, sizeof(key), "party_hp_bar_%u", slot);
+        const unsigned percent = member.hp
+            ? std::max(1u, 100 * member.hp / member.max_hp) : 0;
+        std::snprintf(value, sizeof(value), "%s%u", eevee::PartyHpPrefix.data(), percent);
+        host->publish_text(host->userdata, key, value);
+        if (member.gender < 2) {
+            std::snprintf(key, sizeof(key), "party_gender_%s_%u",
+                          member.gender == 0 ? "male" : "female", slot);
+            host->publish_i64(host->userdata, key, 1);
+        }
         std::snprintf(key, sizeof(key), "party_icon_%u", slot);
         host->publish_text(host->userdata, key, member.icon.data());
-        std::snprintf(key, sizeof(key), "party_hp_%u", slot);
-        host->publish_i64(host->userdata, key, member.hp);
         std::snprintf(key, sizeof(key), "party_max_hp_%u", slot);
         host->publish_i64(host->userdata, key, member.max_hp);
     }
@@ -697,6 +707,19 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
                 return false;
             sink(receiver, 1024, 1024, state.font.rgba.data(), state.font.rgba.size());
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee: loaded game font atlas");
+            return true;
+        }
+        if (source == "module:eevee-party:card" || source == "module:eevee-party:empty") {
+            const auto image = source.ends_with(":card") ? eevee::PartyCard()
+                                                        : eevee::RoundedDetailsMask(530, 232, 32.0f);
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
+        if (source.starts_with(eevee::PartyHpPrefix)) {
+            const auto image = eevee::PartyHpTrack(source.substr(eevee::PartyHpPrefix.size()));
+            if (image.Empty())
+                return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
         if (source == "module:eevee-folder-close") {
