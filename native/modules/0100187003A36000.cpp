@@ -66,6 +66,8 @@ struct State {
     uint32_t battle_poll{};
     Clock::time_point battle_last_poll{};
     bool battle_command_ready{};
+    bool in_battle{};
+    int field_return_page{5};
     eevee::CommandChannel commands;
     uint32_t battle_submenu{};
     Clock::time_point battle_submenu_until{};
@@ -476,7 +478,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
                                      state.battle_skill_tick, static_cast<uint8_t>(slot + 1));
     }
     if (name == "battle_command") {
-        return slot >= 1 && slot <= 3 && state.battle_command_ready &&
+        return state.in_battle && slot >= 1 && slot <= 3 && state.battle_command_ready &&
                Clock::now() - state.battle_last_poll < std::chrono::milliseconds(150) &&
                state.commands.Submit(state.battle_mailbox, eevee::CommandKind::BattleMenu,
                                      state.battle_poll, static_cast<uint8_t>(slot));
@@ -862,6 +864,25 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     }
     const bool recent = attached && state.battle_last_poll != Clock::time_point{} &&
                         now - state.battle_last_poll < std::chrono::milliseconds(150);
+    const char* current_page = host.get_text ? host.get_text(host.userdata, "__page") : nullptr;
+    const std::string_view page = current_page ? current_page : "";
+    constexpr std::array battle_pages{"battle", "battle_fight", "battle_pokemon", "battle_item"};
+    constexpr std::array field_pages{"party", "box", "pokedex", "bag", "map", "trainer", "exclusives"};
+    const bool on_battle_page = page == "battle_matchups" ||
+                                std::ranges::find(battle_pages, page) != battle_pages.end();
+    uint32_t scene{};
+    const bool in_battle = attached && mailbox.load_u32(mailbox.userdata, 188, &scene) && scene;
+    if (in_battle != state.in_battle) {
+        state.in_battle = in_battle;
+        state.battle_submenu = 0;
+        state.battle_submenu_until = {};
+        if (in_battle) {
+            const auto field = std::ranges::find(field_pages, page);
+            state.field_return_page = field == field_pages.end() ? 5 : 5 + static_cast<int>(field - field_pages.begin());
+        }
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, in_battle ? "Eevee Battle: showing battle tabs"
+                                                            : "Eevee Battle: restoring field tabs");
+    }
     uint8_t argument{};
     if (state.commands.Poll(mailbox, eevee::CommandKind::BattleMenu, poll, recent, argument) ==
         eevee::CommandResult::Accepted) {
@@ -871,8 +892,8 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.battle_last_poll = {};
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Battle: submitted native command");
     }
-    const bool ready = recent && state.battle_last_poll != Clock::time_point{} && !state.commands.Pending();
-    if (ready)
+    const bool ready = in_battle && recent && state.battle_last_poll != Clock::time_point{} && !state.commands.Pending();
+    if (!in_battle || ready)
         state.battle_submenu = 0;
     if (ready != state.battle_command_ready) {
         state.battle_command_ready = ready;
@@ -890,12 +911,10 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.battle_skill_tick = skill_tick;
         state.battle_skill_last_tick = now;
     }
-    const char* page = host.get_text ? host.get_text(host.userdata, "__page") : nullptr;
-    const bool on_fight = page && std::string_view(page) == "battle_fight";
-    const bool on_battle = page && std::string_view(page) == "battle";
+    const bool on_fight = page == "battle_fight";
     const bool fresh_skill = skill_attached && state.battle_skill_last_tick != Clock::time_point{} &&
                              now - state.battle_skill_last_tick < std::chrono::milliseconds(150);
-    const bool skill_open = fresh_skill && state.battle_submenu == 1 && (on_battle || on_fight);
+    const bool skill_open = in_battle && fresh_skill && state.battle_submenu == 1;
     if (state.commands.Poll(mailbox, eevee::CommandKind::BattleMove, skill_tick, fresh_skill, argument) ==
         eevee::CommandResult::Accepted) {
         state.battle_submenu = 0;
@@ -917,7 +936,14 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     }
     if (mailbox.store_u32)
         mailbox.store_u32(mailbox.userdata, 92, state.battle_skill_open && on_fight ? skill_tick : 0);
-    host.publish_i64(host.userdata, "battle_fight_open", state.battle_skill_open);
+    int destination = 0;
+    if (in_battle && page != "battle_matchups" && page != battle_pages[state.battle_submenu])
+        destination = 1 + static_cast<int>(state.battle_submenu);
+    else if (!in_battle && on_battle_page)
+        destination = state.field_return_page;
+    host.publish_i64(host.userdata, "battle_tab_destination", destination);
+    host.publish_text(host.userdata, "battle_fight_status", state.battle_skill_open
+        ? "Choose a move" : "Use the upper screen when the move menu appears.");
     state.battle_skill_usable = 0;
     if (state.battle_skill_open && mailbox.load_u64) {
         for (unsigned slot = 0; slot < move_count; ++slot) {
@@ -1109,7 +1135,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     if (!state.ready)
         return;
     host->publish_i64(host->userdata, "party_ready", 1);
-    PublishPopup(state, *host);
+    if (!state.in_battle)
+        PublishPopup(state, *host);
     if (state.party_swap_status) {
         host->publish_i64(host->userdata, "party_swap_status_visible", 1);
         host->publish_text(host->userdata, "party_swap_status", state.party_swap_status);

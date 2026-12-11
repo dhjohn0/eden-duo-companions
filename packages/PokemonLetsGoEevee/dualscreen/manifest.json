@@ -16,8 +16,13 @@
     {"page": "pokedex", "label": "Pokedex"},
     {"page": "bag", "label": "Bag"},
     {"page": "map", "label": "Map"},
-    {"page": "trainer", "label": "Trainer Card"},
-    {"page": "battle", "label": "Battle"}
+    {"page": "trainer", "label": "Trainer Card"}
+  ],
+  "battle_navigation_tabs": [
+    {"page": "battle", "label": "Main Menu"},
+    {"page": "battle_fight", "label": "Fight", "action": "battle_fight"},
+    {"page": "battle_pokemon", "label": "Pokémon", "action": "battle_pokemon"},
+    {"page": "battle_item", "label": "Item", "action": "battle_bag"}
   ],
   "composites": {
     "eevee_town_map": {
@@ -137,7 +142,17 @@
     }
   },
   "page_binds": [
-    {"point": "battle_fight_open", "equals": 1, "when_equal": {"page": "battle_fight"}, "when_not_equal": {"page": "battle"}},
+    {"point": "battle_tab_destination", "equals": 1, "when_equal": {"page": "battle"}},
+    {"point": "battle_tab_destination", "equals": 2, "when_equal": {"page": "battle_fight"}},
+    {"point": "battle_tab_destination", "equals": 3, "when_equal": {"page": "battle_pokemon"}},
+    {"point": "battle_tab_destination", "equals": 4, "when_equal": {"page": "battle_item"}},
+    {"point": "battle_tab_destination", "equals": 5, "when_equal": {"page": "party"}},
+    {"point": "battle_tab_destination", "equals": 6, "when_equal": {"page": "box"}},
+    {"point": "battle_tab_destination", "equals": 7, "when_equal": {"page": "pokedex"}},
+    {"point": "battle_tab_destination", "equals": 8, "when_equal": {"page": "bag"}},
+    {"point": "battle_tab_destination", "equals": 9, "when_equal": {"page": "map"}},
+    {"point": "battle_tab_destination", "equals": 10, "when_equal": {"page": "trainer"}},
+    {"point": "battle_tab_destination", "equals": 11, "when_equal": {"page": "exclusives"}},
     {"point": "party_details_open", "equals": 1, "when_equal": {"page": "party_details"}}
   ],
   "pages": [
@@ -168,10 +183,10 @@
     },
     {
       "id": "battle",
-      "title": "Battle",
+      "title": "Main Menu",
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle"},
-        {"type": "label", "rect": [52, 45, 700, 0], "text": "Battle", "text_scale": 6, "color": "#FFF2E3"},
+        {"type": "label", "rect": [52, 45, 700, 0], "text": "Main Menu", "text_scale": 6, "color": "#FFF2E3"},
         {"type": "button", "rect": [957, 38, 231, 66], "on_tap": "open_battle_matchups", "bg": "#65455E", "color": "#FFF2E3", "border": 0, "pill": true},
         {"type": "label", "rect": [1072, 59, 215, 0], "text": "Matchups", "text_scale": 4, "color": "#FFF2E3", "align": "center", "wrap_width": 215, "max_lines": 1},
         {"type": "label", "rect": [620, 176, 1040, 0], "bind_text": "battle_controls_status", "align": "center", "wrap_width": 1040, "max_lines": 1, "text_scale": 5, "color": "#FFF2E3"},
@@ -179,28 +194,24 @@
         {"type": "label", "rect": [620, 415, 992, 0], "text": "Fight", "text_scale": 10, "color": "#BDAEBC", "align": "center", "wrap_width": 992, "max_lines": 1, "hide_bind": "battle_command_ready"},
         {"type": "button", "rect": [116, 272, 1008, 346], "border": 3, "pill": false, "bg": "#9E354A", "color": "#FFF8EE", "need_bind": "battle_command_ready", "on_tap": "battle_fight"},
         {"type": "label", "rect": [620, 415, 992, 0], "text": "Fight", "text_scale": 10, "color": "#FFF8EE", "align": "center", "wrap_width": 992, "max_lines": 1, "need_bind": "battle_command_ready"},
-        {"type": "button", "rect": [116, 648, 314, 176], "border": 3, "pill": false, "bg": "#433842", "color": "#BDAEBC", "hide_bind": "battle_command_ready"},
-        {"type": "label", "rect": [273, 718, 298, 0], "text": "Bag", "text_scale": 6, "color": "#BDAEBC", "align": "center", "wrap_width": 298, "max_lines": 1, "hide_bind": "battle_command_ready"},
-        {"type": "button", "rect": [116, 648, 314, 176], "border": 3, "pill": false, "bg": "#80551D", "color": "#FFF8EE", "need_bind": "battle_command_ready", "on_tap": "battle_bag"},
-        {"type": "label", "rect": [273, 718, 298, 0], "text": "Bag", "text_scale": 6, "color": "#FFF8EE", "align": "center", "wrap_width": 298, "max_lines": 1, "need_bind": "battle_command_ready"},
-        {"type": "button", "rect": [463, 648, 314, 176], "border": 3, "pill": false, "bg": "#433842", "color": "#BDAEBC", "hide_bind": "battle_back_ready"},
-        {"type": "label", "rect": [620, 718, 298, 0], "text": "Back", "text_scale": 6, "color": "#BDAEBC", "align": "center", "wrap_width": 298, "max_lines": 1, "hide_bind": "battle_back_ready"},
-        {"type": "button", "rect": [463, 648, 314, 176], "border": 3, "pill": false, "bg": "#3D5781", "color": "#FFF8EE", "need_bind": "battle_back_ready", "on_tap": "battle_back"},
-        {"type": "label", "rect": [620, 718, 298, 0], "text": "Back", "text_scale": 6, "color": "#FFF8EE", "align": "center", "wrap_width": 298, "max_lines": 1, "need_bind": "battle_back_ready"},
-        {"type": "button", "rect": [810, 648, 314, 176], "border": 3, "pill": false, "bg": "#433842", "color": "#BDAEBC", "hide_bind": "battle_command_ready"},
-        {"type": "label", "rect": [967, 718, 298, 0], "text": "Pokémon", "text_scale": 6, "color": "#BDAEBC", "align": "center", "wrap_width": 298, "max_lines": 1, "hide_bind": "battle_command_ready"},
-        {"type": "button", "rect": [810, 648, 314, 176], "border": 3, "pill": false, "bg": "#326349", "color": "#FFF8EE", "need_bind": "battle_command_ready", "on_tap": "battle_pokemon"},
-        {"type": "label", "rect": [967, 718, 298, 0], "text": "Pokémon", "text_scale": 6, "color": "#FFF8EE", "align": "center", "wrap_width": 298, "max_lines": 1, "need_bind": "battle_command_ready"},
-        {"component": "navigation"}
+        {"type": "button", "rect": [116, 648, 487, 176], "border": 3, "pill": false, "bg": "#433842", "color": "#BDAEBC", "hide_bind": "battle_command_ready"},
+        {"type": "label", "rect": [359, 718, 450, 0], "text": "Item", "text_scale": 6, "color": "#BDAEBC", "align": "center", "wrap_width": 298, "max_lines": 1, "hide_bind": "battle_command_ready"},
+        {"type": "button", "rect": [116, 648, 487, 176], "border": 3, "pill": false, "bg": "#80551D", "color": "#FFF8EE", "need_bind": "battle_command_ready", "on_tap": "battle_bag"},
+        {"type": "label", "rect": [359, 718, 450, 0], "text": "Item", "text_scale": 6, "color": "#FFF8EE", "align": "center", "wrap_width": 298, "max_lines": 1, "need_bind": "battle_command_ready"},
+        {"type": "button", "rect": [637, 648, 487, 176], "border": 3, "pill": false, "bg": "#433842", "color": "#BDAEBC", "hide_bind": "battle_command_ready"},
+        {"type": "label", "rect": [880, 718, 450, 0], "text": "Pokémon", "text_scale": 6, "color": "#BDAEBC", "align": "center", "wrap_width": 298, "max_lines": 1, "hide_bind": "battle_command_ready"},
+        {"type": "button", "rect": [637, 648, 487, 176], "border": 3, "pill": false, "bg": "#326349", "color": "#FFF8EE", "need_bind": "battle_command_ready", "on_tap": "battle_pokemon"},
+        {"type": "label", "rect": [880, 718, 450, 0], "text": "Pokémon", "text_scale": 6, "color": "#FFF8EE", "align": "center", "wrap_width": 298, "max_lines": 1, "need_bind": "battle_command_ready"},
+        {"component": "navigation", "group": "battle"}
       ]
     },
     {
       "id": "battle_fight",
       "title": "Fight",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle.light"},
+        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle_fight"},
         {"type": "label", "rect": [52, 48, 690, 0], "text": "Fight", "text_scale": 6, "color": "#FFF2E3"},
-        {"type": "label", "rect": [52, 122, 1000, 0], "text": "Choose a move", "text_scale": 5, "color": "#FFF2E3"},
+        {"type": "label", "rect": [52, 122, 1100, 0], "bind_text": "battle_fight_status", "text_scale": 5, "color": "#FFF2E3"},
         {"type": "button", "rect": [52, 212, 560, 233], "bg": "#403741", "color": "#A99EA6", "border": 3, "hide_bind": "battle_fight_usable_0"},
         {"type": "button", "rect": [52, 212, 560, 233], "bg": "#823A53", "color": "#FFF8EE", "border": 3, "need_bind": "battle_fight_usable_0", "on_tap": "battle_choose_move_0"},
         {"type": "label", "rect": [332, 290, 520, 0], "align": "center", "text_scale": 7, "bind_text": "battle_fight_name_0", "need_bind": "battle_fight_present_0", "color": "#FFF8EE", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
@@ -217,9 +228,27 @@
         {"type": "button", "rect": [628, 476, 560, 233], "bg": "#823A53", "color": "#FFF8EE", "border": 3, "need_bind": "battle_fight_usable_3", "on_tap": "battle_choose_move_3"},
         {"type": "label", "rect": [908, 554, 520, 0], "align": "center", "text_scale": 7, "bind_text": "battle_fight_name_3", "need_bind": "battle_fight_present_3", "color": "#FFF8EE", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
         {"type": "label", "rect": [908, 621, 520, 0], "align": "center", "text_scale": 5, "bind_text": "battle_fight_pp_3", "need_bind": "battle_fight_present_3", "color": "#F2DCE7", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
-        {"type": "button", "rect": [52, 766, 270, 108], "bg": "#3D5781", "color": "#FFF8EE", "border": 3, "on_tap": "battle_back", "need_bind": "battle_back_ready"},
-        {"type": "label", "rect": [187, 805, 260, 0], "text": "Back", "text_scale": 6, "color": "#FFF8EE", "align": "center", "need_bind": "battle_back_ready"},
-        {"component": "navigation", "parent": "battle"}
+        {"component": "navigation", "group": "battle"}
+      ]
+    },
+    {
+      "id": "battle_pokemon",
+      "title": "Pokémon",
+      "widgets": [
+        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle_pokemon"},
+        {"type": "label", "rect": [52, 48, 1136, 0], "text": "Pokémon", "text_scale": 6, "color": "#FFF2E3"},
+        {"type": "label", "rect": [52, 152, 1136, 0], "text": "Choose a Pokémon from the party menu on the upper screen.", "text_scale": 5, "color": "#FFF2E3"},
+        {"component": "navigation", "group": "battle"}
+      ]
+    },
+    {
+      "id": "battle_item",
+      "title": "Item",
+      "widgets": [
+        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle_item"},
+        {"type": "label", "rect": [52, 48, 1136, 0], "text": "Item", "text_scale": 6, "color": "#FFF2E3"},
+        {"type": "label", "rect": [52, 152, 1136, 0], "text": "Choose an item from the Bag on the upper screen.", "text_scale": 5, "color": "#FFF2E3"},
+        {"component": "navigation", "group": "battle"}
       ]
     },
     {
@@ -305,7 +334,7 @@
         {"type": "label", "rect": [62, 859, 430, 0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 430, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "battle_move_name_3", "need_bind": "battle_move_available_3"},
         {"type": "label", "rect": [520, 859, 310, 0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 310, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "battle_move_type_3", "need_bind": "battle_move_available_3"},
         {"type": "label", "rect": [875, 859, 290, 0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 290, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "battle_move_factor_3", "need_bind": "battle_move_available_3"},
-        {"component": "navigation", "parent": "battle"}
+        {"component": "navigation", "group": "battle", "parent": "battle"}
       ]
     },
     {

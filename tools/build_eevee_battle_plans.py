@@ -15,6 +15,8 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_battle_enter": (0x28BC30, 0x28BB00, "ff8301d1f85f02a9f65703a9f44f04a9fd7b05a9", 0),
+    "eevee_field_update": (0x2F8BB0, 0x2F8A80, "ff8301d1f85f02a9f65703a9f44f04a9fd7b05a9", 0),
     "eevee_summary_tick": (0x87C70C, 0x87C5DC, "f30300aa684e42b91f050031", 0),
     "eevee_command_probe": (0xAB3DA4, 0xAB3CE4, "60030054687242b9c8000034", -4),
     "eevee_skill_snapshot": (0xACB530, 0xACB470, "f603002ae00317aa", -4),
@@ -34,6 +36,8 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_battle_enter_resume": "eevee_battle_enter",
+    "eevee_field_update_resume": "eevee_field_update",
     "eevee_summary_tick_resume": "eevee_summary_tick",
     "eevee_command_resume": "eevee_command_probe",
     "eevee_skill_snapshot_resume": "eevee_skill_snapshot",

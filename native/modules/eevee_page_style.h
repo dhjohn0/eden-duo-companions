@@ -34,6 +34,9 @@ inline std::optional<PageTheme> ResolvePageTheme(std::string_view key) {
     };
     constexpr Entry themes[]{
         {"battle", {0x533548, 0xC591B3}},
+        {"battle_fight", {0x713344, 0xD995A5}},
+        {"battle_pokemon", {0x2E4940, 0x77A994}},
+        {"battle_item", {0x594224, 0xB79A60}},
         {"party", {0x2E4940, 0x77A994}}, {"box", {0x31445E, 0x759AC0}},
         {"pokedex", {0x59333B, 0xC5808A}}, {"bag", {0x4E3D24, 0xB79A60}},
         {"map", {0x473025, 0x9D7456}}, {"trainer", {0x443654, 0x9E85BC}},
@@ -105,7 +108,7 @@ inline acnh::Image FolderTab(std::string_view source) {
         return {};
     const auto [fill, border] = *theme;
     constexpr unsigned page_width = 1240;
-    if (width < 100 || width > 240 || height < 70 || height > 120 ||
+    if (width < 100 || width > 312 || height < 70 || height > 120 ||
         (anchor && (anchor > page_width || anchor - 1 + width > page_width)))
         return {};
 

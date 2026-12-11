@@ -25,6 +25,9 @@ eevee_command_probe:
     ldr w12, [x9]
     add w12, w12, #1
     stlr w12, [x9]
+    mov w12, #1
+    str w12, [x9, #188]
+    ldr w12, [x9]
     lsr x10, x11, #32
     sub w12, w12, w10
     cmp w12, #4
@@ -374,3 +377,21 @@ eevee_summary_tick:
     ldp x22, x30, [sp, #32]
     add sp, sp, #80
     b eevee_summary_tick_resume
+
+// Battle setup and the overworld update bracket the battle independently
+// of its command view, which stops ticking during turns and submenus.
+.macro scene_hook name, battle
+.global \name
+\name:
+    sub sp, sp, #0x60
+    stp x9, x10, [sp]
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    mov w10, #\battle
+    str w10, [x9, #188]
+    ldp x9, x10, [sp]
+    b \name\()_resume
+.endm
+
+scene_hook eevee_battle_enter, 1
+scene_hook eevee_field_update, 0

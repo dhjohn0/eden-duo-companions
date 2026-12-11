@@ -1,13 +1,14 @@
 # Pokémon: Let's Go, Eevee! Companion
 
-The companion has seven second-screen tabs.
+The companion has six field tabs. Entering a battle replaces them with Main Menu, Fight, Pokémon, and Item. When the battle ends, the companion returns to the field tabs.
 
 - **Party** shows your active field party in order, including names, levels, and current and maximum HP. Species icons load from the running game’s RomFS, and the HP bar tracks current HP. It refreshes during play without requiring a save. To reorder two members, tap a card, choose Swap Pokémon, and tap the destination. If the native field Party menu is open, its cards update in place. To reorder moves, open Details, tap a move, choose Swap Move, and tap the other move. An open field summary for that Pokémon updates in place. Battles may update a separate copy of the team until you return to the field.
 - **Box** and **Bag** show how to reach the relevant game menus.
 - **Pokédex** links to **Exclusives**, which lists encounter locations for Eevee-exclusive base species and Pikachu-exclusive families for trade planning.
 - **Map** shows your current area and reveals towns, routes, and landmarks as the game records your arrival. The original Kanto Town Map graphics load from RomFS.
-- **Battle** gives you touch buttons for Fight, Bag, and Pokémon when the game is waiting for a command. For supported single-player trainer battles, open Fight from the companion and tap a move alongside its live PP. The companion hides the upper move list. The game still renders its selection arrow, HP bars, and dialogue. Choose items and Pokémon in the native menus. Tap Back within 30 seconds after opening a menu from the companion to send the game’s B input. Open **Matchups** to compare your field party’s moves against one or two manually selected opponent types.
 - **Trainer Card** contains the manual badge tracker. Tap each badge to mark it earned or pending. The companion retains these marks across sessions and package updates.
+
+The battle **Main Menu** opens the matching tab when you tap a command. In supported single-player trainer battles, **Fight** shows live PP and lets you choose a move by touch while the upper screen keeps the battle view. **Pokémon** and **Item** open their native menus on the upper screen. Tap **Main Menu** to send Back within 30 seconds after opening a native menu through the companion. **Matchups** compares party moves against up to two manually selected opponent types.
 
 Build the `dsmod-eevee` target for Android arm64 using the [native module instructions](../../native/README.md). From the repository root, package the compiled module with Python 3. Use the version and minimum runtime in `package.json`.
 
