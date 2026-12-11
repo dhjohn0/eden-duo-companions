@@ -1147,13 +1147,16 @@ void SampleBattlePartyStatus(State& state) {
 void Sample(void* instance, const EdenDsmodHostApi* host) {
     auto& state = *static_cast<State*>(instance);
     const auto now = Clock::now();
+    const char* page = host->get_text ? host->get_text(host->userdata, "__page") : nullptr;
+    const bool bag_open = page && std::string_view(page) == "bag";
     if (now >= state.next_read) {
         state.next_read = now + std::chrono::milliseconds(100);
         state.ready = ReadParty(state, *host);
         const auto player = ResolvePlayer(*host);
         const auto owner = player ? ReadPointer(*host, player + PlayerStorageOwnerOffset) : 0;
         eevee::SampleLiveMap(state.map, *host, player, owner);
-        eevee::SampleLiveBag(state.bag, *host, owner);
+        if (bag_open)
+            eevee::SampleLiveBag(state.bag, *host, owner);
         if (state.ready && !state.logged) {
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: sampled live party");
             state.logged = true;
@@ -1293,7 +1296,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     SampleBattlePartyStatus(state);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
-    eevee::PublishLiveBag(state.bag, *host);
+    if (bag_open)
+        eevee::PublishLiveBag(state.bag, *host);
     host->publish_i64(host->userdata, "party_details_open", 0);
     host->publish_i64(host->userdata, "battle_pokemon_details_open", 0);
     host->publish_i64(host->userdata, "party_detail_tab", state.in_battle ? 0 : state.details_tab);

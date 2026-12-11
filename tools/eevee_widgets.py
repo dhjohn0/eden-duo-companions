@@ -266,7 +266,7 @@ def bag_inventory(actions):
         (122, "Medicine Pocket"), (123, "TM Case"), (125, "Power-Up Pocket"),
         (124, "Candy Jar"), (127, "Catching Pocket"), (128, "Battle Pocket"),
     )
-    icons = "romfs:/bin/app/icon_item/itemdummy.arc#timg/__Combined.bntx#"
+    icons = "module:eevee-ball:"
     move_row = "module:eevee-details:move-row:"
     widgets = []
 

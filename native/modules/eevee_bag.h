@@ -16,15 +16,13 @@ inline constexpr std::array<BagPocket, 6> BagPockets{{
 
 struct BagItem {
     unsigned id, count;
-    bool operator==(const BagItem&) const = default;
 };
 
 struct LiveBag {
     std::array<std::vector<BagItem>, BagPockets.size()> pockets;
     std::vector<std::string> names;
-    std::vector<BagItem> published_items;
-    size_t selected{}, published_selection = BagPockets.size();
-    bool ready{}, published_ready{};
+    size_t selected{};
+    bool ready{};
 };
 
 inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t owner) {
@@ -69,36 +67,26 @@ inline unsigned BagIcon(unsigned id) {
     return id;
 }
 
-inline void PublishLiveBag(LiveBag& bag, const EdenDsmodHostApi& host) {
+inline void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host) {
     const auto set = [&](const char* key, int64_t value) { host.publish_i64(host.userdata, key, value); };
     const auto& items = bag.pockets[bag.selected];
-    // Publish atomically within this sample, and avoid rebuilding bindings for unchanged rows.
-    const bool selection_changed = bag.selected != bag.published_selection;
-    if (selection_changed) {
-        set("bag_pocket", static_cast<int64_t>(bag.selected));
-        for (size_t pocket = 0; pocket < BagPockets.size(); ++pocket) {
-            char key[24];
-            std::snprintf(key, sizeof(key), "bag_selected_%zu", pocket);
-            set(key, pocket == bag.selected);
-        }
+    set("bag_pocket", static_cast<int64_t>(bag.selected));
+    for (size_t pocket = 0; pocket < BagPockets.size(); ++pocket) {
+        char key[24];
+        std::snprintf(key, sizeof(key), "bag_selected_%zu", pocket);
+        set(key, pocket == bag.selected);
     }
-    if (!selection_changed && bag.ready == bag.published_ready &&
-        (!bag.ready || items == bag.published_items))
-        return;
-    bag.published_selection = bag.selected;
-    bag.published_ready = bag.ready;
     set("bag_unavailable", !bag.ready);
     set("bag_empty", bag.ready && items.empty());
     set("bag_count", bag.ready ? static_cast<int64_t>(items.size()) : 0);
     if (!bag.ready)
         return;
-    bag.published_items = items;
     for (size_t row = 0; row < items.size(); ++row) {
         const auto [id, count] = items[row];
-        char key[32], value[128], fallback[24];
+        char key[32], value[48], fallback[24];
         std::snprintf(key, sizeof(key), "bag_icon_%zu", row);
         std::snprintf(value, sizeof(value),
-                      "romfs:/bin/app/icon_item/itemdummy.arc#timg/__Combined.bntx#item_%04u^j",
+                      "%sitem_%04u^j", BallKeyPrefix.data(),
                       BagIcon(id));
         host.publish_text(host.userdata, key, value);
         std::snprintf(key, sizeof(key), "bag_name_%zu", row);
