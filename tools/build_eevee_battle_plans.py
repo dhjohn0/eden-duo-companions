@@ -17,6 +17,8 @@ TITLE = "0100187003A36000"
 HOOKS = {
     "eevee_command_probe": (0xAB3DA4, 0xAB3CE4, "60030054687242b9c8000034", -4),
     "eevee_skill_snapshot": (0xACB530, 0xACB470, "f603002ae00317aa", -4),
+    "eevee_trainer_mode": (0xAB2C90, 0xAB2BD0, "080800511f09007103020054", 0),
+    "eevee_skill_close": (0xACB5A0, 0xACB4E0, "f50f1df8f44f01a9fd7b02a9fd830091e1031f2a", 0),
     "eevee_skill_tick": (0xACB2E4, 0xACB224, "f30300aa689e42b9", -4),
 }
 BUILDS = (
@@ -27,11 +29,14 @@ RELOCATIONS = {
     "R_AARCH64_ADR_PREL_PG_HI21": "aarch64_adrp",
     "R_AARCH64_ADD_ABS_LO12_NC": "aarch64_add_lo12",
     "R_AARCH64_JUMP26": "aarch64_branch26",
+    "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
     "eevee_command_resume": "eevee_command_probe",
     "eevee_skill_snapshot_resume": "eevee_skill_snapshot",
     "eevee_skill_tick_resume": "eevee_skill_tick",
+    "eevee_trainer_mode_resume": "eevee_trainer_mode",
+    "eevee_skill_close_resume": "eevee_skill_close",
 }
 
 
@@ -60,7 +65,14 @@ def make_plan(main, code, symbols, externals):
         })
     relocations = []
     for offset, kind, symbol in externals:
-        target, addend = ("mailbox", 0) if symbol == "eevee_mailbox" else ("main", sites[RESUME[symbol]] + 4)
+        if symbol == "eevee_mailbox":
+            target, addend = "mailbox", 0
+        elif symbol == "eevee_native_move_select":
+            target, addend = "main", (0xACA930, 0xACA870)[variant]
+            if text[addend:addend + 24] != bytes.fromhex("f50f1df8f44f01a9fd7b02a9fd830091f403012af30300aa"):
+                raise ValueError(f"{build}: unexpected native move handler")
+        else:
+            target, addend = "main", sites[RESUME[symbol]] + 4
         relocations.append({"offset": offset, "kind": kind, "target": target, "addend": addend})
     return {
         "title_id": TITLE, "build_id": build, "module": "main", "format": 2,
@@ -92,7 +104,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS):
+    if len(externals) != 3 * len(HOOKS) + 3:
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

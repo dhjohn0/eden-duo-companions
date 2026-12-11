@@ -70,7 +70,10 @@ struct State {
     Clock::time_point battle_submenu_until{};
     bool battle_mailbox_logged{};
     uint32_t battle_skill_tick{};
-    uint32_t battle_skill_phase{UINT32_MAX};
+    Clock::time_point battle_skill_last_tick{};
+    bool battle_skill_open{};
+    uint64_t battle_skill_pending{};
+    uint32_t battle_skill_usable{};
     std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
     Popup popup{Popup::Closed};
@@ -456,6 +459,19 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.details_tab = slot;
         return true;
     }
+    if (name == "battle_choose_move") {
+        auto& mailbox = state.battle_mailbox;
+        if (slot < 0 || slot >= 4 || !state.battle_skill_open || state.battle_skill_pending ||
+            !(state.battle_skill_usable & (1u << slot)) || !mailbox.store_u64 ||
+            Clock::now() - state.battle_skill_last_tick >= std::chrono::milliseconds(150))
+            return false;
+        const uint64_t request = (uint64_t{state.battle_skill_tick} << 32) |
+                                 static_cast<uint64_t>(slot + 1);
+        if (!mailbox.store_u64(mailbox.userdata, 96, request))
+            return false;
+        state.battle_skill_pending = request;
+        return true;
+    }
     if (name == "battle_command") {
         auto& mailbox = state.battle_mailbox;
         const auto now = Clock::now();
@@ -815,25 +831,6 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, attached ? "Eevee Battle: guest mailbox attached"
                                                              : "Eevee Battle: guest mailbox unavailable");
     }
-    uint32_t skill_tick{}, skill_phase{};
-    if (attached && mailbox.load_u32(mailbox.userdata, 80, &skill_tick) &&
-        skill_tick != state.battle_skill_tick &&
-        mailbox.load_u32(mailbox.userdata, 44, &skill_phase)) {
-        state.battle_skill_tick = skill_tick;
-        if (skill_phase != state.battle_skill_phase) {
-            state.battle_skill_phase = skill_phase;
-            std::array<uint64_t, 4> moves{};
-            for (unsigned i = 0; mailbox.load_u64 && i < moves.size(); ++i)
-                mailbox.load_u64(mailbox.userdata, 48 + i * 8, &moves[i]);
-            char message[192];
-            std::snprintf(message, sizeof(message), "Eevee Fight: phase %u, move/PP %u/%u %u/%u %u/%u %u/%u",
-                          skill_phase, unsigned(uint32_t(moves[0])), unsigned((moves[0] >> 32) & 255),
-                          unsigned(uint32_t(moves[1])), unsigned((moves[1] >> 32) & 255),
-                          unsigned(uint32_t(moves[2])), unsigned((moves[2] >> 32) & 255),
-                          unsigned(uint32_t(moves[3])), unsigned((moves[3] >> 32) & 255));
-            host.log(host.userdata, EDEN_DSMOD_LOG_INFO, message);
-        }
-    }
     if (attached && poll != state.battle_poll) {
         state.battle_poll = poll;
         state.battle_last_poll = now;
@@ -863,7 +860,68 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, ready ? "Eevee Battle: command menu accepting input"
                                                           : "Eevee Battle: command menu closed");
     }
-    const bool back = attached && state.battle_submenu && now < state.battle_submenu_until;
+    uint32_t skill_tick{}, skill_phase{}, trainer{}, eligible{}, move_count{};
+    const bool skill_attached = attached &&
+        mailbox.load_u32(mailbox.userdata, 80, &skill_tick) &&
+        mailbox.load_u32(mailbox.userdata, 84, &trainer) && trainer &&
+        mailbox.load_u32(mailbox.userdata, 44, &skill_phase) && skill_phase == 3 &&
+        mailbox.load_u32(mailbox.userdata, 40, &move_count) && move_count <= 4 &&
+        mailbox.load_u32(mailbox.userdata, 88, &eligible);
+    if (skill_attached && skill_tick != state.battle_skill_tick) {
+        state.battle_skill_tick = skill_tick;
+        state.battle_skill_last_tick = now;
+    }
+    const char* page = host.get_text ? host.get_text(host.userdata, "__page") : nullptr;
+    const bool on_fight = page && std::string_view(page) == "battle_fight";
+    const bool on_battle = page && std::string_view(page) == "battle";
+    const bool fresh_skill = skill_attached && state.battle_skill_last_tick != Clock::time_point{} &&
+                             now - state.battle_skill_last_tick < std::chrono::milliseconds(150);
+    const bool skill_open = fresh_skill && state.battle_submenu == 1 && (on_battle || on_fight);
+    if (state.battle_skill_pending) {
+        uint64_t accepted{};
+        if (mailbox.load_u64 && mailbox.load_u64(mailbox.userdata, 120, &accepted) &&
+            accepted == state.battle_skill_pending) {
+            state.battle_skill_pending = 0;
+            state.battle_submenu = 0;
+            host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Fight: submitted native move choice");
+        } else if (!fresh_skill ||
+                   static_cast<uint32_t>(skill_tick - (state.battle_skill_pending >> 32)) > 4) {
+            mailbox.store_u64(mailbox.userdata, 96, 0);
+            state.battle_skill_pending = 0;
+        }
+    }
+    state.battle_skill_open = skill_open && state.battle_submenu == 1;
+    if (mailbox.store_u32)
+        mailbox.store_u32(mailbox.userdata, 92, state.battle_skill_open && on_fight ? skill_tick : 0);
+    host.publish_i64(host.userdata, "battle_fight_open", state.battle_skill_open);
+    state.battle_skill_usable = 0;
+    if (state.battle_skill_open && mailbox.load_u64) {
+        for (unsigned slot = 0; slot < move_count; ++slot) {
+            uint64_t row{};
+            if (!mailbox.load_u64(mailbox.userdata, 48 + slot * 8, &row))
+                continue;
+            const unsigned move = static_cast<uint32_t>(row);
+            const unsigned pp = (row >> 32) & 255, max_pp = (row >> 40) & 255;
+            if (!move || move > 800 || pp > max_pp || max_pp > 64)
+                continue;
+            char key[48], value[24];
+            const auto field = [&](const char* name) {
+                std::snprintf(key, sizeof(key), "battle_fight_%s_%u", name, slot);
+                return key;
+            };
+            std::snprintf(value, sizeof(value), "Move #%u", move);
+            host.publish_text(host.userdata, field("name"), eevee::NameAt(state.detail_text.moves, move, value));
+            std::snprintf(value, sizeof(value), "%u / %u PP", pp, max_pp);
+            host.publish_text(host.userdata, field("pp"), value);
+            host.publish_i64(host.userdata, field("present"), 1);
+            const bool usable = pp && ((eligible >> (8 * slot)) & 255) && !state.battle_skill_pending;
+            host.publish_i64(host.userdata, field("usable"), usable);
+            if (usable)
+                state.battle_skill_usable |= 1u << slot;
+        }
+    }
+    const bool back = state.battle_skill_open ||
+                      (attached && state.battle_submenu && now < state.battle_submenu_until);
     host.publish_i64(host.userdata, "battle_command_ready", ready);
     host.publish_i64(host.userdata, "battle_back_ready", back);
     const char* status = attached ? "Waiting for the battle command menu" : "Battle controls unavailable";

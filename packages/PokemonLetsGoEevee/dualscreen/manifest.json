@@ -50,6 +50,10 @@
     "badge_earth"
   ],
   "actions": {
+    "battle_choose_move_0": {"kind": "module", "action": "battle_choose_move", "argument": 0, "enabled_bind": "battle_fight_usable_0"},
+    "battle_choose_move_1": {"kind": "module", "action": "battle_choose_move", "argument": 1, "enabled_bind": "battle_fight_usable_1"},
+    "battle_choose_move_2": {"kind": "module", "action": "battle_choose_move", "argument": 2, "enabled_bind": "battle_fight_usable_2"},
+    "battle_choose_move_3": {"kind": "module", "action": "battle_choose_move", "argument": 3, "enabled_bind": "battle_fight_usable_3"},
     "battle_fight": {"kind": "module", "action": "battle_command", "argument": 1, "enabled_bind": "battle_command_ready"},
     "battle_pokemon": {"kind": "module", "action": "battle_command", "argument": 2, "enabled_bind": "battle_command_ready"},
     "battle_bag": {"kind": "module", "action": "battle_command", "argument": 3, "enabled_bind": "battle_command_ready"},
@@ -133,6 +137,7 @@
     }
   },
   "page_binds": [
+    {"point": "battle_fight_open", "equals": 1, "when_equal": {"page": "battle_fight"}, "when_not_equal": {"page": "battle"}},
     {"point": "party_details_open", "equals": 1, "when_equal": {"page": "party_details"}}
   ],
   "pages": [
@@ -187,6 +192,34 @@
         {"type": "button", "rect": [810, 648, 314, 176], "border": 3, "pill": false, "bg": "#326349", "color": "#FFF8EE", "need_bind": "battle_command_ready", "on_tap": "battle_pokemon"},
         {"type": "label", "rect": [967, 718, 298, 0], "text": "Pokémon", "text_scale": 6, "color": "#FFF8EE", "align": "center", "wrap_width": 298, "max_lines": 1, "need_bind": "battle_command_ready"},
         {"component": "navigation"}
+      ]
+    },
+    {
+      "id": "battle_fight",
+      "title": "Fight",
+      "widgets": [
+        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle.light"},
+        {"type": "label", "rect": [52, 48, 690, 0], "text": "Fight", "text_scale": 6, "color": "#FFF2E3"},
+        {"type": "label", "rect": [52, 122, 1000, 0], "text": "Choose a move", "text_scale": 5, "color": "#FFF2E3"},
+        {"type": "button", "rect": [52, 212, 560, 233], "bg": "#403741", "color": "#A99EA6", "border": 3, "hide_bind": "battle_fight_usable_0"},
+        {"type": "button", "rect": [52, 212, 560, 233], "bg": "#823A53", "color": "#FFF8EE", "border": 3, "need_bind": "battle_fight_usable_0", "on_tap": "battle_choose_move_0"},
+        {"type": "label", "rect": [332, 290, 520, 0], "align": "center", "text_scale": 7, "bind_text": "battle_fight_name_0", "need_bind": "battle_fight_present_0", "color": "#FFF8EE", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
+        {"type": "label", "rect": [332, 357, 520, 0], "align": "center", "text_scale": 5, "bind_text": "battle_fight_pp_0", "need_bind": "battle_fight_present_0", "color": "#F2DCE7", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
+        {"type": "button", "rect": [628, 212, 560, 233], "bg": "#403741", "color": "#A99EA6", "border": 3, "hide_bind": "battle_fight_usable_1"},
+        {"type": "button", "rect": [628, 212, 560, 233], "bg": "#823A53", "color": "#FFF8EE", "border": 3, "need_bind": "battle_fight_usable_1", "on_tap": "battle_choose_move_1"},
+        {"type": "label", "rect": [908, 290, 520, 0], "align": "center", "text_scale": 7, "bind_text": "battle_fight_name_1", "need_bind": "battle_fight_present_1", "color": "#FFF8EE", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
+        {"type": "label", "rect": [908, 357, 520, 0], "align": "center", "text_scale": 5, "bind_text": "battle_fight_pp_1", "need_bind": "battle_fight_present_1", "color": "#F2DCE7", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
+        {"type": "button", "rect": [52, 476, 560, 233], "bg": "#403741", "color": "#A99EA6", "border": 3, "hide_bind": "battle_fight_usable_2"},
+        {"type": "button", "rect": [52, 476, 560, 233], "bg": "#823A53", "color": "#FFF8EE", "border": 3, "need_bind": "battle_fight_usable_2", "on_tap": "battle_choose_move_2"},
+        {"type": "label", "rect": [332, 554, 520, 0], "align": "center", "text_scale": 7, "bind_text": "battle_fight_name_2", "need_bind": "battle_fight_present_2", "color": "#FFF8EE", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
+        {"type": "label", "rect": [332, 621, 520, 0], "align": "center", "text_scale": 5, "bind_text": "battle_fight_pp_2", "need_bind": "battle_fight_present_2", "color": "#F2DCE7", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
+        {"type": "button", "rect": [628, 476, 560, 233], "bg": "#403741", "color": "#A99EA6", "border": 3, "hide_bind": "battle_fight_usable_3"},
+        {"type": "button", "rect": [628, 476, 560, 233], "bg": "#823A53", "color": "#FFF8EE", "border": 3, "need_bind": "battle_fight_usable_3", "on_tap": "battle_choose_move_3"},
+        {"type": "label", "rect": [908, 554, 520, 0], "align": "center", "text_scale": 7, "bind_text": "battle_fight_name_3", "need_bind": "battle_fight_present_3", "color": "#FFF8EE", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
+        {"type": "label", "rect": [908, 621, 520, 0], "align": "center", "text_scale": 5, "bind_text": "battle_fight_pp_3", "need_bind": "battle_fight_present_3", "color": "#F2DCE7", "wrap_width": 520, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
+        {"type": "button", "rect": [52, 766, 270, 108], "bg": "#3D5781", "color": "#FFF8EE", "border": 3, "on_tap": "battle_back", "need_bind": "battle_back_ready"},
+        {"type": "label", "rect": [187, 805, 260, 0], "text": "Back", "text_scale": 6, "color": "#FFF8EE", "align": "center", "need_bind": "battle_back_ready"},
+        {"component": "navigation", "parent": "battle"}
       ]
     },
     {
