@@ -7,6 +7,7 @@
 #include "eevee_page_style.h"
 #include "eevee_map_state.h"
 #include "eevee_popup_menu.h"
+#include "za_type_matchup.h"
 
 #include <algorithm>
 #include <array>
@@ -59,6 +60,8 @@ struct State {
     Clock::time_point next_read{};
     std::array<Member, 6> party{};
     bool ready{};
+    size_t battle_member{};
+    std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
     Popup popup{Popup::Closed};
     uint64_t selected{};
@@ -443,6 +446,30 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.details_tab = slot;
         return true;
     }
+    if (name == "battle_clear") {
+        state.opponent_types = {-1, -1};
+        return true;
+    }
+    if (name == "battle_type" && slot >= 0 && slot < 18) {
+        auto& [first, second] = state.opponent_types;
+        const auto type = static_cast<int>(slot);
+        if (first == type) {
+            first = second;
+            second = -1;
+        } else if (second == type) {
+            second = -1;
+        } else if (first < 0) {
+            first = type;
+        } else {
+            second = type;
+        }
+        return true;
+    }
+    if (name == "battle_member" && state.ready && slot >= 0 &&
+        static_cast<size_t>(slot) < state.party.size() && state.party[slot].address) {
+        state.battle_member = static_cast<size_t>(slot);
+        return true;
+    }
     if (!state.ready)
         return false;
     if (name == "party_menu" && slot >= 0 && static_cast<size_t>(slot) < state.party.size()) {
@@ -556,15 +583,6 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         return;
     }
     host.publish_i64(host.userdata, "party_details_open", 1);
-    const auto now = Clock::now();
-    if (now >= state.next_text_read) {
-        state.next_text_read = now + std::chrono::seconds(1);
-        try {
-            eevee::LoadDetailsText(host, state.detail_text);
-        } catch (...) {
-            // Keep publishing numeric fields while a game text file is unavailable.
-        }
-    }
     const auto& names = state.detail_text;
     text("party_detail_species", eevee::NameAt(names.species, member->species, member->name.data()));
     text("party_detail_display_name", member->name.data());
@@ -705,6 +723,67 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     }
 }
 
+void PublishBattle(State& state, const EdenDsmodHostApi& host) {
+    char key[48];
+    for (int type : state.opponent_types) {
+        if (type < 0)
+            continue;
+        std::snprintf(key, sizeof(key), "battle_type_selected_%d", type);
+        host.publish_i64(host.userdata, key, 1);
+    }
+    if (!state.ready)
+        return;
+    if (!state.party[state.battle_member].address) {
+        const auto member = std::ranges::find_if(state.party, [](const Member& m) { return m.address; });
+        if (member == state.party.end())
+            return;
+        state.battle_member = static_cast<size_t>(member - state.party.begin());
+    }
+    const auto now = Clock::now();
+    if (now >= state.next_text_read) {
+        state.next_text_read = now + std::chrono::seconds(1);
+        try {
+            eevee::LoadDetailsText(host, state.detail_text);
+        } catch (...) {
+            // Keep publishing numeric fields while a game text file is unavailable.
+        }
+    }
+    const auto& member = state.party[state.battle_member];
+    const auto& names = state.detail_text;
+    const auto [first, second] = state.opponent_types;
+    host.publish_i64(host.userdata, "battle_party_available", 1);
+    std::snprintf(key, sizeof(key), "battle_member_selected_%zu", state.battle_member);
+    host.publish_i64(host.userdata, key, 1);
+    for (size_t i = 0; i < member.moves.size(); ++i) {
+        const auto move = member.moves[i];
+        if (!move)
+            continue;
+        const auto text = [&](const char* field, const char* value) {
+            std::snprintf(key, sizeof(key), "battle_move_%s_%zu", field, i);
+            host.publish_text(host.userdata, key, value);
+        };
+        const auto entry = eevee::MoveData(names.move_data, move);
+        char fallback[24];
+        std::snprintf(fallback, sizeof(fallback), "Move #%u", move);
+        text("name", eevee::NameAt(names.moves, move, fallback));
+        text("type", entry.empty() ? "-" : eevee::NameAt(names.types, entry[0]));
+        const int factor = entry.empty() || entry[2] == 0 ? -1 :
+                           za::TypeMatchup(entry[0], first, second);
+        const char* matchup = "-";
+        switch (factor) {
+        case 0: matchup = "Immune"; break;
+        case 1: matchup = "0.25x"; break;
+        case 2: matchup = "0.5x"; break;
+        case 4: matchup = "1x"; break;
+        case 8: matchup = "2x"; break;
+        case 16: matchup = "4x"; break;
+        }
+        text("factor", matchup);
+        std::snprintf(key, sizeof(key), "battle_move_available_%zu", i);
+        host.publish_i64(host.userdata, key, 1);
+    }
+}
+
 void Sample(void* instance, const EdenDsmodHostApi* host) {
     auto& state = *static_cast<State*>(instance);
     const auto now = Clock::now();
@@ -745,6 +824,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         }
         state.swap = {};
     }
+    PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
     host->publish_i64(host->userdata, "party_details_open", 0);
     host->publish_i64(host->userdata, "party_detail_tab", state.details_tab);

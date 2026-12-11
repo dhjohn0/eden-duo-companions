@@ -33,6 +33,7 @@ inline std::optional<PageTheme> ResolvePageTheme(std::string_view key) {
         PageTheme theme;
     };
     constexpr Entry themes[]{
+        {"battle", {0x533548, 0xC591B3}},
         {"party", {0x2E4940, 0x77A994}}, {"box", {0x31445E, 0x759AC0}},
         {"pokedex", {0x59333B, 0xC5808A}}, {"bag", {0x4E3D24, 0xB79A60}},
         {"map", {0x473025, 0x9D7456}}, {"trainer", {0x443654, 0x9E85BC}},

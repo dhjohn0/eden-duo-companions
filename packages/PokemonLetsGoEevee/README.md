@@ -1,11 +1,12 @@
 # Pokémon: Let's Go, Eevee! Companion
 
-The companion has six second-screen tabs.
+The companion has seven second-screen tabs.
 
 - **Party** shows your active field party in order, including names, levels, and current and maximum HP. Species icons load from the running game’s RomFS, and the HP bar tracks current HP. It refreshes during play without requiring a save. Battles may update a separate copy of the team until you return to the field.
 - **Box** and **Bag** show how to reach the relevant game menus.
 - **Pokédex** links to **Exclusives**, which lists encounter locations for Eevee-exclusive base species and Pikachu-exclusive families for trade planning.
 - **Map** shows your current area and reveals towns, routes, and landmarks as the game records your arrival. The original Kanto Town Map graphics load from RomFS.
+- **Battle** compares your field party moves against one or two manually selected opponent types. Tap a selected type to remove it, or use Clear to reset both. Choose a party member to see the type multiplier for each damaging move.
 - **Trainer Card** contains the manual badge tracker. Tap each badge to mark it earned or pending. The companion retains these marks across sessions and package updates.
 
 Build the `dsmod-eevee` target for Android arm64 using the [native module instructions](../../native/README.md). From the repository root, package the compiled module with Python 3. Use the version and minimum runtime in `package.json`.
