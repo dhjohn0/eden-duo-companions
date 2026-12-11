@@ -303,15 +303,9 @@
         {"type": "label", "rect": [52, 45, 700, 0], "text": "Main Menu", "text_scale": 6, "color": "#FFF2E3"},
         {"type": "button", "rect": [957, 38, 231, 66], "on_tap": "open_battle_matchups", "bg": "#65455E", "color": "#FFF2E3", "border": 0, "pill": true},
         {"type": "label", "rect": [1072, 59, 215, 0], "text": "Matchups", "text_scale": 4, "color": "#FFF2E3", "align": "center", "wrap_width": 215, "max_lines": 1},
-        {"type": "image", "rect": [420, 145, 400, 400], "src": "romfs:/bin/app/battle/bin/battle_command_00.arc#timg/__Combined.bntx#battle_command_battle_off_00^q"},
-        {"type": "label", "rect": [620, 558, 424, 0], "text": "Fight", "text_scale": 6, "color": "#FFF8EE", "align": "center", "wrap_width": 424, "max_lines": 1},
-        {"type": "rect", "id": "battle_main_battle", "rect": [408, 145, 424, 456], "bg": "#00000000", "color": "#00000000", "frame": 0, "on_tap": "open_battle_fight"},
-        {"type": "image", "rect": [219, 613, 200, 200], "src": "romfs:/bin/app/battle/bin/battle_command_00.arc#timg/__Combined.bntx#battle_command_bag_off_00^q"},
-        {"type": "label", "rect": [319, 826, 224, 0], "text": "Bag", "text_scale": 5, "color": "#FFF8EE", "align": "center", "wrap_width": 224, "max_lines": 1},
-        {"type": "rect", "id": "battle_main_bag", "rect": [207, 613, 224, 256], "bg": "#00000000", "color": "#00000000", "frame": 0, "on_tap": "open_battle_item"},
-        {"type": "image", "rect": [821, 613, 200, 200], "src": "romfs:/bin/app/battle/bin/battle_command_00.arc#timg/__Combined.bntx#battle_command_poke_off_00^q"},
-        {"type": "label", "rect": [921, 826, 224, 0], "text": "Pokémon", "text_scale": 5, "color": "#FFF8EE", "align": "center", "wrap_width": 224, "max_lines": 1},
-        {"type": "rect", "id": "battle_main_poke", "rect": [809, 613, 224, 256], "bg": "#00000000", "color": "#00000000", "frame": 0, "on_tap": "open_battle_pokemon"},
+        {"component": "battle_button", "rect": [420, 276, 400, 400], "icon": "battle", "action": "open_battle_fight"},
+        {"component": "battle_button", "rect": [219, 613, 200, 200], "icon": "bag", "action": "open_battle_item"},
+        {"component": "battle_button", "rect": [821, 613, 200, 200], "icon": "poke", "action": "open_battle_pokemon"},
         {"component": "navigation", "group": "battle"}
       ]
     },

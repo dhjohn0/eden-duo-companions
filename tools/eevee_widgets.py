@@ -241,6 +241,26 @@ def party_status_pills(component):
     return widgets
 
 
+def battle_button(component):
+    rect = component["rect"]
+    x, y, size, _ = rect
+    archive = "romfs:/bin/app/battle/bin/battle_command_00"
+    image = f"{archive}.arc#timg/__Combined.bntx#battle_command_{component['icon']}_off_00^q"
+    text = f"{archive}_eng.arc#timg/__Combined.bntx#grpfont_battle_{component['icon']}Button_text_01^s"
+    text_width = round(size * 0.82)
+    text_height = round(text_width * 0.8)
+    text_left = x + (size - text_width) // 2
+    text_top = y + (size - text_height) // 2
+    edge = size // 100
+    widgets = [{"type": "image", "rect": rect, "src": image}]
+    for dx, dy in ((-edge, 0), (edge, 0), (0, -edge), (0, edge)):
+        widgets.append({"type": "image", "rect": [text_left + dx, text_top + dy, text_width, text_height],
+                        "src": text, "tint": "#473540"})
+    widgets.append({"type": "image", "rect": [text_left, text_top, text_width, text_height], "src": text})
+    widgets.append(tap_rect(rect, id=f"battle_main_{component['icon']}", on_tap=component["action"]))
+    return widgets
+
+
 def expand_widgets(source):
     """Keep the packaged manifest compatible with the original runtime."""
     manifest = deepcopy(source)
@@ -270,6 +290,8 @@ def expand_widgets(source):
             if component == "navigation":
                 widgets.extend(navigation(page["id"], widget, groups[widget.get("group", "field")],
                                           *canvas, actions, page_binds))
+            elif component == "battle_button":
+                widgets.extend(battle_button(widget))
             elif component == "party_status_pills":
                 widgets.extend(party_status_pills(widget))
             elif component == "move_type_icons":
