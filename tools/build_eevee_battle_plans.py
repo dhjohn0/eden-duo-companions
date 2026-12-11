@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_summary_tick": (0x87C70C, 0x87C5DC, "f30300aa684e42b91f050031", 0),
     "eevee_command_probe": (0xAB3DA4, 0xAB3CE4, "60030054687242b9c8000034", -4),
     "eevee_skill_snapshot": (0xACB530, 0xACB470, "f603002ae00317aa", -4),
     "eevee_trainer_mode": (0xAB2C90, 0xAB2BD0, "080800511f09007103020054", 0),
@@ -33,6 +34,7 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_summary_tick_resume": "eevee_summary_tick",
     "eevee_command_resume": "eevee_command_probe",
     "eevee_skill_snapshot_resume": "eevee_skill_snapshot",
     "eevee_party_tick_resume": "eevee_party_tick",
@@ -73,6 +75,14 @@ def make_plan(main, code, symbols, externals):
             target, addend = "main", (0x875090, 0x874F60)[variant]
             if text[addend:addend + 16] != bytes.fromhex("ff4301d1f70b00f9f65702a9f44f03a9"):
                 raise ValueError(f"{build}: unexpected native Party swap handler")
+        elif symbol == "eevee_native_move_swap":
+            target, addend = "main", (0x881900, 0x8817D0)[variant]
+            if text[addend:addend + 24] != bytes.fromhex("f50f1df8f44f01a9fd7b02a9fd830091340040b9550040b9"):
+                raise ValueError(f"{build}: unexpected native move swap handler")
+        elif symbol == "eevee_native_move_id":
+            target, addend = "main", (0x72C5C0, 0x72C490)[variant]
+            if text[addend + 52:addend + 68] != bytes.fromhex("600a40f9028440b8e10b1b3210340094"):
+                raise ValueError(f"{build}: unexpected native move ID getter")
         elif symbol == "eevee_native_move_select":
             target, addend = "main", (0xACA930, 0xACA870)[variant]
             if text[addend:addend + 24] != bytes.fromhex("f50f1df8f44f01a9fd7b02a9fd830091f403012af30300aa"):
@@ -110,7 +120,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 4:
+    if len(externals) != 3 * len(HOOKS) + 7:
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

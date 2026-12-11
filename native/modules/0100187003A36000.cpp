@@ -87,11 +87,14 @@ struct State {
     uint32_t party_menu_tick{};
     Clock::time_point party_menu_last_tick{};
     Clock::time_point party_swap_observe_until{};
+    uint32_t summary_tick{};
+    Clock::time_point summary_last_tick{};
     int64_t detail_move{-1};
     struct MoveSwap {
         int64_t source{-1}, destination{-1};
         uint32_t seed{};
         std::array<unsigned, 4> moves{};
+        Clock::time_point observe_until{};
     } swap;
     const char* swap_message{};
     EdenDsmodHostWriteApi writer{};
@@ -502,7 +505,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.battle_member = static_cast<size_t>(slot);
         return true;
     }
-    if (!state.ready)
+    if (!state.ready || (state.swap.destination >= 0 && name.starts_with("party_")))
         return false;
     if (name == "party_menu" && slot >= 0 && static_cast<size_t>(slot) < state.party.size()) {
         const auto& member = state.party[static_cast<size_t>(slot)];
@@ -1033,19 +1036,69 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             finish_party_swap(applied);
         }
     }
-    if (state.swap.destination >= 0) {
+    uint32_t summary_tick{};
+    const bool summary_attached = mailbox.load_u32 &&
+                                  mailbox.load_u32(mailbox.userdata, 168, &summary_tick);
+    if (summary_attached && summary_tick != state.summary_tick) {
+        state.summary_tick = summary_tick;
+        state.summary_last_tick = now;
+    }
+    const bool summary_open = summary_attached && state.summary_last_tick != Clock::time_point{} &&
+                              now - state.summary_last_tick < std::chrono::milliseconds(150);
+    uint32_t summary_input{};
+    const bool summary_available = summary_open &&
+        mailbox.load_u32(mailbox.userdata, 172, &summary_input) && summary_input;
+    auto& swap = state.swap;
+    if (swap.destination >= 0) {
         const auto* member = state.popup == Popup::Details ? SelectedMember(state) : nullptr;
-        const bool applied = member && SwapLiveMoves(state, *host, *member);
-        if (applied) {
-            state.detail_move = state.swap.destination;
-            state.ready = ReadParty(state, *host);
-            state.next_read = now;
-            state.swap_message = "Moves swapped.";
-            host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: swapped two live move slots");
+        const auto finish = [&](bool applied) {
+            if (applied)
+                state.detail_move = swap.destination;
+            state.swap_message = applied ? "Moves swapped." : "Could not swap moves. Try again.";
+            swap = {};
+        };
+        if (state.commands.Pending(eevee::CommandKind::SwapMoves)) {
+            uint8_t argument{};
+            const auto result = state.commands.Poll(mailbox, eevee::CommandKind::SwapMoves,
+                                                    summary_tick, summary_available, argument);
+            if (result == eevee::CommandResult::Accepted) {
+                state.next_read = now;
+                swap.observe_until = now + std::chrono::seconds(1);
+                host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Moves: native swap callback ran");
+            } else if (result == eevee::CommandResult::Expired) {
+                finish(false);
+            }
+        } else if (swap.observe_until != Clock::time_point{}) {
+            auto expected = swap.moves;
+            std::swap(expected[swap.source], expected[swap.destination]);
+            if (state.ready && member && member->record_seed == swap.seed && member->moves == expected) {
+                host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Moves: observed native move order");
+                finish(true);
+            } else if (now >= swap.observe_until) {
+                finish(false);
+            }
+        } else if (summary_open) {
+            const auto from = static_cast<unsigned>(swap.source);
+            const auto to = static_cast<unsigned>(swap.destination);
+            const bool same_moves = state.ready && member && member->record_seed == swap.seed &&
+                member->moves == swap.moves && from < 4 && to < 4 && from != to &&
+                swap.moves[from] && swap.moves[to];
+            if (!summary_available || !same_moves || state.commands.Pending() ||
+                !mailbox.store_u64 || !mailbox.store_u32 ||
+                !mailbox.store_u64(mailbox.userdata, 176, member->address) ||
+                !mailbox.store_u32(mailbox.userdata, 184, swap.moves[from] | (swap.moves[to] << 16)) ||
+                !state.commands.Submit(mailbox, eevee::CommandKind::SwapMoves, summary_tick,
+                                       static_cast<uint8_t>(from | (to << 2))))
+                finish(false);
         } else {
-            state.swap_message = "Could not swap moves. Try again.";
+            const bool applied = member && SwapLiveMoves(state, *host, *member);
+            if (applied) {
+                state.ready = ReadParty(state, *host);
+                state.next_read = now;
+                host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: swapped two live move slots");
+            }
+            finish(applied);
         }
-        state.swap = {};
     }
     PublishBattleControls(state, *host, now);
     PublishBattle(state, *host);

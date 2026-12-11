@@ -284,3 +284,93 @@ eevee_party_tick:
     ldp x22, x30, [sp, #32]
     add sp, sp, #80
     b eevee_party_tick_resume
+
+.global eevee_summary_tick
+eevee_summary_tick:
+    mov x19, x0
+    sub sp, sp, #80
+    stp x0, x1, [sp]
+    stp x20, x21, [sp, #16]
+    stp x22, x30, [sp, #32]
+    adrp x22, eevee_mailbox
+    add x22, x22, :lo12:eevee_mailbox
+    // The heartbeat also covers summary modes that forbid move reordering.
+    ldr w9, [x22, #168]
+    add w9, w9, #1
+    mov w10, wzr
+    ldr w11, [x19, #0x24c]
+    cmn w11, #1
+    b.ne 1f
+    ldr x11, [x19, #0x60]
+    cbz x11, 1f
+    ldrb w11, [x11, #0x48]
+    cbz w11, 1f
+    ldr x11, [x19, #0x2d0]
+    cbz x11, 1f
+    ldr w11, [x11]
+    cbnz w11, 1f
+    ldr x11, [x19, #0x318]
+    cmp x11, #0
+    cset w10, ne
+1:
+    str w10, [x22, #172]
+    add x8, x22, #168
+    stlr w9, [x8]
+    cbz w10, 9f
+    add x8, x22, #8
+    ldar x20, [x8]
+    and w10, w20, #0xffffff00
+    cmp w10, #0x400
+    b.ne 9f
+    str xzr, [x8]
+    lsr x10, x20, #32
+    sub w10, w9, w10
+    cmp w10, #4
+    b.hi 9f
+    and w1, w20, #3
+    ubfx w2, w20, #2, #2
+    cmp w1, w2
+    b.eq 9f
+    stp w1, w2, [sp, #56]
+    // Resolve the current party member as the summary callback does.
+    ldr x8, [x19, #0x2e0]
+    cbz x8, 9f
+    ldr w9, [x8]
+    cbnz w9, 9f
+    ldr x0, [x8, #0x20]
+    cbz x0, 9f
+    ldr w1, [x8, #0x30]
+    ldr x8, [x0]
+    ldr x8, [x8, #0x50]
+    blr x8
+    cbz x0, 9f
+    ldr x9, [x22, #176]
+    cmp x0, x9
+    b.ne 9f
+    ldr x21, [x0, #0x98]
+    cbz x21, 9f
+    mov x0, x21
+    ldr w1, [sp, #56]
+    bl eevee_native_move_id
+    ldrh w9, [x22, #184]
+    cmp w0, w9
+    b.ne 9f
+    mov x0, x21
+    ldr w1, [sp, #60]
+    bl eevee_native_move_id
+    ldrh w9, [x22, #186]
+    cmp w0, w9
+    b.ne 9f
+    str x19, [sp, #48]
+    add x0, sp, #48
+    add x1, sp, #56
+    add x2, sp, #60
+    bl eevee_native_move_swap
+    add x8, x22, #16
+    stlr x20, [x8]
+9:
+    ldp x0, x1, [sp]
+    ldp x20, x21, [sp, #16]
+    ldp x22, x30, [sp, #32]
+    add sp, sp, #80
+    b eevee_summary_tick_resume
