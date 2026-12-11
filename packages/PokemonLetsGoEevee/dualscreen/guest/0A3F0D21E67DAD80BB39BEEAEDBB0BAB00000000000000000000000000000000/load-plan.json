@@ -35,10 +35,36 @@
           "addend": 0
         }
       ]
+    },
+    {
+      "offset": 11318576,
+      "expected": "e00317aa",
+      "replacement": "00000014",
+      "relocations": [
+        {
+          "offset": 0,
+          "kind": "aarch64_branch26",
+          "target": "code",
+          "addend": 132
+        }
+      ]
+    },
+    {
+      "offset": 11317988,
+      "expected": "689e42b9",
+      "replacement": "00000014",
+      "relocations": [
+        {
+          "offset": 0,
+          "kind": "aarch64_branch26",
+          "target": "code",
+          "addend": 204
+        }
+      ]
     }
   ],
   "guest_code": {
-    "bytes": "687242b9e92bbea9eb3301a909000090290100912a2100914bfddfc84b0000b45f0100f9a80200356c3641f96c0200b48c0940b99f010171010200542c0140b98c0500112cfd9f886afd60d38c010a4b9f110071280100546a0500515f090071c8000054280080520c810baa6c3a01f9294100912bfd9fc8eb3341a9e92bc2a800000014",
+    "bytes": "687242b9e92bbea9eb3301a909000090290100912a2100914bfddfc84b0000b45f0100f9a80200356c3641f96c0200b48c0940b99f010171010200542c0140b98c0500112cfd9f886afd60d38c010a4b9f110071280100546a0500515f090071c8000054280080520c810baa6c3a01f9294100912bfd9fc8eb3341a9e92bc2a800000014e00317aae92bbea9eb3301a90900009029010091331100f9ea824b392a2900b9ea520a912bc100918c008052494541f8698500f88c050071a1ffff54eb3341a9e92bc2a800000014689e42b9e92bbfa909000090290100912a1140f97f020aebc1000054282d00b9294101912a0140b94a0500112afd9f88e92bc1a800000014",
     "relocations": [
       {
         "offset": 12,
@@ -57,6 +83,42 @@
         "kind": "aarch64_branch26",
         "target": "main",
         "addend": 11222440
+      },
+      {
+        "offset": 144,
+        "kind": "aarch64_adrp",
+        "target": "mailbox",
+        "addend": 0
+      },
+      {
+        "offset": 148,
+        "kind": "aarch64_add_lo12",
+        "target": "mailbox",
+        "addend": 0
+      },
+      {
+        "offset": 200,
+        "kind": "aarch64_branch26",
+        "target": "main",
+        "addend": 11318580
+      },
+      {
+        "offset": 212,
+        "kind": "aarch64_adrp",
+        "target": "mailbox",
+        "addend": 0
+      },
+      {
+        "offset": 216,
+        "kind": "aarch64_add_lo12",
+        "target": "mailbox",
+        "addend": 0
+      },
+      {
+        "offset": 256,
+        "kind": "aarch64_branch26",
+        "target": "main",
+        "addend": 11317992
       }
     ]
   }

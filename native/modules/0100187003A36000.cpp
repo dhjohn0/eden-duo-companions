@@ -69,6 +69,8 @@ struct State {
     uint32_t battle_submenu{};
     Clock::time_point battle_submenu_until{};
     bool battle_mailbox_logged{};
+    uint32_t battle_skill_tick{};
+    uint32_t battle_skill_phase{UINT32_MAX};
     std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
     Popup popup{Popup::Closed};
@@ -812,6 +814,25 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.battle_mailbox_logged = true;
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, attached ? "Eevee Battle: guest mailbox attached"
                                                              : "Eevee Battle: guest mailbox unavailable");
+    }
+    uint32_t skill_tick{}, skill_phase{};
+    if (attached && mailbox.load_u32(mailbox.userdata, 80, &skill_tick) &&
+        skill_tick != state.battle_skill_tick &&
+        mailbox.load_u32(mailbox.userdata, 44, &skill_phase)) {
+        state.battle_skill_tick = skill_tick;
+        if (skill_phase != state.battle_skill_phase) {
+            state.battle_skill_phase = skill_phase;
+            std::array<uint64_t, 4> moves{};
+            for (unsigned i = 0; mailbox.load_u64 && i < moves.size(); ++i)
+                mailbox.load_u64(mailbox.userdata, 48 + i * 8, &moves[i]);
+            char message[192];
+            std::snprintf(message, sizeof(message), "Eevee Fight: phase %u, move/PP %u/%u %u/%u %u/%u %u/%u",
+                          skill_phase, unsigned(uint32_t(moves[0])), unsigned((moves[0] >> 32) & 255),
+                          unsigned(uint32_t(moves[1])), unsigned((moves[1] >> 32) & 255),
+                          unsigned(uint32_t(moves[2])), unsigned((moves[2] >> 32) & 255),
+                          unsigned(uint32_t(moves[3])), unsigned((moves[3] >> 32) & 255));
+            host.log(host.userdata, EDEN_DSMOD_LOG_INFO, message);
+        }
     }
     if (attached && poll != state.battle_poll) {
         state.battle_poll = poll;

@@ -2,6 +2,7 @@
 """Build Eevee's touch-battle command plans from the player's two main NSOs."""
 import argparse
 import json
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -11,29 +12,56 @@ import lz4.block
 
 
 TITLE = "0100187003A36000"
-COMMAND_EVENT = {
-    "0A3F0D21E67DAD80BB39BEEAEDBB0BAB00000000000000000000000000000000": 0xAB3DA4,
-    "5831EC64D6B696FD69E69505821B97B100000000000000000000000000000000": 0xAB3CE4,
+# Each entry identifies its replaced ARM64 instruction and both neighboring
+# instructions where those bytes agree across supported versions.
+HOOKS = {
+    "eevee_command_probe": (0xAB3DA4, 0xAB3CE4, "60030054687242b9c8000034", -4),
+    "eevee_skill_snapshot": (0xACB530, 0xACB470, "f603002ae00317aa", -4),
+    "eevee_skill_tick": (0xACB2E4, 0xACB224, "f30300aa689e42b9", -4),
+}
+BUILDS = (
+    "0A3F0D21E67DAD80BB39BEEAEDBB0BAB00000000000000000000000000000000",
+    "5831EC64D6B696FD69E69505821B97B100000000000000000000000000000000",
+)
+RELOCATIONS = {
+    "R_AARCH64_ADR_PREL_PG_HI21": "aarch64_adrp",
+    "R_AARCH64_ADD_ABS_LO12_NC": "aarch64_add_lo12",
+    "R_AARCH64_JUMP26": "aarch64_branch26",
+}
+RESUME = {
+    "eevee_command_resume": "eevee_command_probe",
+    "eevee_skill_snapshot_resume": "eevee_skill_snapshot",
+    "eevee_skill_tick_resume": "eevee_skill_tick",
 }
 
 
-def make_plan(main, code):
+def make_plan(main, code, symbols, externals):
     data = main.read_bytes()
     build = data[0x40:0x60].hex().upper()
-    site = COMMAND_EVENT[build]
+    variant = BUILDS.index(build)
+    sites = {name: labels[variant] for name, labels in HOOKS.items()}
     segments = [struct.unpack_from("<III", data, offset) for offset in (0x10, 0x20, 0x30)]
     file_offset, location, size = segments[0]
     packed_size, = struct.unpack_from("<I", data, 0x60)
     text = lz4.block.decompress(data[file_offset:file_offset + packed_size],
                                 uncompressed_size=size)
-    signature = bytes.fromhex("60030054687242b9c8000034")
-    if text[site - location - 4:site - location + 8] != signature:
-        raise ValueError(f"{build}: unexpected instructions at command-view event read")
-    # The helper has three external references. Check the instruction templates
-    # before passing their offsets to the load-plan relocator.
-    words = struct.unpack(f"<{len(code) // 4}I", code)
-    if len(words) != 33 or (words[3], words[4], words[-1]) != (0x90000009, 0x91000129, 0x14000000):
-        raise ValueError("Unexpected helper instruction layout")
+    patches = []
+    for name, site in sites.items():
+        _, _, signature, displacement = HOOKS[name]
+        expected = bytes.fromhex(signature)
+        start = site - location + displacement
+        if text[start:start + len(expected)] != expected:
+            raise ValueError(f"{build}: unexpected instructions for {name}")
+        patches.append({
+            "offset": site, "expected": text[site-location:site-location+4].hex(),
+            "replacement": "00000014",
+            "relocations": [{"offset": 0, "kind": "aarch64_branch26", "target": "code",
+                             "addend": symbols[name]}],
+        })
+    relocations = []
+    for offset, kind, symbol in externals:
+        target, addend = ("mailbox", 0) if symbol == "eevee_mailbox" else ("main", sites[RESUME[symbol]] + 4)
+        relocations.append({"offset": offset, "kind": kind, "target": target, "addend": addend})
     return {
         "title_id": TITLE, "build_id": build, "module": "main", "format": 2,
         "layout": {
@@ -41,19 +69,33 @@ def make_plan(main, code):
             "bss_size": struct.unpack_from("<I", data, 0x3C)[0],
         },
         "mailbox_size": 4096, "mailbox_epoch_offset": 4092,
-        "patches": [{
-            "offset": site, "expected": "687242b9", "replacement": "00000014",
-            "relocations": [{"offset": 0, "kind": "aarch64_branch26", "target": "code", "addend": 0}],
-        }],
-        "guest_code": {
-            "bytes": code.hex(),
-            "relocations": [
-                {"offset": 12, "kind": "aarch64_adrp", "target": "mailbox", "addend": 0},
-                {"offset": 16, "kind": "aarch64_add_lo12", "target": "mailbox", "addend": 0},
-                {"offset": len(code) - 4, "kind": "aarch64_branch26", "target": "main", "addend": site + 4},
-            ],
-        },
+        "patches": patches,
+        "guest_code": {"bytes": code.hex(), "relocations": relocations},
     }
+
+
+def read_elf_metadata(readelf, obj):
+    symbols = {}
+    for line in subprocess.check_output([readelf, "-s", obj], text=True).splitlines():
+        fields = line.split()
+        if len(fields) >= 8 and fields[-1] in HOOKS:
+            symbols[fields[-1]] = int(fields[1], 16)
+    if symbols.keys() != HOOKS.keys():
+        raise ValueError("Missing helper entry points")
+    externals = []
+    pattern = re.compile(r"([0-9a-f]+)\s+[0-9a-f]+\s+(R_AARCH64_\S+)\s+[0-9a-f]+\s+(\S+)\s+\+\s+0$")
+    for line in subprocess.check_output([readelf, "-r", obj], text=True).splitlines():
+        if "R_AARCH64_" not in line:
+            continue
+        match = pattern.fullmatch(line.strip())
+        if not match:
+            raise ValueError(f"Unexpected relocation: {line}")
+        offset, kind, symbol = match.groups()
+        externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
+    if len(externals) != 3 * len(HOOKS):
+        raise ValueError("Unexpected helper relocation count")
+    return symbols, externals
+
 
 
 def main():
@@ -70,8 +112,9 @@ def main():
         subprocess.run([args.llvm_bin / ("llvm-objcopy" + tool_suffix), "--dump-section",
                         f".text={binary}", obj], check=True)
         code = binary.read_bytes()
-    plans = [make_plan(path, code) for path in args.main]
-    if {plan["build_id"] for plan in plans} != COMMAND_EVENT.keys():
+        symbols, externals = read_elf_metadata(args.llvm_bin / ("llvm-readelf" + tool_suffix), obj)
+    plans = [make_plan(path, code, symbols, externals) for path in args.main]
+    if {plan["build_id"] for plan in plans} != set(BUILDS):
         raise ValueError("Supply the distinct Eevee 1.0.0 and 1.0.2 main binaries")
     for plan in plans:
         path = root / "packages/PokemonLetsGoEevee/dualscreen/guest" / plan["build_id"] / "load-plan.json"
