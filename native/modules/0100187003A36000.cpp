@@ -5,6 +5,7 @@
 #include "eevee_party_details.h"
 #include "eevee_details_style.h"
 #include "eevee_page_style.h"
+#include "eevee_popup_menu.h"
 
 #include <algorithm>
 #include <array>
@@ -60,6 +61,10 @@ struct State {
     Popup popup{Popup::Closed};
     uint64_t selected{};
     int64_t details_tab{};
+    int party_swap_source{-1}, party_swap_target{-1};
+    uint64_t party_swap_target_address{};
+    uint32_t party_swap_seed{}, party_swap_target_seed{};
+    const char* party_swap_status{};
     int64_t detail_move{-1};
     struct MoveSwap {
         int64_t source{-1}, destination{-1};
@@ -370,6 +375,51 @@ bool SwapLiveMoves(const State& state, const EdenDsmodHostApi& host, const Membe
     return state.writer.write_batch(state.writer.userdata, ops.data(), count);
 }
 
+bool SwapLiveParty(const State& state, const EdenDsmodHostApi& host) {
+    const auto source = state.party_swap_source, target = state.party_swap_target;
+    if (!state.writer.write_batch || source < 0 || target < 0 ||
+        unsigned(source) >= state.party.size() || unsigned(target) >= state.party.size() ||
+        source == target || !state.ready || state.party[source].address != state.selected ||
+        state.party[source].record_seed != state.party_swap_seed ||
+        state.party[target].address != state.party_swap_target_address ||
+        state.party[target].record_seed != state.party_swap_target_seed)
+        return false;
+
+    std::array<uint64_t, 8> expected{};
+    std::array<EdenDsmodWriteOp, 9> ops{};
+    uint32_t count = 0;
+    const auto follow = [&](uint64_t address) {
+        if (!address)
+            return uint64_t{0};
+        auto& pointer = expected[count];
+        pointer = ReadPointer(host, address);
+        if (pointer)
+            ops[count++] = {address, sizeof(pointer), 0, &pointer, &pointer};
+        return pointer;
+    };
+    const auto got = follow(host.main_base + GameStateGot);
+    const auto game = follow(got);
+    const auto player = follow(game ? game + PlayerDataOffset : 0);
+    const auto owner = follow(player ? player + PlayerStorageOwnerOffset : 0);
+    const auto storage = follow(owner ? owner + StorageOffset : 0);
+    const auto header = follow(storage ? storage + StorageHeaderOffset : 0);
+    PartyIndices indices{};
+    if (!header || !host.read_memory(host.userdata, header + PartyIndicesOffset,
+                                     indices.data(), sizeof(indices)) ||
+        indices.back() > StorageCapacity || indices[source] >= indices.back() ||
+        indices[target] >= indices.back() || indices[source] == indices[target])
+        return false;
+    if (follow(storage + StorageMembersOffset + indices[source] * sizeof(uint64_t)) != state.selected ||
+        follow(storage + StorageMembersOffset + indices[target] * sizeof(uint64_t)) !=
+            state.party_swap_target_address)
+        return false;
+
+    auto reordered = indices;
+    std::swap(reordered[source], reordered[target]);
+    ops[count++] = {header + PartyIndicesOffset, sizeof(indices), 0, &indices, &reordered};
+    return state.writer.write_batch(state.writer.userdata, ops.data(), count);
+}
+
 EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     if (!action)
         return false;
@@ -378,6 +428,9 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     if (name == "party_close") {
         state.popup = Popup::Closed;
         state.selected = 0;
+        state.party_swap_source = -1;
+        state.party_swap_target = -1;
+        state.party_swap_status = nullptr;
         return true;
     }
     if (name == "party_leave_details" && state.popup == Popup::Details && slot >= 1 && slot <= 6) {
@@ -392,8 +445,39 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         const auto& member = state.party[static_cast<size_t>(slot)];
         if (!member.address)
             return false;
+        if (state.party_swap_source >= 0) {
+            if (state.party_swap_target >= 0)
+                return false;
+            if (slot == state.party_swap_source) {
+                state.party_swap_source = -1;
+                state.selected = 0;
+                state.party_swap_status = nullptr;
+            } else {
+                state.party_swap_target = static_cast<int>(slot);
+                state.party_swap_target_address = member.address;
+                state.party_swap_target_seed = member.record_seed;
+            }
+            return true;
+        }
+        state.party_swap_status = nullptr;
         state.selected = member.address;
         state.popup = Popup::Menu;
+        return true;
+    }
+    if (name == "party_swap_pokemon" && state.popup == Popup::Menu) {
+        const auto* member = SelectedMember(state);
+        if (!member)
+            return false;
+        state.popup = Popup::Closed;
+        if (!state.writer.write_batch ||
+            std::ranges::count_if(state.party, [](const Member& entry) { return entry.address != 0; }) < 2) {
+            state.selected = 0;
+            state.party_swap_status = "Two available party members are needed to swap.";
+        } else {
+            state.party_swap_source = static_cast<int>(member - state.party.data());
+            state.party_swap_seed = member->record_seed;
+            state.party_swap_status = "Tap another Pok\u00e9mon to swap. Tap the same card to cancel.";
+        }
         return true;
     }
     if (name == "party_show_details" && state.popup == Popup::Menu && SelectedMember(state)) {
@@ -461,9 +545,15 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         host.publish_text(host.userdata, key, value);
     };
     if (state.popup == Popup::Menu) {
-        host.publish_i64(host.userdata, "party_popup_open", 1);
+        const auto slot = static_cast<int>(member - state.party.data());
+        const int left = 77 + (slot % 2) * 556;
+        const auto menu = eevee::PopupMenu::Opposite(left, left + 530, 240 + (slot / 2) * 264, 1240);
         host.publish_i64(host.userdata, "party_menu_open", 1);
-        text("party_selected_name", member->name.data());
+        host.publish_i64(host.userdata, "party_menu_x", menu.x);
+        host.publish_i64(host.userdata, "party_menu_y", menu.y);
+        host.publish_i64(host.userdata, "party_menu_body_x",
+                         menu.x + (menu.points_right ? 0 : eevee::PopupMenu::Pointer));
+        text("party_menu_surface", menu.points_right ? "module:eevee-popup:right" : "module:eevee-popup:left");
         return;
     }
     host.publish_i64(host.userdata, "party_details_open", 1);
@@ -627,6 +717,18 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             state.logged = true;
         }
     }
+    if (state.party_swap_target >= 0) {
+        const bool applied = SwapLiveParty(state, *host);
+        if (applied) {
+            state.ready = ReadParty(state, *host);
+            state.next_read = now;
+            host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: swapped two live party slots");
+        }
+        state.party_swap_status = applied ? nullptr : "Could not swap party slots. Try again.";
+        state.party_swap_source = -1;
+        state.party_swap_target = -1;
+        state.selected = 0;
+    }
     if (state.swap.destination >= 0) {
         const auto* member = state.popup == Popup::Details ? SelectedMember(state) : nullptr;
         const bool applied = member && SwapLiveMoves(state, *host, *member);
@@ -648,6 +750,10 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         return;
     host->publish_i64(host->userdata, "party_ready", 1);
     PublishPopup(state, *host);
+    if (state.party_swap_status) {
+        host->publish_i64(host->userdata, "party_swap_status_visible", 1);
+        host->publish_text(host->userdata, "party_swap_status", state.party_swap_status);
+    }
     for (unsigned slot = 0; slot < state.party.size(); ++slot) {
         char key[32];
         const auto& member = state.party[slot];
@@ -730,6 +836,11 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             const auto image = eevee::PartyHpTrack(source.substr(eevee::PartyHpPrefix.size()));
             if (image.Empty())
                 return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
+        if (source == "module:eevee-popup:left" || source == "module:eevee-popup:right") {
+            const auto image = eevee::PopupMenu::Draw(source.ends_with(":right"));
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
