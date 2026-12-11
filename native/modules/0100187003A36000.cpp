@@ -2,6 +2,7 @@
 
 #include "core/mods/dsmod_module_abi.h"
 
+#include "eevee_bag.h"
 #include "eevee_commands.h"
 #include "eevee_party_details.h"
 #include "eevee_details_style.h"
@@ -59,6 +60,7 @@ enum class Popup { Closed, Menu, Details };
 
 struct State {
     eevee::LiveMap map;
+    eevee::LiveBag bag;
     Clock::time_point next_read{};
     std::array<Member, 6> party{};
     bool ready{};
@@ -472,6 +474,12 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         return false;
     auto& state = *static_cast<State*>(instance);
     const std::string_view name(action);
+    if (name == "bag_select") {
+        if (slot < 0 || slot >= static_cast<int64_t>(eevee::BagPockets.size()))
+            return false;
+        state.bag.selected = static_cast<size_t>(slot);
+        return true;
+    }
     if (state.party_swap_target >= 0 && name.starts_with("party_"))
         return false;
     if (name == "party_close") {
@@ -1145,6 +1153,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         const auto player = ResolvePlayer(*host);
         const auto owner = player ? ReadPointer(*host, player + PlayerStorageOwnerOffset) : 0;
         eevee::SampleLiveMap(state.map, *host, player, owner);
+        eevee::SampleLiveBag(state.bag, *host, owner);
         if (state.ready && !state.logged) {
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: sampled live party");
             state.logged = true;
@@ -1284,6 +1293,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     SampleBattlePartyStatus(state);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
+    eevee::PublishLiveBag(state.bag, *host);
     host->publish_i64(host->userdata, "party_details_open", 0);
     host->publish_i64(host->userdata, "battle_pokemon_details_open", 0);
     host->publish_i64(host->userdata, "party_detail_tab", state.in_battle ? 0 : state.details_tab);

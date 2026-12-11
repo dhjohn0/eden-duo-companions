@@ -488,19 +488,14 @@
     {
       "id": "bag",
       "title": "Bag",
+      "scrolls": [
+        {"id": "bag_items", "rect": [495, 82, 713, 806], "count_bind": "bag_count",
+         "row_h": 94, "reset_bind": "bag_pocket", "bar": "#BCCDB9",
+         "bar_track": "#392826", "bar_w": 7}
+      ],
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:bag"},
-        {"type": "label", "text": "Bag", "rect": [31, 40, 1124, 0], "text_scale": 5, "color": "#FFF2E3", "wrap_width": 1124, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Live inventory and quantities are unavailable.", "rect": [31, 160, 1163, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 1163, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [31, 308, 577, 620], "bg": "#392826", "frame": 0},
-        {"type": "label", "text": "Items and pockets", "rect": [52, 364, 536, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Open Bag from the field menu.", "rect": [52, 498, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Use the pockets to find medicine, TMs, ", "rect": [52, 598, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "and items you can use while catching.", "rect": [52, 700, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "rect", "rect": [632, 308, 577, 620], "bg": "#392826", "frame": 0},
-        {"type": "label", "text": "Key items and storage", "rect": [652, 364, 536, 0], "text_scale": 4, "color": "#FFCC87", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Look in the Bag for the Pokemon Box.", "rect": [652, 498, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "label", "text": "Open Town Map from the field menu.", "rect": [652, 598, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
+        {"component": "bag_inventory"},
         {"component": "navigation"}
       ]
     },

@@ -261,6 +261,51 @@ def battle_button(component):
     return widgets
 
 
+def bag_inventory(actions):
+    pockets = (
+        (122, "Medicine Pocket"), (123, "TM Case"), (125, "Power-Up Pocket"),
+        (124, "Candy Jar"), (127, "Catching Pocket"), (128, "Battle Pocket"),
+    )
+    icons = "romfs:/bin/app/icon_item/itemdummy.arc#timg/__Combined.bntx#"
+    move_row = "module:eevee-details:move-row:"
+    widgets = []
+
+    def label(rect, scale, color="#203B31", align="left", **fields):
+        return {"type": "label", "rect": rect, "align": align, "text_scale": scale,
+                "color": color, "wrap_width": rect[2], "max_lines": 1,
+                "fit_text": True, "text_min_scale": 2, **fields}
+
+    for index, (icon, name) in enumerate(pockets):
+        action = f"bag_select_{index}"
+        selected = f"bag_selected_{index}"
+        actions[action] = {"kind": "module", "action": "bag_select", "argument": index}
+        y = 82 + index * 112
+        rect = [32, y, 433, 91]
+        widgets.extend([
+            {"type": "image", "rect": rect, "src": move_row + "0", "hide_bind": selected},
+            {"type": "image", "rect": rect, "src": move_row + "11", "need_bind": selected},
+            {"type": "image", "rect": [49, y + 18, 55, 55],
+             "src": f"{icons}item_{icon:04d}^j"},
+            label([111, y + 32, 274, 0], 4, text=name),
+            tap_rect(rect, id=action, on_tap=action),
+        ])
+
+    row = {"repeat": 200, "repeat_bind": "bag_count", "repeat_dy": 94, "scroll": "bag_items"}
+    widgets.extend([
+        {"type": "image", "rect": [495, 82, 695, 80], "src": move_row + "11", **row},
+        {"type": "image", "rect": [512, 94, 56, 56], "src_bind": "bag_icon_{i}",
+         "src_hold": False, **row},
+        label([583, 109, 438, 0], 5, bind_text="bag_name_{i}", **row),
+        label([1103, 110, 130, 0], 4, color="#F3F8EE", align="center",
+              bind_text="bag_quantity_{i}", **row),
+        label([521, 113, 635, 0], 4, color="#FFF2E3", text="This pocket is empty.",
+              need_bind="bag_empty"),
+        label([521, 113, 635, 0], 4, color="#FFF2E3", text="Waiting for the game's inventory…",
+              need_bind="bag_unavailable"),
+    ])
+    return widgets
+
+
 def expand_widgets(source):
     """Keep the packaged manifest compatible with the original runtime."""
     manifest = deepcopy(source)
@@ -290,6 +335,8 @@ def expand_widgets(source):
             if component == "navigation":
                 widgets.extend(navigation(page["id"], widget, groups[widget.get("group", "field")],
                                           *canvas, actions, page_binds))
+            elif component == "bag_inventory":
+                widgets.extend(bag_inventory(actions))
             elif component == "battle_button":
                 widgets.extend(battle_button(widget))
             elif component == "party_status_pills":
