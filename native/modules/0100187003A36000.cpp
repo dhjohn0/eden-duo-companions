@@ -4,6 +4,7 @@
 
 #include "eevee_party_details.h"
 #include "eevee_details_style.h"
+#include "eevee_page_style.h"
 
 #include <algorithm>
 #include <array>
@@ -712,8 +713,12 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee: loaded game font atlas");
             return true;
         }
-        if (source == "module:eevee-party:background") {
-            const auto image = eevee::DetailsBackground(true);
+        if (source.starts_with(eevee::PageBackgroundPrefix) || source.starts_with(eevee::PageFillPrefix)) {
+            const bool solid = source.starts_with(eevee::PageFillPrefix);
+            const auto prefix = solid ? eevee::PageFillPrefix : eevee::PageBackgroundPrefix;
+            const auto image = eevee::PageBackground(source.substr(prefix.size()), solid);
+            if (image.Empty())
+                return false;
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
@@ -774,10 +779,8 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
-        if (source == "module:eevee-details:background" || source.starts_with(eevee::StatsPrefix)) {
-            const auto image = source.starts_with(eevee::StatsPrefix)
-                ? eevee::RenderStats(source.substr(eevee::StatsPrefix.size()))
-                : eevee::DetailsBackground();
+        if (source.starts_with(eevee::StatsPrefix)) {
+            const auto image = eevee::RenderStats(source.substr(eevee::StatsPrefix.size()));
             if (image.Empty())
                 return false;
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
