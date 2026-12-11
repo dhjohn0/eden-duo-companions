@@ -79,7 +79,7 @@ struct State {
     struct MoveChoice {
         int slot{-1};
         uint32_t move{};
-        bool needs_menu{};
+        uint32_t direct_tick{};
         Clock::time_point expires{};
     } battle_choice;
     bool battle_choice_failed{};
@@ -481,7 +481,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             state.battle_choice.slot >= 0 || state.commands.Pending())
             return false;
         state.battle_choice = {static_cast<int>(slot), state.battle_displayed_moves[slot],
-                               !state.battle_skill_open, Clock::now() + std::chrono::seconds(3)};
+                               0, Clock::now() + std::chrono::seconds(3)};
         state.battle_choice_failed = false;
         return true;
     }
@@ -874,15 +874,22 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         now - state.battle_command_last_tick < std::chrono::milliseconds(150);
 
     uint8_t argument{};
-    const auto menu_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleMenu,
-                                                  command_tick, command_ready, argument);
+    auto& choice = state.battle_choice;
+    const bool direct_fresh = in_battle && choice.slot >= 0 && now < choice.expires;
+    const auto direct_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleDirectMove,
+                                                    choice.direct_tick, direct_fresh, argument);
     const auto move_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleMove,
                                                   skill_tick, skill_open, argument);
-    const bool accepted = move_result == eevee::CommandResult::Accepted;
+    const bool accepted = move_result == eevee::CommandResult::Accepted ||
+                          direct_result == eevee::CommandResult::Accepted;
+    if (direct_result == eevee::CommandResult::Expired && mailbox.store_u64)
+        mailbox.store_u64(mailbox.userdata, 232, 0);
     if (accepted) {
         state.battle_choice = {};
         state.battle_skill_last_tick = {};
-        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Fight: submitted native move choice");
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, direct_result == eevee::CommandResult::Accepted
+            ? "Eevee Fight: submitted move without opening the menu"
+            : "Eevee Fight: submitted native move choice");
     }
     state.battle_skill_open = skill_open && !accepted;
     int destination = 0;
@@ -915,10 +922,9 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             count = 0;
         }
     }
-    auto& choice = state.battle_choice;
     if (choice.slot >= 0) {
-        if (menu_result == eevee::CommandResult::Expired || move_result == eevee::CommandResult::Expired ||
-            !in_battle || !on_fight || now >= choice.expires) {
+        if (direct_result == eevee::CommandResult::Expired || move_result == eevee::CommandResult::Expired ||
+            !in_battle || (!on_fight && !state.commands.Pending()) || now >= choice.expires) {
             choice = {};
             state.battle_choice_failed = in_battle && on_fight;
         } else if (!state.commands.Pending()) {
@@ -933,9 +939,11 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                     choice = {};
                     state.battle_choice_failed = true;
                 }
-            } else if (choice.needs_menu && command_ready &&
-                       state.commands.Submit(mailbox, eevee::CommandKind::BattleMenu, command_tick, 1)) {
-                choice.needs_menu = false;
+            } else if (command_ready && mailbox.store_u32 &&
+                       mailbox.store_u32(mailbox.userdata, 92, choice.move) &&
+                       state.commands.Submit(mailbox, eevee::CommandKind::BattleDirectMove,
+                                             command_tick, static_cast<uint8_t>(choice.slot + 1))) {
+                choice.direct_tick = command_tick;
             }
         }
     }

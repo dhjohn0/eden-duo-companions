@@ -13,7 +13,10 @@ eevee_command_probe:
     ldar x11, [x10]
     and w12, w11, #0xffffff00
     cmp w12, #0x100
+    b.eq 3f
+    cmp w12, #0x500
     b.ne 1f
+3:
     str xzr, [x10]
 1:
     cbnz w8, 2f
@@ -32,6 +35,9 @@ eevee_command_probe:
     sub w12, w12, w10
     cmp w12, #4
     b.hi 2f
+    and w10, w11, #0xffffff00
+    cmp w10, #0x500
+    b.eq 4f
     sub w10, w11, #0x101
     cmp w10, #2
     b.hi 2f
@@ -41,6 +47,20 @@ eevee_command_probe:
     str x12, [x19, #0x270]
     add x9, x9, #16
     stlr x11, [x9]
+    b 2f
+4:
+    ldr w10, [x9, #84]
+    cbz w10, 2f
+    sub w10, w11, #0x501
+    cmp w10, #3
+    b.hi 2f
+    // Dispatch the Fight command. Its setup hook consumes the queued move
+    // before creating the native move frame.
+    str x11, [x9, #232]
+    mov w8, #1
+    mov x12, #1
+    orr x12, x8, x12, lsl #32
+    str x12, [x19, #0x270]
 2:
     ldp x11, x12, [sp, #16]
     ldp x9, x10, [sp], #32
@@ -415,3 +435,51 @@ eevee_command_moves:
     ldp x2, x30, [sp, #16]
     ldp x0, x1, [sp], #64
     b eevee_command_moves_resume
+
+// The native caller has prepared the output packet and controller state.
+// Populate the same result as a normal skill decision without creating its frame.
+.global eevee_skill_setup
+eevee_skill_setup:
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    ldr x10, [x9, #232]
+    cbz x10, 1f
+    str xzr, [x9, #232]
+    cbnz w2, 1f
+    ldr w11, [x9, #84]
+    cbz w11, 1f
+    cbz x1, 1f
+    ldr x12, [x0, #0x320]
+    cbz x12, 1f
+    ldr x12, [x0, #0x20]
+    cbz x12, 1f
+    sub w11, w10, #0x501
+    cmp w11, #3
+    b.hi 1f
+    ldrb w13, [x1, #0x2e0]
+    cmp w11, w13
+    b.hs 1f
+    mov w13, #20
+    umaddl x13, w11, w13, x1
+    ldr w14, [x13, #0x294]
+    ldr w15, [x9, #92]
+    cmp w14, w15
+    b.ne 1f
+    ldrb w13, [x13, #0x298]
+    cbz w13, 1f
+    and w13, w3, #1
+    str x1, [x0, #0xa8]
+    strb wzr, [x0, #0xb0]
+    strb w13, [x0, #0xb1]
+    str wzr, [x0, #0xbc]
+    str w14, [x0, #0xc0]
+    add w11, w11, #1
+    str w11, [x12, #0x70]
+    mov w11, #1
+    str w11, [x0, #0xb8]
+    add x9, x9, #16
+    stlr x10, [x9]
+    ret
+1:
+    sub sp, sp, #0x60
+    b eevee_skill_setup_resume

@@ -8,7 +8,7 @@ The companion has six field tabs. Entering a battle replaces them with Main Menu
 - **Map** shows your current area and reveals towns, routes, and landmarks as the game records your arrival. The original Kanto Town Map graphics load from RomFS.
 - **Trainer Card** contains the manual badge tracker. Tap each badge to mark it earned or pending. The companion retains these marks across sessions and package updates.
 
-The battle **Main Menu** and its tabs navigate the lower screen. Open menus with the game controls. In supported single-player trainer battles, **Fight** reads the active combatant's move names and PP from the battle command screen. Tap a move to use it. The game can display its normal Fight menu as the choice goes through, and the lower screen returns to **Main Menu** when the game accepts it. **Matchups** compares party moves against up to two manually selected opponent types.
+The battle **Main Menu** and its tabs navigate the lower screen. Open menus with the game controls. In supported single-player trainer battles, **Fight** reads the active combatant's move names and PP from the battle command screen. Tap a move to use it. The game accepts the move without opening its Fight menu, and the lower screen returns to **Main Menu**. You can still open the native Fight menu with the game controls. **Matchups** compares party moves against up to two manually selected opponent types.
 
 Build the `dsmod-eevee` target for Android arm64 using the [native module instructions](../../native/README.md). From the repository root, package the compiled module with Python 3. Use the version and minimum runtime in `package.json`.
 
