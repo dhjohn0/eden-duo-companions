@@ -307,7 +307,7 @@
         {"type": "image", "rect": [996, 691, 29, 35], "src": "romfs:/bin/app/status/bin/status_info_00.arc#timg/__Combined.bntx#icon_mesu_00^u", "need_bind": "party_detail_female"},
         {"type": "label", "rect": [1123, 756, 138, 0], "text_scale": 3, "color": "#B7CDBB", "align": "center", "wrap_width": 138, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "text": "Genderless", "need_bind": "party_detail_genderless"},
         {"type": "image", "rect": [659, 738, 61, 61], "src_bind": "party_detail_ball", "src_hold": false},
-        {"type": "image", "rect": [0, 952, 1240, 128], "src": "module:eevee-page-fill:party.light"},
+        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
         {"type": "image", "rect": [276, 950, 237, 92], "src": "module:eevee-folder:237,92,box,0"},
         {"type": "label", "text": "Box", "rect": [394, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
         {"type": "rect", "rect": [316, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_box", "on_tap": "party_detail_to_box"},
@@ -327,8 +327,8 @@
         {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
         {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "party_detail_to_party"},
         {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:150,106,party.light,1"},
-        {"type": "image", "rect": [47, 989, 38, 38], "src": "module:eevee-folder-close", "tint": "#FFF8EF"},
-        {"type": "rect", "rect": [25, 966, 82, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "close_party_details", "on_tap": "party_detail_to_party"}
+        {"type": "image", "rect": [56, 1000, 38, 38], "src": "module:eevee-folder-close", "tint": "#FFF8EF"},
+        {"type": "rect", "rect": [34, 977, 82, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "close_party_details", "on_tap": "party_detail_to_party"}
       ]
     },
     {
@@ -613,7 +613,7 @@
         {"type": "label", "text": "Muk", "rect": [652, 732, 536, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Scyther", "rect": [652, 796, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Trade with a Pikachu player", "rect": [652, 834, 536, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"type": "image", "rect": [0, 952, 1240, 128], "src": "module:eevee-page-fill:pokedex.light"},
+        {"type": "rect", "rect": [0, 952, 1240, 128], "bg": "#1D191C", "frame": 0},
         {"type": "image", "rect": [94, 950, 237, 92], "src": "module:eevee-folder:237,92,party,0"},
         {"type": "label", "text": "Party", "rect": [212, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
         {"type": "rect", "rect": [134, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_party", "on_tap": "open_party"},
@@ -633,8 +633,8 @@
         {"type": "label", "text": "Pokedex", "rect": [576, 986, 156, 0], "text_scale": 4, "align": "center", "color": "#FFF8EF", "wrap_width": 156, "max_lines": 1, "fit_text": true, "text_min_scale": 3},
         {"type": "rect", "rect": [498, 966, 156, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "open_pokedex", "on_tap": "open_pokedex"},
         {"type": "image", "rect": [0, 950, 1240, 106], "src": "module:eevee-folder:150,106,pokedex.light,1"},
-        {"type": "image", "rect": [47, 989, 38, 38], "src": "module:eevee-folder-close", "tint": "#FFF8EF"},
-        {"type": "rect", "rect": [25, 966, 82, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "close_exclusives", "on_tap": "open_pokedex"}
+        {"type": "image", "rect": [56, 1000, 38, 38], "src": "module:eevee-folder-close", "tint": "#FFF8EF"},
+        {"type": "rect", "rect": [34, 977, 82, 84], "bg": "#00000000", "color": "#00000000", "frame": 0, "id": "close_exclusives", "on_tap": "open_pokedex"}
       ]
     }
   ]

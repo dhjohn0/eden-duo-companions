@@ -58,13 +58,12 @@ inline bool ReadPageDimension(std::string_view field, unsigned& result) {
 }
 
 inline constexpr std::string_view PageBackgroundPrefix = "module:eevee-page:";
-inline constexpr std::string_view PageFillPrefix = "module:eevee-page-fill:";
 
-inline acnh::Image PageBackground(std::string_view key, bool solid = false) {
+inline acnh::Image PageBackground(std::string_view key) {
     const auto theme = ResolvePageTheme(key);
     if (!theme)
         return {};
-    acnh::Image image(solid ? 2 : 310, solid ? 2 : 238);
+    acnh::Image image(310, 238);
     const auto highlight = BlendPageColor(theme->fill, 0xEAF3DF, 0.78f);
     for (int y = 0; y < image.h; ++y) {
         const float v = float(y) / (image.h - 1);
@@ -74,8 +73,7 @@ inline acnh::Image PageBackground(std::string_view key, bool solid = false) {
             const float u = float(x) / (image.w - 1);
             const float glow = std::max(0.0f, 1.0f - std::hypot(u - 0.24f, v - 0.56f) * 1.35f);
             const float band = ((x + 2 * y) / 92) % 2 ? 0.04f : 0.0f;
-            const auto color = solid ? theme->fill
-                : BlendPageColor(theme->fill, highlight, (glow * 0.61f + band) * fade);
+            const auto color = BlendPageColor(theme->fill, highlight, (glow * 0.61f + band) * fade);
             auto* pixel = image.At(x, y);
             for (unsigned c = 0; c < 3; ++c)
                 pixel[c] = static_cast<uint8_t>(color >> (16 - 8 * c));

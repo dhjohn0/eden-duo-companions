@@ -713,10 +713,8 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee: loaded game font atlas");
             return true;
         }
-        if (source.starts_with(eevee::PageBackgroundPrefix) || source.starts_with(eevee::PageFillPrefix)) {
-            const bool solid = source.starts_with(eevee::PageFillPrefix);
-            const auto prefix = solid ? eevee::PageFillPrefix : eevee::PageBackgroundPrefix;
-            const auto image = eevee::PageBackground(source.substr(prefix.size()), solid);
+        if (source.starts_with(eevee::PageBackgroundPrefix)) {
+            const auto image = eevee::PageBackground(source.substr(eevee::PageBackgroundPrefix.size()));
             if (image.Empty())
                 return false;
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
