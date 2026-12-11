@@ -65,8 +65,10 @@ struct State {
     uint32_t battle_poll{};
     Clock::time_point battle_last_poll{};
     bool battle_command_ready{};
+    uint64_t battle_pending{};
+    uint32_t battle_submenu{};
+    Clock::time_point battle_submenu_until{};
     bool battle_mailbox_logged{};
-    uint32_t battle_gate{UINT32_MAX};
     std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
     Popup popup{Popup::Closed};
@@ -452,6 +454,18 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.details_tab = slot;
         return true;
     }
+    if (name == "battle_command") {
+        auto& mailbox = state.battle_mailbox;
+        const auto now = Clock::now();
+        if (slot < 1 || slot > 3 || !state.battle_command_ready || state.battle_pending ||
+            !mailbox.store_u64 || now - state.battle_last_poll >= std::chrono::milliseconds(150))
+            return false;
+        const uint64_t command = (uint64_t{state.battle_poll} << 32) | static_cast<uint64_t>(slot);
+        if (!mailbox.store_u64(mailbox.userdata, 8, command))
+            return false;
+        state.battle_pending = command;
+        return true;
+    }
     if (name == "battle_clear") {
         state.opponent_types = {-1, -1};
         return true;
@@ -790,35 +804,53 @@ void PublishBattle(State& state, const EdenDsmodHostApi& host) {
     }
 }
 
-void ObserveBattleCommands(State& state, const EdenDsmodHostApi& host, Clock::time_point now) {
+void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::time_point now) {
     const auto& mailbox = state.battle_mailbox;
-    uint32_t reads{};
-    const bool attached = mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 4, &reads);
+    uint32_t poll{};
+    const bool attached = mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 0, &poll);
     if (!state.battle_mailbox_logged) {
         state.battle_mailbox_logged = true;
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, attached ? "Eevee Battle: guest mailbox attached"
                                                              : "Eevee Battle: guest mailbox unavailable");
     }
-    uint32_t gate{};
-    if (attached && reads && mailbox.load_u32(mailbox.userdata, 8, &gate) && gate != state.battle_gate) {
-        state.battle_gate = gate;
-        char message[96];
-        std::snprintf(message, sizeof(message), "Eevee Battle: command gate value %u", gate);
-        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, message);
-    }
-    uint32_t poll{};
-    if (mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 0, &poll) && poll != state.battle_poll) {
+    if (attached && poll != state.battle_poll) {
         state.battle_poll = poll;
         state.battle_last_poll = now;
     }
-    const bool ready = state.battle_last_poll != Clock::time_point{} &&
-                       now - state.battle_last_poll < std::chrono::milliseconds(150);
+    const bool recent = attached && state.battle_last_poll != Clock::time_point{} &&
+                        now - state.battle_last_poll < std::chrono::milliseconds(150);
+    if (state.battle_pending) {
+        uint64_t accepted{};
+        if (mailbox.load_u64 && mailbox.load_u64(mailbox.userdata, 16, &accepted) &&
+            accepted == state.battle_pending) {
+            state.battle_submenu = static_cast<uint32_t>(accepted);
+            state.battle_submenu_until = now + std::chrono::seconds(30);
+            state.battle_pending = 0;
+            state.battle_command_ready = false;
+            state.battle_last_poll = {};
+            host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Battle: submitted native command");
+        } else if (!recent || static_cast<uint32_t>(poll - (state.battle_pending >> 32)) > 4) {
+            mailbox.store_u64(mailbox.userdata, 8, 0);
+            state.battle_pending = 0;
+        }
+    }
+    const bool ready = recent && state.battle_last_poll != Clock::time_point{} && !state.battle_pending;
+    if (ready)
+        state.battle_submenu = 0;
     if (ready != state.battle_command_ready) {
         state.battle_command_ready = ready;
-        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, ready ? "Eevee Battle: command gate open"
-                                                          : "Eevee Battle: command gate closed");
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, ready ? "Eevee Battle: command menu accepting input"
+                                                          : "Eevee Battle: command menu closed");
     }
+    const bool back = attached && state.battle_submenu && now < state.battle_submenu_until;
     host.publish_i64(host.userdata, "battle_command_ready", ready);
+    host.publish_i64(host.userdata, "battle_back_ready", back);
+    const char* status = attached ? "Waiting for the battle command menu" : "Battle controls unavailable";
+    if (ready)
+        status = "Choose a command";
+    if (back)
+        status = "Choose on the top screen or tap Back";
+    host.publish_text(host.userdata, "battle_controls_status", status);
 }
 
 void Sample(void* instance, const EdenDsmodHostApi* host) {
@@ -861,7 +893,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         }
         state.swap = {};
     }
-    ObserveBattleCommands(state, *host, now);
+    PublishBattleControls(state, *host, now);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
     host->publish_i64(host->userdata, "party_details_open", 0);

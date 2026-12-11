@@ -6,16 +6,18 @@ The companion has seven second-screen tabs.
 - **Box** and **Bag** show how to reach the relevant game menus.
 - **Pokédex** links to **Exclusives**, which lists encounter locations for Eevee-exclusive base species and Pikachu-exclusive families for trade planning.
 - **Map** shows your current area and reveals towns, routes, and landmarks as the game records your arrival. The original Kanto Town Map graphics load from RomFS.
-- **Battle** compares your field party moves against one or two manually selected opponent types. Tap a selected type to remove it, or use Clear to reset both. Choose a party member to see the type multiplier for each damaging move.
+- **Battle** gives you touch buttons for Fight, Bag, and Pokémon when the game is waiting for a command. Choose a move, item, or Pokémon in the game on the top display. Tap Back within 30 seconds after opening a menu from the companion to send the game’s B input. Open **Matchups** to compare your field party’s moves against one or two manually selected opponent types.
 - **Trainer Card** contains the manual badge tracker. Tap each badge to mark it earned or pending. The companion retains these marks across sessions and package updates.
 
 Build the `dsmod-eevee` target for Android arm64 using the [native module instructions](../../native/README.md). From the repository root, package the compiled module with Python 3. Use the version and minimum runtime in `package.json`.
 
 ```sh
-python tools/build_dualscreen_package.py --package packages/PokemonLetsGoEevee --version 0.2.58 --min-runtime 18 --module android-arm64-v8a=build-native-android/0100187003A36000.so --build-id 0A3F0D21E67DAD80 --build-id 5831EC64D6B696FD --output dist
+python tools/build_dualscreen_package.py --package packages/PokemonLetsGoEevee --version 0.2.58 --min-runtime 19 --module android-arm64-v8a=build-native-android/0100187003A36000.so --build-id 0A3F0D21E67DAD80 --build-id 5831EC64D6B696FD --output dist
 ```
 
-Open **Add-ons → Install → Dual screen mods** for Let's Go, Eevee! and select `dist/0100187003A36000.dsmod.zip`. The live party reader supports the Eevee 1.0.0 and 1.0.2 builds listed above. The package requires Eden Duo runtime 18 or newer. Live storage, Pokédex, inventory and trainer data are pending game integration.
+Open **Add-ons → Install → Dual screen mods** for Let's Go, Eevee! and select `dist/0100187003A36000.dsmod.zip`. The live party reader supports the Eevee 1.0.0 and 1.0.2 builds listed above. The package requires Eden Duo runtime 19 or newer. Live storage, Pokédex, inventory and trainer data are pending game integration.
+
+The Battle controls use build-specific guest load plans. To rebuild the plans from your Eevee 1.0.0 and 1.0.2 main NSOs, run `tools/build_eevee_battle_plans.py --llvm-bin <NDK LLVM bin> <1.0.0 main> <1.0.2 main>` with Python and the `lz4` module. The builder checks the original input-loop instructions before generating each plan.
 
 The package builder expands the UI components in `dualscreen/manifest.json` into standard runtime widgets. Add a top-level destination to `navigation_tabs`, define its palette in `native/modules/eevee_page_style.h`, and give its page a `navigation` widget. A subtab uses the same widget with a `parent` page and can supply a `leave` action when it needs to clear module state before navigating.
 
