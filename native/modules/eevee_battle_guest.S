@@ -395,3 +395,63 @@ eevee_summary_tick:
 
 scene_hook eevee_battle_enter, 1
 scene_hook eevee_field_update, 0
+
+// Resolve the player-side active battler through the command view's
+// battle interface, then publish its packed move records.
+.global eevee_command_moves
+eevee_command_moves:
+    ldr x22, [x0, #0x78]
+    stp x0, x1, [sp, #-64]!
+    stp x2, x30, [sp, #16]
+    stp x9, x10, [sp, #32]
+    stp x11, x12, [sp, #48]
+    mov x0, xzr
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    ldr w11, [x9, #84]
+    cbz w11, 1f
+    cbz x22, 1f
+    ldr x0, [x22]
+    cbz x0, 1f
+    ldr x0, [x0, #0x58]
+    cbz x0, 1f
+    ldr x8, [x0]
+    ldr x8, [x8, #0x6b0]
+    mov w1, wzr
+    blr x8
+1:
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    add x9, x9, #192
+    ldr w12, [x9]
+    add w12, w12, #1
+    stlr w12, [x9]
+    ldar w12, [x9]
+    mov w11, wzr
+    cbz x0, 3f
+    ldrb w11, [x0, #0x2e0]
+    cmp w11, #4
+    b.hi 2f
+    str w11, [x9, #4]
+    add x10, x0, #0x294
+    ldr x11, [x10], #20
+    str x11, [x9, #8]
+    ldr x11, [x10], #20
+    str x11, [x9, #16]
+    ldr x11, [x10], #20
+    str x11, [x9, #24]
+    ldr x11, [x10]
+    str x11, [x9, #32]
+    b 4f
+2:
+    mov w11, wzr
+3:
+    str w11, [x9, #4]
+4:
+    add w12, w12, #1
+    stlr w12, [x9]
+    ldp x11, x12, [sp, #48]
+    ldp x9, x10, [sp, #32]
+    ldp x2, x30, [sp, #16]
+    ldp x0, x1, [sp], #64
+    b eevee_command_moves_resume

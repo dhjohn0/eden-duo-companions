@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_command_moves": (0xAB3628, 0xAB3568, "163c40f9d30240f9b30000b4e00313aa", 0),
     "eevee_battle_enter": (0x28BC30, 0x28BB00, "ff8301d1f85f02a9f65703a9f44f04a9fd7b05a9", 0),
     "eevee_field_update": (0x2F8BB0, 0x2F8A80, "ff8301d1f85f02a9f65703a9f44f04a9fd7b05a9", 0),
     "eevee_summary_tick": (0x87C70C, 0x87C5DC, "f30300aa684e42b91f050031", 0),
@@ -36,6 +37,7 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_command_moves_resume": "eevee_command_moves",
     "eevee_battle_enter_resume": "eevee_battle_enter",
     "eevee_field_update_resume": "eevee_field_update",
     "eevee_summary_tick_resume": "eevee_summary_tick",
@@ -124,7 +126,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 7:
+    if len(externals) != 3 * len(HOOKS) + 9:
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 
@@ -144,6 +146,10 @@ def main():
         subprocess.run([args.llvm_bin / ("llvm-objcopy" + tool_suffix), "--dump-section",
                         f".text={binary}", obj], check=True)
         code = binary.read_bytes()
+        # Format 2 runs outside Eden Duo's native instruction rewriter.
+        for offset, (word,) in enumerate(struct.iter_unpack("<I", code)):
+            if word >> 24 in (0xD4, 0xD5) and word != 0xD503201F:
+                raise ValueError(f"Unsupported guest instruction at offset {offset * 4:#x}: {word:#010x}")
         symbols, externals = read_elf_metadata(args.llvm_bin / ("llvm-readelf" + tool_suffix), obj)
     plans = [make_plan(path, code, symbols, externals) for path in args.main]
     if {plan["build_id"] for plan in plans} != set(BUILDS):

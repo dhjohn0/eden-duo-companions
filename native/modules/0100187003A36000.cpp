@@ -67,6 +67,8 @@ struct State {
     int field_return_page{5};
     eevee::CommandChannel commands;
     bool battle_mailbox_logged{};
+    uint32_t battle_move_snapshot{};
+    Clock::time_point battle_move_last_snapshot{};
     uint32_t battle_skill_tick{};
     Clock::time_point battle_skill_last_tick{};
     bool battle_skill_open{};
@@ -907,33 +909,55 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     else if (!in_battle && on_battle_page)
         destination = state.field_return_page;
     host.publish_i64(host.userdata, "battle_tab_destination", destination);
-    host.publish_text(host.userdata, "battle_fight_status", state.battle_skill_open
-        ? "Choose a move" : "Open the game's Fight menu to see live moves here.");
-    state.battle_skill_usable = 0;
+    std::array<uint64_t, 4> moves{};
+    uint32_t snapshot{}, count{};
     if (state.battle_skill_open && mailbox.load_u64) {
-        for (unsigned slot = 0; slot < move_count; ++slot) {
-            uint64_t row{};
-            if (!mailbox.load_u64(mailbox.userdata, 48 + slot * 8, &row))
-                continue;
-            const unsigned move = static_cast<uint32_t>(row);
-            const unsigned pp = (row >> 32) & 255, max_pp = (row >> 40) & 255;
-            if (!move || move > 800 || pp > max_pp || max_pp > 64)
-                continue;
-            char key[48], value[24];
-            const auto field = [&](const char* name) {
-                std::snprintf(key, sizeof(key), "battle_fight_%s_%u", name, slot);
-                return key;
-            };
-            std::snprintf(value, sizeof(value), "Move #%u", move);
-            host.publish_text(host.userdata, field("name"), eevee::NameAt(state.detail_text.moves, move, value));
-            std::snprintf(value, sizeof(value), "%u / %u PP", pp, max_pp);
-            host.publish_text(host.userdata, field("pp"), value);
-            host.publish_i64(host.userdata, field("present"), 1);
-            const bool usable = pp && ((eligible >> (8 * slot)) & 255) && !state.commands.Pending();
-            host.publish_i64(host.userdata, field("usable"), usable);
-            if (usable)
-                state.battle_skill_usable |= 1u << slot;
+        count = move_count;
+        for (unsigned slot = 0; slot < count; ++slot)
+            mailbox.load_u64(mailbox.userdata, 48 + slot * 8, &moves[slot]);
+    } else if (in_battle && on_fight && mailbox.load_u64 &&
+               mailbox.load_u32(mailbox.userdata, 192, &snapshot) && !(snapshot & 1)) {
+        if (snapshot != state.battle_move_snapshot) {
+            state.battle_move_snapshot = snapshot;
+            state.battle_move_last_snapshot = now;
         }
+        if (state.battle_move_last_snapshot != Clock::time_point{} &&
+            now - state.battle_move_last_snapshot < std::chrono::milliseconds(150) &&
+            mailbox.load_u32(mailbox.userdata, 196, &count) && count <= moves.size()) {
+            for (unsigned slot = 0; slot < count; ++slot)
+                mailbox.load_u64(mailbox.userdata, 200 + slot * 8, &moves[slot]);
+            uint32_t confirmed{};
+            if (!mailbox.load_u32(mailbox.userdata, 192, &confirmed) || confirmed != snapshot)
+                count = 0;
+        } else {
+            count = 0;
+        }
+    }
+    host.publish_text(host.userdata, "battle_fight_status", state.battle_skill_open ? "Choose a move" :
+        count ? "Live moves. Open Fight in-game to choose by touch." : "Waiting for live battle moves");
+    state.battle_skill_usable = 0;
+    for (unsigned slot = 0; slot < moves.size(); ++slot) {
+        const uint64_t row = slot < count ? moves[slot] : 0;
+        const unsigned move = static_cast<uint32_t>(row);
+        const unsigned pp = (row >> 32) & 255, max_pp = (row >> 40) & 255;
+        char key[48], value[24];
+        const auto field = [&](const char* name) {
+            std::snprintf(key, sizeof(key), "battle_fight_%s_%u", name, slot);
+            return key;
+        };
+        const bool present = move && move <= 800 && pp <= max_pp && max_pp <= 64;
+        const bool usable = present && state.battle_skill_open && pp &&
+                            ((eligible >> (8 * slot)) & 255) && !state.commands.Pending();
+        host.publish_i64(host.userdata, field("present"), present);
+        host.publish_i64(host.userdata, field("usable"), usable);
+        if (!present)
+            continue;
+        std::snprintf(value, sizeof(value), "Move #%u", move);
+        host.publish_text(host.userdata, field("name"), eevee::NameAt(state.detail_text.moves, move, value));
+        std::snprintf(value, sizeof(value), "%u / %u PP", pp, max_pp);
+        host.publish_text(host.userdata, field("pp"), value);
+        if (usable)
+            state.battle_skill_usable |= 1u << slot;
     }
 }
 
