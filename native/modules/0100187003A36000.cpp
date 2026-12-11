@@ -46,6 +46,7 @@ struct Member {
     std::array<char, 24> icon{};
     std::array<unsigned, 4> moves{}, move_pp{}, move_pp_ups{};
     uint32_t record_seed{};
+    uint32_t status{};
     unsigned combat_power{};
     std::array<unsigned, 5> stats{};
     uint32_t trainer_id{};
@@ -74,6 +75,7 @@ struct State {
         Clock::time_point expires{};
     } battle_switch;
     int field_return_page{5};
+    std::array<uint64_t, 6> battle_party_status{};
     eevee::CommandChannel commands;
     bool battle_mailbox_logged{};
     uint32_t battle_move_snapshot{};
@@ -301,6 +303,7 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
 
         member.address = pokemon;
         member.record_seed = RecordSeed(record);
+        member.status = eevee::ReadLittleEndian<uint32_t>(record, 0xE8);
         member.hp = hp;
         member.max_hp = max_hp;
         member.species = species;
@@ -659,6 +662,16 @@ void PublishMoveDetails(const EdenDsmodHostApi& host, const eevee::DetailsText& 
     host.publish_text(host.userdata, field("accuracy"), accuracy);
 }
 
+unsigned PartyStatus(const State& state, const Member& member) {
+    const uint64_t identity = member.record_seed | (uint64_t{member.species} << 32);
+    const auto status = std::ranges::find_if(state.battle_party_status, [&](uint64_t row) {
+        return (row & 0xffffffffffffULL) == identity;
+    });
+    if (status != state.battle_party_status.end())
+        return static_cast<unsigned>(*status >> 48);
+    return member.hp ? member.status : 6;
+}
+
 void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     if (state.popup == Popup::Closed)
         return;
@@ -685,6 +698,12 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     text("party_detail_species", eevee::NameAt(names.species, member->species, member->name.data()));
     text("party_detail_display_name", member->name.data());
     text("party_detail_sprite", member->icon.data());
+    const auto status = PartyStatus(state, *member);
+    for (unsigned condition = 1; condition <= 6; ++condition) {
+        char key[32];
+        std::snprintf(key, sizeof(key), "party_detail_status_%u", condition);
+        host.publish_i64(host.userdata, key, status == condition);
+    }
     text("party_detail_nature", eevee::NameAt(names.natures, member->nature));
     constexpr std::array gender_keys{"party_detail_male", "party_detail_female",
                                      "party_detail_genderless"};
@@ -1098,6 +1117,25 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     }
 }
 
+void SampleBattlePartyStatus(State& state) {
+    if (!state.in_battle) {
+        state.battle_party_status = {};
+        return;
+    }
+    const auto& mailbox = state.battle_mailbox;
+    uint32_t before{}, after{};
+    if (!mailbox.load_u32 || !mailbox.load_u64 ||
+        !mailbox.load_u32(mailbox.userdata, 280, &before) || !before || (before & 1))
+        return;
+    std::array<uint64_t, 6> snapshot{};
+    for (unsigned i = 0; i < snapshot.size(); ++i) {
+        if (!mailbox.load_u64(mailbox.userdata, 288 + 8 * i, &snapshot[i]))
+            return;
+    }
+    if (mailbox.load_u32(mailbox.userdata, 280, &after) && before == after)
+        state.battle_party_status = snapshot;
+}
+
 void Sample(void* instance, const EdenDsmodHostApi* host) {
     auto& state = *static_cast<State*>(instance);
     const auto now = Clock::now();
@@ -1243,6 +1281,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         }
     }
     PublishBattleControls(state, *host, now);
+    SampleBattlePartyStatus(state);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
     host->publish_i64(host->userdata, "party_details_open", 0);
@@ -1267,6 +1306,11 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             std::snprintf(key, sizeof(key), "party_empty_%u", slot);
             host->publish_i64(host->userdata, key, 1);
             continue;
+        }
+        const auto status = PartyStatus(state, member);
+        for (unsigned condition = 1; condition <= 6; ++condition) {
+            std::snprintf(key, sizeof(key), "party_status_%u_%u", condition, slot);
+            host->publish_i64(host->userdata, key, status == condition);
         }
         char value[48];
         std::snprintf(key, sizeof(key), "party_level_%u", slot);

@@ -215,6 +215,30 @@ def move_details(component):
     return widgets
 
 
+def party_status_pills(component):
+    x, y, width, height = component["rect"]
+    repeat = {key: value for key, value in component.items() if key.startswith("repeat")}
+    statuses = (
+        ("Paralyzed", "#7D5311"),
+        ("Asleep", "#535C79"),
+        ("Frozen", "#255C76"),
+        ("Burned", "#9F3E2D"),
+        ("Poisoned", "#70428D"),
+        ("Fainted", "#694048"),
+    )
+    widgets = []
+    for status, (label, color) in enumerate(statuses, 1):
+        binding = component.get("bind", "party_status_{status}_{i}").replace("{status}", str(status))
+        widgets.extend([
+            {"type": "button", "rect": component["rect"], "pill": True, "border": 0,
+             "bg": color, "color": color, "need_bind": binding, **repeat},
+            {"type": "label", "rect": [x + width // 2, y + 5, width - 12, height],
+             "text": label, "align": "center", "text_scale": 3, "color": "#FFF8EF",
+             "need_bind": binding, **repeat},
+        ])
+    return widgets
+
+
 def expand_widgets(source):
     """Keep the packaged manifest compatible with the original runtime."""
     manifest = deepcopy(source)
@@ -244,6 +268,8 @@ def expand_widgets(source):
             if component == "navigation":
                 widgets.extend(navigation(page["id"], widget, groups[widget.get("group", "field")],
                                           *canvas, actions, page_binds))
+            elif component == "party_status_pills":
+                widgets.extend(party_status_pills(widget))
             elif component == "move_type_icons":
                 widgets.extend(move_type_icons(widget["rect"], widget["bind"],
                                                repeat=widget["repeat"], repeat_dy=widget["repeat_dy"]))

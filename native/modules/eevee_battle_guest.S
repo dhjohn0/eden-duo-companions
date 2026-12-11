@@ -383,6 +383,7 @@ eevee_summary_tick:
     add x9, x9, :lo12:eevee_mailbox
     mov w10, #\battle
     str w10, [x9, #188]
+    str wzr, [x9, #280]
     ldp x9, x10, [sp]
     b \name\()_resume
 .endm
@@ -395,7 +396,7 @@ scene_hook eevee_field_update, 0
 .global eevee_command_moves
 eevee_command_moves:
     ldr x22, [x0, #0x78]
-    stp x0, x1, [sp, #-64]!
+    stp x0, x1, [sp, #-80]!
     stp x2, x30, [sp, #16]
     stp x9, x10, [sp, #32]
     stp x11, x12, [sp, #48]
@@ -409,6 +410,12 @@ eevee_command_moves:
     cbz x0, 1f
     ldr x0, [x0, #0x58]
     cbz x0, 1f
+    str x0, [sp, #64]
+    ldr x8, [x0]
+    ldr x8, [x8, #0x6b8]
+    blr x8
+    bl eevee_party_status_snapshot
+    ldr x0, [sp, #64]
     ldr x8, [x0]
     ldr x8, [x8, #0x6b0]
     mov w1, wzr
@@ -447,8 +454,58 @@ eevee_command_moves:
     ldp x11, x12, [sp, #48]
     ldp x9, x10, [sp, #32]
     ldp x2, x30, [sp, #16]
-    ldp x0, x1, [sp], #64
+    ldp x0, x1, [sp], #80
     b eevee_command_moves_resume
+
+// Publish the live roster's status by identity, since switching reorders it.
+eevee_party_status_snapshot:
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    add x9, x9, #280
+    ldr w8, [x9]
+    add w8, w8, #1
+    stlr w8, [x9]
+    ldar w8, [x9]
+    add x10, x9, #8
+    stp xzr, xzr, [x10]
+    stp xzr, xzr, [x10, #16]
+    stp xzr, xzr, [x10, #32]
+    cbz x0, 4f
+    ldrb w11, [x0, #0x30]
+    cmp w11, #6
+    b.hi 4f
+    mov w12, wzr
+1:
+    cmp w12, w11
+    b.hs 4f
+    ldr x13, [x0, w12, uxtw #3]
+    cbz x13, 3f
+    ldrh w14, [x13, #0x7e]
+    mov w15, #6
+    cbz w14, 2f
+    mov w15, #1
+    add x16, x13, #0xa0
+5:
+    ldrb w14, [x16], #8
+    tst w14, #7
+    b.ne 2f
+    add w15, w15, #1
+    cmp w15, #6
+    b.lo 5b
+    mov w15, wzr
+2:
+    ldr w14, [x13, #0x70]
+    ldrh w16, [x13, #0x78]
+    orr x14, x14, x16, lsl #32
+    orr x14, x14, x15, lsl #48
+    str x14, [x10, w12, uxtw #3]
+3:
+    add w12, w12, #1
+    b 1b
+4:
+    add w8, w8, #1
+    stlr w8, [x9]
+    ret
 
 // The native caller has prepared the output packet and controller state.
 // Populate the same result as a normal skill decision without creating its frame.
