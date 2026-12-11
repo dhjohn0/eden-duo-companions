@@ -255,7 +255,7 @@ def battle_button(component):
     widgets = [{"type": "image", "rect": rect, "src": image}]
     for dx, dy in ((-edge, 0), (edge, 0), (0, -edge), (0, edge)):
         widgets.append({"type": "image", "rect": [text_left + dx, text_top + dy, text_width, text_height],
-                        "src": text, "tint": "#473540"})
+                        "src": text, "tint": component["outline"]})
     widgets.append({"type": "image", "rect": [text_left, text_top, text_width, text_height], "src": text})
     widgets.append(tap_rect(rect, id=f"battle_main_{component['icon']}", on_tap=component["action"]))
     return widgets
