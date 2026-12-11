@@ -11,7 +11,9 @@ eevee_command_probe:
     add x9, x9, :lo12:eevee_mailbox
     add x10, x9, #8
     ldar x11, [x10]
-    cbz x11, 1f
+    and w12, w11, #0xffffff00
+    cmp w12, #0x100
+    b.ne 1f
     str xzr, [x10]
 1:
     cbnz w8, 2f
@@ -27,11 +29,12 @@ eevee_command_probe:
     sub w12, w12, w10
     cmp w12, #4
     b.hi 2f
-    sub w10, w11, #1
+    sub w10, w11, #0x101
     cmp w10, #2
     b.hi 2f
     mov w8, #1
-    orr x12, x8, x11, lsl #32
+    and w12, w11, #0xff
+    orr x12, x8, x12, lsl #32
     str x12, [x19, #0x270]
     add x9, x9, #16
     stlr x11, [x9]
@@ -112,16 +115,18 @@ eevee_skill_tick:
     cmp w10, #6
     b.hi 4f
     bl eevee_hide_skill_layout
-    add x10, x9, #96
+    add x10, x9, #8
     ldar x11, [x10]
-    cbz x11, 5f
+    and w12, w11, #0xffffff00
+    cmp w12, #0x200
+    b.ne 5f
     str xzr, [x10]
     lsr x10, x11, #32
     ldr w12, [x9, #80]
     sub w10, w12, w10
     cmp w10, #4
     b.hi 5f
-    sub w1, w11, #1
+    sub w1, w11, #0x201
     ldr w10, [x9, #40]
     cmp w1, #4
     b.hs 5f
@@ -142,7 +147,7 @@ eevee_skill_tick:
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
     ldr x11, [sp, #56]
-    add x9, x9, #120
+    add x9, x9, #16
     stlr x11, [x9]
     b 5f
 4:
@@ -155,51 +160,34 @@ eevee_skill_tick:
     ldp x0, x1, [sp], #64
     b eevee_skill_tick_resume
 
-// Resolve the layout from the skill view's native layout list. Walk its pane
-// hierarchy up to the verified RootPane; changing alpha leaves input intact.
-// x9 is the mailbox and x19 is the exact skill view observed at setup.
+// The module only publishes a pane resolved from this exact skill view.
+// The same visible bit is used by the game's layout visibility setter.
 eevee_hide_skill_layout:
     ldr x10, [x9, #104]
-    cbnz x10, 3f
-    ldr x10, [x19, #0x128]
-    cbz x10, 2f
-    ldr x10, [x10]
-    cbz x10, 2f
-    ldr x11, [x10, #0x228]
-    cbz x11, 2f
-    ldr x10, [x10, #0x220]
-    cbz x10, 2f
-    ldr x10, [x10, #8]
-    cbz x10, 2f
-    mov w12, #20
-1:
-    ldr x11, [x10, #0x18]
-    cbz x11, 4f
-    mov x10, x11
-    subs w12, w12, #1
-    b.ne 1b
-2:
-    ret
-4:
-    ldr x11, [x10, #0xb0]
-    mov x12, #0x6f52
-    movk x12, #0x746f, lsl #16
-    movk x12, #0x6150, lsl #32
-    movk x12, #0x656e, lsl #48
-    cmp x11, x12
-    b.ne 2b
-    ldrb w11, [x10, #0x59]
+    cbnz x10, 2f
+    ldr x11, [x9, #136]
+    cmp x11, x19
+    b.ne 1f
+    ldr x10, [x9, #128]
+    cbz x10, 1f
+    ldrb w11, [x10, #0x58]
+    and w11, w11, #1
     strb w11, [x9, #112]
     str x10, [x9, #104]
-3:
-    strb wzr, [x10, #0x59]
+2:
+    ldrb w11, [x10, #0x58]
+    and w11, w11, #0xfe
+    strb w11, [x10, #0x58]
+1:
     ret
 
 eevee_restore_skill_layout:
     ldr x10, [x9, #104]
     cbz x10, 1f
     ldrb w11, [x9, #112]
-    strb w11, [x10, #0x59]
+    ldrb w12, [x10, #0x58]
+    bfxil w12, w11, #0, #1
+    strb w12, [x10, #0x58]
     str xzr, [x9, #104]
 1:
     ret
@@ -216,9 +204,83 @@ eevee_skill_close:
     b.ne 1f
     bl eevee_restore_skill_layout
     str xzr, [x9, #32]
-    str xzr, [x9, #96]
 1:
     ldp x11, x30, [sp, #16]
     ldp x9, x10, [sp], #32
     str x21, [sp, #-0x30]!
     b eevee_skill_close_resume
+
+// Field Party view tick. The native reorder callback takes a pointer to its
+// view capture and pointers to the previous and new row numbers.
+.global eevee_party_tick
+eevee_party_tick:
+    mov x19, x0
+    sub sp, sp, #80
+    stp x0, x1, [sp]
+    stp x20, x21, [sp, #16]
+    stp x22, x30, [sp, #32]
+    adrp x22, eevee_mailbox
+    add x22, x22, :lo12:eevee_mailbox
+    add x8, x22, #160
+    ldr w9, [x8]
+    add w9, w9, #1
+    ldr w10, [x19, #0x328]
+    cmp w10, #1
+    cset w10, ls
+    ldr w11, [x19, #0x250]
+    cmn w11, #1
+    csel w10, w10, wzr, eq
+    str w10, [x22, #164]
+    stlr w9, [x8]
+    cbz w10, 9f
+    add x8, x22, #8
+    ldar x20, [x8]
+    and w10, w20, #0xffffff00
+    cmp w10, #0x300
+    b.ne 9f
+    str xzr, [x8]
+    lsr x10, x20, #32
+    sub w10, w9, w10
+    cmp w10, #4
+    b.hi 9f
+    and w1, w20, #7
+    ubfx w2, w20, #3, #3
+    cmp w1, #5
+    b.hi 9f
+    cmp w2, #5
+    b.hi 9f
+    cmp w1, w2
+    b.eq 9f
+    stp w1, w2, [sp, #56]
+    ldr x21, [x19, #0x298]
+    cbz x21, 9f
+    mov x0, x21
+    ldr x8, [x21]
+    ldr x8, [x8, #0x50]
+    blr x8
+    ldr x9, [x22, #144]
+    cbz x9, 9f
+    cmp x0, x9
+    b.ne 9f
+    mov x0, x21
+    ldr w1, [sp, #60]
+    ldr x8, [x21]
+    ldr x8, [x8, #0x50]
+    blr x8
+    ldr x9, [x22, #152]
+    cbz x9, 9f
+    cmp x0, x9
+    b.ne 9f
+    str x19, [sp, #48]
+    add x0, sp, #48
+    add x1, sp, #56
+    add x2, sp, #60
+    bl eevee_native_party_swap
+    add x8, x22, #16
+    stlr x20, [x8]
+9:
+    ldp x0, x1, [sp]
+    ldp x20, x21, [sp, #16]
+    ldp x22, x30, [sp, #32]
+    add sp, sp, #80
+    b eevee_party_tick_resume

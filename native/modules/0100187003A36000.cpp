@@ -2,6 +2,7 @@
 
 #include "core/mods/dsmod_module_abi.h"
 
+#include "eevee_commands.h"
 #include "eevee_party_details.h"
 #include "eevee_details_style.h"
 #include "eevee_page_style.h"
@@ -65,15 +66,15 @@ struct State {
     uint32_t battle_poll{};
     Clock::time_point battle_last_poll{};
     bool battle_command_ready{};
-    uint64_t battle_pending{};
+    eevee::CommandChannel commands;
     uint32_t battle_submenu{};
     Clock::time_point battle_submenu_until{};
     bool battle_mailbox_logged{};
     uint32_t battle_skill_tick{};
     Clock::time_point battle_skill_last_tick{};
     bool battle_skill_open{};
-    uint64_t battle_skill_pending{};
     uint32_t battle_skill_usable{};
+    uint64_t battle_skill_view{};
     std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
     Popup popup{Popup::Closed};
@@ -83,6 +84,9 @@ struct State {
     uint64_t party_swap_target_address{};
     uint32_t party_swap_seed{}, party_swap_target_seed{};
     const char* party_swap_status{};
+    uint32_t party_menu_tick{};
+    Clock::time_point party_menu_last_tick{};
+    Clock::time_point party_swap_observe_until{};
     int64_t detail_move{-1};
     struct MoveSwap {
         int64_t source{-1}, destination{-1};
@@ -445,6 +449,8 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         return false;
     auto& state = *static_cast<State*>(instance);
     const std::string_view name(action);
+    if (state.party_swap_target >= 0 && name.starts_with("party_"))
+        return false;
     if (name == "party_close") {
         state.popup = Popup::Closed;
         state.selected = 0;
@@ -460,29 +466,17 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         return true;
     }
     if (name == "battle_choose_move") {
-        auto& mailbox = state.battle_mailbox;
-        if (slot < 0 || slot >= 4 || !state.battle_skill_open || state.battle_skill_pending ||
-            !(state.battle_skill_usable & (1u << slot)) || !mailbox.store_u64 ||
-            Clock::now() - state.battle_skill_last_tick >= std::chrono::milliseconds(150))
-            return false;
-        const uint64_t request = (uint64_t{state.battle_skill_tick} << 32) |
-                                 static_cast<uint64_t>(slot + 1);
-        if (!mailbox.store_u64(mailbox.userdata, 96, request))
-            return false;
-        state.battle_skill_pending = request;
-        return true;
+        return slot >= 0 && slot < 4 && state.battle_skill_open &&
+               (state.battle_skill_usable & (1u << slot)) &&
+               Clock::now() - state.battle_skill_last_tick < std::chrono::milliseconds(150) &&
+               state.commands.Submit(state.battle_mailbox, eevee::CommandKind::BattleMove,
+                                     state.battle_skill_tick, static_cast<uint8_t>(slot + 1));
     }
     if (name == "battle_command") {
-        auto& mailbox = state.battle_mailbox;
-        const auto now = Clock::now();
-        if (slot < 1 || slot > 3 || !state.battle_command_ready || state.battle_pending ||
-            !mailbox.store_u64 || now - state.battle_last_poll >= std::chrono::milliseconds(150))
-            return false;
-        const uint64_t command = (uint64_t{state.battle_poll} << 32) | static_cast<uint64_t>(slot);
-        if (!mailbox.store_u64(mailbox.userdata, 8, command))
-            return false;
-        state.battle_pending = command;
-        return true;
+        return slot >= 1 && slot <= 3 && state.battle_command_ready &&
+               Clock::now() - state.battle_last_poll < std::chrono::milliseconds(150) &&
+               state.commands.Submit(state.battle_mailbox, eevee::CommandKind::BattleMenu,
+                                     state.battle_poll, static_cast<uint8_t>(slot));
     }
     if (name == "battle_clear") {
         state.opponent_types = {-1, -1};
@@ -822,6 +816,34 @@ void PublishBattle(State& state, const EdenDsmodHostApi& host) {
     }
 }
 
+uint64_t ResolveSkillPane(const EdenDsmodHostApi& host, uint64_t view) {
+    // The skill view owns its own layout. Its name table points at panes in
+    // that layout only, so HP and dialogue never enter this search.
+    const auto layouts = ReadPointer(host, view + 0x128);
+    const auto layout = ReadPointer(host, layouts);
+    if (!layout)
+        return 0;
+    const auto panes = ReadPointer(host, layout + 0x220);
+    const auto count = ReadPointer(host, layout + 0x228);
+    if (!panes || count > 4096)
+        return 0;
+    uint64_t all{};
+    for (uint64_t i = 0; i < count; ++i) {
+        auto pane = ReadPointer(host, panes + i * 16 + 8);
+        for (unsigned depth = 0; pane && depth < 24; ++depth) {
+            char name[9]{};
+            if (!host.read_memory(host.userdata, pane + 0xb0, name, sizeof(name)))
+                break;
+            if (std::string_view(name, sizeof(name)) == std::string_view("RootPane", 9))
+                return pane;
+            if (name[0] == 'a' && name[1] == 'l' && name[2] == 'l' && name[3] == 0)
+                all = pane;
+            pane = ReadPointer(host, pane + 0x18);
+        }
+    }
+    return all;
+}
+
 void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::time_point now) {
     const auto& mailbox = state.battle_mailbox;
     uint32_t poll{};
@@ -837,22 +859,16 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     }
     const bool recent = attached && state.battle_last_poll != Clock::time_point{} &&
                         now - state.battle_last_poll < std::chrono::milliseconds(150);
-    if (state.battle_pending) {
-        uint64_t accepted{};
-        if (mailbox.load_u64 && mailbox.load_u64(mailbox.userdata, 16, &accepted) &&
-            accepted == state.battle_pending) {
-            state.battle_submenu = static_cast<uint32_t>(accepted);
-            state.battle_submenu_until = now + std::chrono::seconds(30);
-            state.battle_pending = 0;
-            state.battle_command_ready = false;
-            state.battle_last_poll = {};
-            host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Battle: submitted native command");
-        } else if (!recent || static_cast<uint32_t>(poll - (state.battle_pending >> 32)) > 4) {
-            mailbox.store_u64(mailbox.userdata, 8, 0);
-            state.battle_pending = 0;
-        }
+    uint8_t argument{};
+    if (state.commands.Poll(mailbox, eevee::CommandKind::BattleMenu, poll, recent, argument) ==
+        eevee::CommandResult::Accepted) {
+        state.battle_submenu = argument;
+        state.battle_submenu_until = now + std::chrono::seconds(30);
+        state.battle_command_ready = false;
+        state.battle_last_poll = {};
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Battle: submitted native command");
     }
-    const bool ready = recent && state.battle_last_poll != Clock::time_point{} && !state.battle_pending;
+    const bool ready = recent && state.battle_last_poll != Clock::time_point{} && !state.commands.Pending();
     if (ready)
         state.battle_submenu = 0;
     if (ready != state.battle_command_ready) {
@@ -877,20 +893,25 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const bool fresh_skill = skill_attached && state.battle_skill_last_tick != Clock::time_point{} &&
                              now - state.battle_skill_last_tick < std::chrono::milliseconds(150);
     const bool skill_open = fresh_skill && state.battle_submenu == 1 && (on_battle || on_fight);
-    if (state.battle_skill_pending) {
-        uint64_t accepted{};
-        if (mailbox.load_u64 && mailbox.load_u64(mailbox.userdata, 120, &accepted) &&
-            accepted == state.battle_skill_pending) {
-            state.battle_skill_pending = 0;
-            state.battle_submenu = 0;
-            host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Fight: submitted native move choice");
-        } else if (!fresh_skill ||
-                   static_cast<uint32_t>(skill_tick - (state.battle_skill_pending >> 32)) > 4) {
-            mailbox.store_u64(mailbox.userdata, 96, 0);
-            state.battle_skill_pending = 0;
-        }
+    if (state.commands.Poll(mailbox, eevee::CommandKind::BattleMove, skill_tick, fresh_skill, argument) ==
+        eevee::CommandResult::Accepted) {
+        state.battle_submenu = 0;
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Fight: submitted native move choice");
     }
     state.battle_skill_open = skill_open && state.battle_submenu == 1;
+    if (state.battle_skill_open && on_fight && mailbox.load_u64 && mailbox.store_u64) {
+        uint64_t view{};
+        if (mailbox.load_u64(mailbox.userdata, 32, &view) && view && view != state.battle_skill_view) {
+            state.battle_skill_view = view;
+            const auto pane = ResolveSkillPane(host, view);
+            mailbox.store_u64(mailbox.userdata, 128, pane);
+            mailbox.store_u64(mailbox.userdata, 136, view);
+            host.log(host.userdata, EDEN_DSMOD_LOG_INFO, pane ? "Eevee Fight: resolved the native skill layout"
+                                                             : "Eevee Fight: native skill layout unavailable");
+        }
+    } else if (!fresh_skill) {
+        state.battle_skill_view = 0;
+    }
     if (mailbox.store_u32)
         mailbox.store_u32(mailbox.userdata, 92, state.battle_skill_open && on_fight ? skill_tick : 0);
     host.publish_i64(host.userdata, "battle_fight_open", state.battle_skill_open);
@@ -914,7 +935,7 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             std::snprintf(value, sizeof(value), "%u / %u PP", pp, max_pp);
             host.publish_text(host.userdata, field("pp"), value);
             host.publish_i64(host.userdata, field("present"), 1);
-            const bool usable = pp && ((eligible >> (8 * slot)) & 255) && !state.battle_skill_pending;
+            const bool usable = pp && ((eligible >> (8 * slot)) & 255) && !state.commands.Pending();
             host.publish_i64(host.userdata, field("usable"), usable);
             if (usable)
                 state.battle_skill_usable |= 1u << slot;
@@ -946,17 +967,71 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             state.logged = true;
         }
     }
-    if (state.party_swap_target >= 0) {
-        const bool applied = SwapLiveParty(state, *host);
-        if (applied) {
-            state.ready = ReadParty(state, *host);
-            state.next_read = now;
-            host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: swapped two live party slots");
-        }
+    const auto& mailbox = state.battle_mailbox;
+    uint32_t party_tick{};
+    const bool party_attached = mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 160, &party_tick);
+    if (party_attached && party_tick != state.party_menu_tick) {
+        state.party_menu_tick = party_tick;
+        state.party_menu_last_tick = now;
+    }
+    const bool party_menu = party_attached && state.party_menu_last_tick != Clock::time_point{} &&
+                            now - state.party_menu_last_tick < std::chrono::milliseconds(150);
+    uint32_t party_input{};
+    const bool party_available = party_menu && mailbox.load_u32(mailbox.userdata, 164, &party_input) &&
+                                 party_input;
+    const auto finish_party_swap = [&](bool applied) {
         state.party_swap_status = applied ? nullptr : "Could not swap party slots. Try again.";
         state.party_swap_source = -1;
         state.party_swap_target = -1;
         state.selected = 0;
+        state.party_swap_observe_until = {};
+    };
+    if (state.party_swap_target >= 0) {
+        uint8_t argument{};
+        const bool submitted = state.commands.Pending(eevee::CommandKind::SwapParty);
+        if (submitted) {
+            const auto result = state.commands.Poll(mailbox, eevee::CommandKind::SwapParty,
+                                                    party_tick, party_available, argument);
+            if (result == eevee::CommandResult::Accepted) {
+                state.next_read = now;
+                state.party_swap_observe_until = now + std::chrono::seconds(1);
+                host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: native swap callback ran");
+            } else if (result == eevee::CommandResult::Expired) {
+                finish_party_swap(false);
+            }
+        } else if (state.party_swap_observe_until != Clock::time_point{}) {
+            const auto& source = state.party[state.party_swap_source];
+            const auto& target = state.party[state.party_swap_target];
+            if (state.ready && source.address == state.party_swap_target_address &&
+                source.record_seed == state.party_swap_target_seed &&
+                target.address == state.selected && target.record_seed == state.party_swap_seed) {
+                host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: observed native party order");
+                finish_party_swap(true);
+            } else if (now >= state.party_swap_observe_until) {
+                finish_party_swap(false);
+            }
+        } else if (party_menu) {
+            const auto from = static_cast<unsigned>(state.party_swap_source);
+            const auto to = static_cast<unsigned>(state.party_swap_target);
+            const bool same_party = state.ready && from < state.party.size() && to < state.party.size() &&
+                state.party[from].address == state.selected && state.party[from].record_seed == state.party_swap_seed &&
+                state.party[to].address == state.party_swap_target_address &&
+                state.party[to].record_seed == state.party_swap_target_seed;
+            if (!party_available || !same_party || state.commands.Pending() || !mailbox.store_u64 ||
+                !mailbox.store_u64(mailbox.userdata, 144, state.selected) ||
+                !mailbox.store_u64(mailbox.userdata, 152, state.party_swap_target_address) ||
+                !state.commands.Submit(mailbox, eevee::CommandKind::SwapParty, party_tick,
+                                       static_cast<uint8_t>(from | (to << 3))))
+                finish_party_swap(false);
+        } else {
+            const bool applied = SwapLiveParty(state, *host);
+            if (applied) {
+                state.ready = ReadParty(state, *host);
+                state.next_read = now;
+                host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: swapped two live party slots");
+            }
+            finish_party_swap(applied);
+        }
     }
     if (state.swap.destination >= 0) {
         const auto* member = state.popup == Popup::Details ? SelectedMember(state) : nullptr;

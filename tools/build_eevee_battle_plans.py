@@ -19,6 +19,7 @@ HOOKS = {
     "eevee_skill_snapshot": (0xACB530, 0xACB470, "f603002ae00317aa", -4),
     "eevee_trainer_mode": (0xAB2C90, 0xAB2BD0, "080800511f09007103020054", 0),
     "eevee_skill_close": (0xACB5A0, 0xACB4E0, "f50f1df8f44f01a9fd7b02a9fd830091e1031f2a", 0),
+    "eevee_party_tick": (0x86EB74, 0x86EA44, "f30300aa605641f961fa42b9", 0),
     "eevee_skill_tick": (0xACB2E4, 0xACB224, "f30300aa689e42b9", -4),
 }
 BUILDS = (
@@ -34,6 +35,7 @@ RELOCATIONS = {
 RESUME = {
     "eevee_command_resume": "eevee_command_probe",
     "eevee_skill_snapshot_resume": "eevee_skill_snapshot",
+    "eevee_party_tick_resume": "eevee_party_tick",
     "eevee_skill_tick_resume": "eevee_skill_tick",
     "eevee_trainer_mode_resume": "eevee_trainer_mode",
     "eevee_skill_close_resume": "eevee_skill_close",
@@ -67,6 +69,10 @@ def make_plan(main, code, symbols, externals):
     for offset, kind, symbol in externals:
         if symbol == "eevee_mailbox":
             target, addend = "mailbox", 0
+        elif symbol == "eevee_native_party_swap":
+            target, addend = "main", (0x875090, 0x874F60)[variant]
+            if text[addend:addend + 16] != bytes.fromhex("ff4301d1f70b00f9f65702a9f44f03a9"):
+                raise ValueError(f"{build}: unexpected native Party swap handler")
         elif symbol == "eevee_native_move_select":
             target, addend = "main", (0xACA930, 0xACA870)[variant]
             if text[addend:addend + 24] != bytes.fromhex("f50f1df8f44f01a9fd7b02a9fd830091f403012af30300aa"):
@@ -104,7 +110,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 3:
+    if len(externals) != 3 * len(HOOKS) + 4:
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

@@ -2,11 +2,11 @@
 
 The companion has seven second-screen tabs.
 
-- **Party** shows your active field party in order, including names, levels, and current and maximum HP. Species icons load from the running game’s RomFS, and the HP bar tracks current HP. It refreshes during play without requiring a save. Battles may update a separate copy of the team until you return to the field.
+- **Party** shows your active field party in order, including names, levels, and current and maximum HP. Species icons load from the running game’s RomFS, and the HP bar tracks current HP. It refreshes during play without requiring a save. To reorder two members, tap a card, choose Swap Pokémon, and tap the destination. If the native field Party menu is open, its cards update in place. Battles may update a separate copy of the team until you return to the field.
 - **Box** and **Bag** show how to reach the relevant game menus.
 - **Pokédex** links to **Exclusives**, which lists encounter locations for Eevee-exclusive base species and Pikachu-exclusive families for trade planning.
 - **Map** shows your current area and reveals towns, routes, and landmarks as the game records your arrival. The original Kanto Town Map graphics load from RomFS.
-- **Battle** gives you touch buttons for Fight, Bag, and Pokémon when the game is waiting for a command. Choose a move, item, or Pokémon in the game on the top display. Tap Back within 30 seconds after opening a menu from the companion to send the game’s B input. Open **Matchups** to compare your field party’s moves against one or two manually selected opponent types.
+- **Battle** gives you touch buttons for Fight, Bag, and Pokémon when the game is waiting for a command. For supported single-player trainer battles, open Fight from the companion and tap a move alongside its live PP. The companion hides the upper move list. The game still renders its selection arrow, HP bars, and dialogue. Choose items and Pokémon in the native menus. Tap Back within 30 seconds after opening a menu from the companion to send the game’s B input. Open **Matchups** to compare your field party’s moves against one or two manually selected opponent types.
 - **Trainer Card** contains the manual badge tracker. Tap each badge to mark it earned or pending. The companion retains these marks across sessions and package updates.
 
 Build the `dsmod-eevee` target for Android arm64 using the [native module instructions](../../native/README.md). From the repository root, package the compiled module with Python 3. Use the version and minimum runtime in `package.json`.
@@ -17,7 +17,7 @@ python tools/build_dualscreen_package.py --package packages/PokemonLetsGoEevee -
 
 Open **Add-ons → Install → Dual screen mods** for Let's Go, Eevee! and select `dist/0100187003A36000.dsmod.zip`. The live party reader supports the Eevee 1.0.0 and 1.0.2 builds listed above. The package requires Eden Duo runtime 19 or newer. Live storage, Pokédex, inventory and trainer data are pending game integration.
 
-The Battle controls use build-specific guest load plans. To rebuild the plans from your Eevee 1.0.0 and 1.0.2 main NSOs, run `tools/build_eevee_battle_plans.py --llvm-bin <NDK LLVM bin> <1.0.0 main> <1.0.2 main>` with Python and the `lz4` module. The builder checks the original input-loop instructions before generating each plan.
+Battle commands and swaps in the open native Party menu share a typed guest mailbox. Only one request can be in flight. Each consumer checks its own menu tick and action type before handling a request. Party swapping also verifies both Pokémon before calling the native callback, then checks the resulting order after acknowledgment. The command handlers use build-specific guest load plans. To rebuild the plans from your Eevee 1.0.0 and 1.0.2 main NSOs, run `tools/build_eevee_battle_plans.py --llvm-bin <NDK LLVM bin> <1.0.0 main> <1.0.2 main>` with Python and the `lz4` module. The builder checks the original input-loop instructions and native handler signatures before generating each plan.
 
 The package builder expands the UI components in `dualscreen/manifest.json` into standard runtime widgets. Add a top-level destination to `navigation_tabs`, define its palette in `native/modules/eevee_page_style.h`, and give its page a `navigation` widget. A subtab uses the same widget with a `parent` page and can supply a `leave` action when it needs to clear module state before navigating.
 
