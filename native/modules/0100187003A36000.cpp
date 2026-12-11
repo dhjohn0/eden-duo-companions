@@ -64,6 +64,7 @@ struct State {
     size_t battle_member{};
     EdenDsmodHostExtensions battle_mailbox{};
     bool in_battle{};
+    bool battle_switch_notice{};
     int field_return_page{5};
     eevee::CommandChannel commands;
     bool battle_mailbox_logged{};
@@ -530,11 +531,18 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             return true;
         }
         state.party_swap_status = nullptr;
+        state.battle_switch_notice = false;
         state.selected = member.address;
         state.popup = Popup::Menu;
         return true;
     }
-    if (name == "party_swap_pokemon" && state.popup == Popup::Menu) {
+    if (name == "battle_switch_pokemon" && state.in_battle && state.popup == Popup::Menu) {
+        state.popup = Popup::Closed;
+        state.selected = 0;
+        state.battle_switch_notice = true;
+        return true;
+    }
+    if (name == "party_swap_pokemon" && !state.in_battle && state.popup == Popup::Menu) {
         const auto* member = SelectedMember(state);
         if (!member)
             return false;
@@ -572,7 +580,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             state.swap_message = nullptr;
             return true;
         }
-        if (name == "party_move_swap" && member && state.detail_move >= 0 &&
+        if (name == "party_move_swap" && !state.in_battle && member && state.detail_move >= 0 &&
             member->moves[state.detail_move]) {
             if (state.swap.destination >= 0)
                 return false;
@@ -639,7 +647,7 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     const auto* member = SelectedMember(state);
     if (!member) {
         if (state.popup == Popup::Details)
-            state.details_tab = 1;
+            state.details_tab = state.in_battle ? 3 : 1;
         state.popup = Popup::Closed;
         state.selected = 0;
         return;
@@ -654,7 +662,7 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         host.publish_i64(host.userdata, anchor, 1);
         return;
     }
-    host.publish_i64(host.userdata, "party_details_open", 1);
+    host.publish_i64(host.userdata, state.in_battle ? "battle_pokemon_details_open" : "party_details_open", 1);
     const auto& names = state.detail_text;
     text("party_detail_species", eevee::NameAt(names.species, member->species, member->name.data()));
     text("party_detail_display_name", member->name.data());
@@ -851,11 +859,19 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const std::string_view page = current_page ? current_page : "";
     constexpr std::array battle_pages{"battle", "battle_fight", "battle_pokemon", "battle_item"};
     constexpr std::array field_pages{"party", "box", "pokedex", "bag", "map", "trainer", "exclusives"};
-    const bool on_battle_page = page == "battle_matchups" ||
+    const bool on_battle_party = page == "battle_pokemon" || page == "battle_pokemon_details";
+    const bool on_battle_page = on_battle_party || page == "battle_matchups" ||
                                 std::ranges::find(battle_pages, page) != battle_pages.end();
     const bool in_battle = attached && scene;
     if (in_battle != state.in_battle) {
         state.in_battle = in_battle;
+        state.popup = Popup::Closed;
+        state.selected = 0;
+        state.details_tab = 0;
+        state.party_swap_source = -1;
+        state.party_swap_target = -1;
+        state.party_swap_status = nullptr;
+        state.swap = {};
         if (in_battle) {
             const auto field = std::ranges::find(field_pages, page);
             state.field_return_page = field == field_pages.end() ? 5 : 5 + static_cast<int>(field - field_pages.begin());
@@ -863,6 +879,12 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, in_battle ? "Eevee Battle: showing battle tabs"
                                                             : "Eevee Battle: restoring field tabs");
     }
+    if (in_battle && !on_battle_party) {
+        state.popup = Popup::Closed;
+        state.selected = 0;
+        state.battle_switch_notice = false;
+    }
+    host.publish_i64(host.userdata, "battle_switch_notice", in_battle && state.battle_switch_notice);
     uint32_t skill_tick{}, skill_phase{}, trainer{}, eligible{}, move_count{};
     const bool skill_attached = attached &&
         mailbox.load_u32(mailbox.userdata, 80, &skill_tick) &&
@@ -1162,13 +1184,14 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
     host->publish_i64(host->userdata, "party_details_open", 0);
-    host->publish_i64(host->userdata, "party_detail_tab", state.details_tab);
+    host->publish_i64(host->userdata, "battle_pokemon_details_open", 0);
+    host->publish_i64(host->userdata, "party_detail_tab", state.in_battle ? 0 : state.details_tab);
+    host->publish_i64(host->userdata, "battle_pokemon_detail_tab", state.in_battle ? state.details_tab : 0);
     state.details_tab = 0;
     if (!state.ready)
         return;
     host->publish_i64(host->userdata, "party_ready", 1);
-    if (!state.in_battle)
-        PublishPopup(state, *host);
+    PublishPopup(state, *host);
     if (state.party_swap_status) {
         host->publish_i64(host->userdata, "party_swap_status_visible", 1);
         host->publish_text(host->userdata, "party_swap_status", state.party_swap_status);

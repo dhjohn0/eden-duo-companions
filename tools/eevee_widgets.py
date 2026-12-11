@@ -225,9 +225,21 @@ def expand_widgets(source):
     for tab in groups["field"] + groups["battle"]:
         page_id = tab["page"]
         actions[f"open_{page_id}"] = {"kind": "page", "page": page_id}
+    party = manifest.pop("party_widgets", {})
     for page in manifest["pages"]:
         widgets = []
+        source_widgets = []
         for widget in page["widgets"]:
+            component = widget.get("component")
+            if component == "party_cards":
+                source_widgets.extend(deepcopy(party["cards"]))
+            elif component == "party_details":
+                for detail in deepcopy(party["details"]):
+                    if not detail.pop("field_only", False) or not widget.get("battle"):
+                        source_widgets.append(detail)
+            else:
+                source_widgets.append(widget)
+        for widget in source_widgets:
             component = widget.get("component")
             if component == "navigation":
                 widgets.extend(navigation(page["id"], widget, groups[widget.get("group", "field")],
