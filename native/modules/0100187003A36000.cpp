@@ -63,14 +63,9 @@ struct State {
     bool ready{};
     size_t battle_member{};
     EdenDsmodHostExtensions battle_mailbox{};
-    uint32_t battle_poll{};
-    Clock::time_point battle_last_poll{};
-    bool battle_command_ready{};
     bool in_battle{};
     int field_return_page{5};
     eevee::CommandChannel commands;
-    uint32_t battle_submenu{};
-    Clock::time_point battle_submenu_until{};
     bool battle_mailbox_logged{};
     uint32_t battle_skill_tick{};
     Clock::time_point battle_skill_last_tick{};
@@ -477,12 +472,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
                state.commands.Submit(state.battle_mailbox, eevee::CommandKind::BattleMove,
                                      state.battle_skill_tick, static_cast<uint8_t>(slot + 1));
     }
-    if (name == "battle_command") {
-        return state.in_battle && slot >= 1 && slot <= 3 && state.battle_command_ready &&
-               Clock::now() - state.battle_last_poll < std::chrono::milliseconds(150) &&
-               state.commands.Submit(state.battle_mailbox, eevee::CommandKind::BattleMenu,
-                                     state.battle_poll, static_cast<uint8_t>(slot));
-    }
     if (name == "battle_clear") {
         state.opponent_types = {-1, -1};
         return true;
@@ -851,54 +840,28 @@ uint64_t ResolveSkillPane(const EdenDsmodHostApi& host, uint64_t view) {
 
 void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::time_point now) {
     const auto& mailbox = state.battle_mailbox;
-    uint32_t poll{};
-    const bool attached = mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 0, &poll);
+    uint32_t scene{};
+    const bool attached = mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 188, &scene);
     if (!state.battle_mailbox_logged) {
         state.battle_mailbox_logged = true;
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, attached ? "Eevee Battle: guest mailbox attached"
                                                              : "Eevee Battle: guest mailbox unavailable");
     }
-    if (attached && poll != state.battle_poll) {
-        state.battle_poll = poll;
-        state.battle_last_poll = now;
-    }
-    const bool recent = attached && state.battle_last_poll != Clock::time_point{} &&
-                        now - state.battle_last_poll < std::chrono::milliseconds(150);
     const char* current_page = host.get_text ? host.get_text(host.userdata, "__page") : nullptr;
     const std::string_view page = current_page ? current_page : "";
     constexpr std::array battle_pages{"battle", "battle_fight", "battle_pokemon", "battle_item"};
     constexpr std::array field_pages{"party", "box", "pokedex", "bag", "map", "trainer", "exclusives"};
     const bool on_battle_page = page == "battle_matchups" ||
                                 std::ranges::find(battle_pages, page) != battle_pages.end();
-    uint32_t scene{};
-    const bool in_battle = attached && mailbox.load_u32(mailbox.userdata, 188, &scene) && scene;
+    const bool in_battle = attached && scene;
     if (in_battle != state.in_battle) {
         state.in_battle = in_battle;
-        state.battle_submenu = 0;
-        state.battle_submenu_until = {};
         if (in_battle) {
             const auto field = std::ranges::find(field_pages, page);
             state.field_return_page = field == field_pages.end() ? 5 : 5 + static_cast<int>(field - field_pages.begin());
         }
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, in_battle ? "Eevee Battle: showing battle tabs"
                                                             : "Eevee Battle: restoring field tabs");
-    }
-    uint8_t argument{};
-    if (state.commands.Poll(mailbox, eevee::CommandKind::BattleMenu, poll, recent, argument) ==
-        eevee::CommandResult::Accepted) {
-        state.battle_submenu = argument;
-        state.battle_submenu_until = now + std::chrono::seconds(30);
-        state.battle_command_ready = false;
-        state.battle_last_poll = {};
-        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Battle: submitted native command");
-    }
-    const bool ready = in_battle && recent && state.battle_last_poll != Clock::time_point{} && !state.commands.Pending();
-    if (!in_battle || ready)
-        state.battle_submenu = 0;
-    if (ready != state.battle_command_ready) {
-        state.battle_command_ready = ready;
-        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, ready ? "Eevee Battle: command menu accepting input"
-                                                          : "Eevee Battle: command menu closed");
     }
     uint32_t skill_tick{}, skill_phase{}, trainer{}, eligible{}, move_count{};
     const bool skill_attached = attached &&
@@ -914,14 +877,16 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const bool on_fight = page == "battle_fight";
     const bool fresh_skill = skill_attached && state.battle_skill_last_tick != Clock::time_point{} &&
                              now - state.battle_skill_last_tick < std::chrono::milliseconds(150);
-    const bool skill_open = in_battle && fresh_skill && state.battle_submenu == 1;
-    if (state.commands.Poll(mailbox, eevee::CommandKind::BattleMove, skill_tick, fresh_skill, argument) ==
-        eevee::CommandResult::Accepted) {
-        state.battle_submenu = 0;
+    const bool skill_open = in_battle && on_fight && fresh_skill;
+    uint8_t argument{};
+    const auto move_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleMove,
+                                                  skill_tick, skill_open, argument);
+    if (move_result == eevee::CommandResult::Accepted) {
+        state.battle_skill_last_tick = {};
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Fight: submitted native move choice");
     }
-    state.battle_skill_open = skill_open && state.battle_submenu == 1;
-    if (state.battle_skill_open && on_fight && mailbox.load_u64 && mailbox.store_u64) {
+    state.battle_skill_open = skill_open && move_result != eevee::CommandResult::Accepted;
+    if (state.battle_skill_open && mailbox.load_u64 && mailbox.store_u64) {
         uint64_t view{};
         if (mailbox.load_u64(mailbox.userdata, 32, &view) && view && view != state.battle_skill_view) {
             state.battle_skill_view = view;
@@ -935,15 +900,15 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.battle_skill_view = 0;
     }
     if (mailbox.store_u32)
-        mailbox.store_u32(mailbox.userdata, 92, state.battle_skill_open && on_fight ? skill_tick : 0);
+        mailbox.store_u32(mailbox.userdata, 92, state.battle_skill_open ? skill_tick : 0);
     int destination = 0;
-    if (in_battle && page != "battle_matchups" && page != battle_pages[state.battle_submenu])
-        destination = 1 + static_cast<int>(state.battle_submenu);
+    if (in_battle && !on_battle_page)
+        destination = 1;
     else if (!in_battle && on_battle_page)
         destination = state.field_return_page;
     host.publish_i64(host.userdata, "battle_tab_destination", destination);
     host.publish_text(host.userdata, "battle_fight_status", state.battle_skill_open
-        ? "Choose a move" : "Use the upper screen when the move menu appears.");
+        ? "Choose a move" : "Open the game's Fight menu to see live moves here.");
     state.battle_skill_usable = 0;
     if (state.battle_skill_open && mailbox.load_u64) {
         for (unsigned slot = 0; slot < move_count; ++slot) {
@@ -970,16 +935,6 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                 state.battle_skill_usable |= 1u << slot;
         }
     }
-    const bool back = state.battle_skill_open ||
-                      (attached && state.battle_submenu && now < state.battle_submenu_until);
-    host.publish_i64(host.userdata, "battle_command_ready", ready);
-    host.publish_i64(host.userdata, "battle_back_ready", back);
-    const char* status = attached ? "Waiting for the battle command menu" : "Battle controls unavailable";
-    if (ready)
-        status = "Choose a command";
-    if (back)
-        status = "Choose on the top screen or tap Back";
-    host.publish_text(host.userdata, "battle_controls_status", status);
 }
 
 void Sample(void* instance, const EdenDsmodHostApi* host) {

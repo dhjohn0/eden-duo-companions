@@ -31,19 +31,20 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
     top = 950
     widgets = [{"type": "rect", "rect": [0, top + 2, canvas_width, canvas_height - top - 2],
                 "bg": "#1D191C", "frame": 0}]
-    battle = component.get("group") == "battle"
-    first_center, last_center = (154, canvas_width - 154) if battle else (212, canvas_width - 118)
-    pitch = (last_center - first_center) // max(len(tabs) - 1, 1)
-    tab_width = min(312 if battle else 237, pitch + 55)
-    hit_width = pitch - 26 if battle else min(156, pitch - 26)
+    first_center, last_center = 212, canvas_width - 118
+    intervals = max(len(tabs) - 1, 1)
+    available_pitch = (last_center - first_center) // intervals
+    pitch = min(available_pitch, 182)
+    if pitch < available_pitch:
+        first_center = (canvas_width - (len(tabs) - 1) * pitch) // 2
+    tab_width = min(237, pitch + 55)
+    hit_width = min(156, pitch - 26)
     if tab_width < 100 or hit_width <= 0:
         raise ValueError("Too many navigation tabs for the Eevee footer")
 
     for index, tab in sorted(enumerate(tabs, 1), key=lambda entry: entry[1]["page"] == selected):
         target = tab["page"]
-        action = tab.get("action", f"open_{target}")
-        if battle and target == "battle" and page_id in {"battle_fight", "battle_pokemon", "battle_item"}:
-            action = "battle_back"
+        action = f"open_{target}"
         if leave:
             action = f"{page_id}_to_{target}"
             actions[action] = {"kind": "module", "action": leave["action"], "argument": index}

@@ -108,7 +108,7 @@ inline acnh::Image FolderTab(std::string_view source) {
         return {};
     const auto [fill, border] = *theme;
     constexpr unsigned page_width = 1240;
-    if (width < 100 || width > 312 || height < 70 || height > 120 ||
+    if (width < 100 || width > 240 || height < 70 || height > 120 ||
         (anchor && (anchor > page_width || anchor - 1 + width > page_width)))
         return {};
 
