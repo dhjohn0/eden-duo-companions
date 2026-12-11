@@ -333,13 +333,15 @@ inline acnh::Image MoveInfoPanel(std::string_view source) {
 
             MoveColor color;
             const float pp_bevel = std::abs(v - row_center) * (58.0f / 102.0f) * 0.78f;
+            // The label is centered at canvas x=491, or x=437 inside this image.
+            const float pp_distance = std::abs(u - 437.0f) + pp_bevel;
             if (edge < 2.5f)
                 color = palette.rim;
             else if (edge < 5.0f)
                 color = palette.border;
-            else if (u >= 380.0f + pp_bevel && u <= 528.0f - pp_bevel)
+            else if (pp_distance <= 91.0f)
                 color = palette.arrow;
-            else if (u >= 353.0f + pp_bevel && u <= 547.0f - pp_bevel)
+            else if (pp_distance <= 110.0f)
                 color = palette.bevel;
             else
                 color = v < row_center ? palette.light : palette.shadow;
