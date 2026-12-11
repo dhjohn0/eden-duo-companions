@@ -65,6 +65,8 @@ struct State {
     uint32_t battle_poll{};
     Clock::time_point battle_last_poll{};
     bool battle_command_ready{};
+    bool battle_mailbox_logged{};
+    bool battle_reader_logged{};
     std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
     Popup popup{Popup::Closed};
@@ -790,6 +792,17 @@ void PublishBattle(State& state, const EdenDsmodHostApi& host) {
 
 void ObserveBattleCommands(State& state, const EdenDsmodHostApi& host, Clock::time_point now) {
     const auto& mailbox = state.battle_mailbox;
+    uint32_t reads{};
+    const bool attached = mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 4, &reads);
+    if (!state.battle_mailbox_logged) {
+        state.battle_mailbox_logged = true;
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, attached ? "Eevee Battle: guest mailbox attached"
+                                                             : "Eevee Battle: guest mailbox unavailable");
+    }
+    if (attached && reads && !state.battle_reader_logged) {
+        state.battle_reader_logged = true;
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Battle: native command reader ran");
+    }
     uint32_t poll{};
     if (mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 0, &poll) && poll != state.battle_poll) {
         state.battle_poll = poll;

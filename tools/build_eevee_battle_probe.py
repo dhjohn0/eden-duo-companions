@@ -32,7 +32,7 @@ def make_plan(main, code):
     # The helper has three external references. Check the instruction templates
     # before passing their offsets to the load-plan relocator.
     words = struct.unpack(f"<{len(code) // 4}I", code)
-    if len(words) != 10 or (words[1], words[2], words[-1]) != (0x90000009, 0x91000129, 0x14000000):
+    if len(words) != 13 or (words[1], words[2], words[-1]) != (0x90000009, 0x91000129, 0x14000000):
         raise ValueError("Unexpected helper instruction layout")
     return {
         "title_id": TITLE, "build_id": build, "module": "main", "format": 2,

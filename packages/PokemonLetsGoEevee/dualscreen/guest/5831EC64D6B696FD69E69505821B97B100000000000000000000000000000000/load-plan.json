@@ -38,7 +38,7 @@
     }
   ],
   "guest_code": {
-    "bytes": "e92bbfa90900009029010091080040b9880000352a0140b94a0500112afd9f88e92bc1a800000014",
+    "bytes": "e92bbfa909000090290100912a0540b94a0500112a0500b9080040b9880000352a0140b94a0500112afd9f88e92bc1a800000014",
     "relocations": [
       {
         "offset": 4,
@@ -53,7 +53,7 @@
         "addend": 0
       },
       {
-        "offset": 36,
+        "offset": 48,
         "kind": "aarch64_branch26",
         "target": "main",
         "addend": 11213272
