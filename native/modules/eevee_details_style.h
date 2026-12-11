@@ -337,39 +337,68 @@ inline acnh::Image MoveCategoryIcon(unsigned category) {
 
 inline constexpr std::string_view MoveRowPrefix = "module:eevee-details:move-row:";
 
-inline acnh::Image DetailsMoveRow(std::string_view source) {
-    unsigned type{};
-    const auto [end, error] = std::from_chars(source.data(), source.data() + source.size(), type);
-    if (error != std::errc{} || end != source.data() + source.size())
-        return {};
-    if (type >= 18)
-        return {};
-    const auto palette = MoveColors(type);
-    acnh::Image image(500, 58);
+inline constexpr std::string_view MoveCardPrefix = "module:eevee-details:move-card:";
+
+inline acnh::Image RenderMoveCard(unsigned type, int width, int height, int header_height,
+                                  bool usable, bool empty = false) {
+    const auto palette = MoveColors(type < 18 ? type : 0);
+    const float header_center = header_height / 2.0f;
+    const float radius = height == header_height ? 10.0f : 20.0f;
+    acnh::Image image(width, height);
     for (int y = 0; y < image.h; ++y) {
         for (int x = 0; x < image.w; ++x) {
             const float u = x + 0.5f, v = y + 0.5f;
-            const float dx = u - std::clamp(u, 10.0f, 490.0f);
-            const float dy = v - std::clamp(v, 10.0f, 48.0f);
-            const float edge = 10.0f - std::hypot(dx, dy);
-            const float bevel = std::abs(v - 29.0f) * 0.78f;
+            const float edge = MoveBoxDistance(u, v, 0, 0, width, height, radius);
+            if (edge <= -0.5f)
+                continue;
+            const float bevel = std::abs(v - header_center) * 0.78f;
             MoveColor color;
-            if (edge < 2.5f)
+            if (empty)
+                color = edge < 2.5f ? MoveColor{118, 100, 113} : MoveColor{73, 61, 70};
+            else if (edge < 2.5f)
                 color = palette.rim;
             else if (edge < 5.0f)
                 color = palette.border;
-            else if (u >= 380.0f + bevel)
+            else if (v >= header_height)
+                color = y < header_height + 2 ? palette.rim : palette.light;
+            else if (u >= width - 120.0f + bevel)
                 color = palette.arrow;
-            else if (u >= 353.0f + bevel)
+            else if (u >= width - 147.0f + bevel)
                 color = palette.bevel;
             else
-                color = y < 29 ? palette.light : palette.shadow;
+                color = v < header_center ? palette.light : palette.shadow;
+            if (!usable && !empty) {
+                for (auto& channel : color)
+                    channel = static_cast<uint8_t>(std::lerp(float(channel), 128.0f, 0.26f));
+            }
             auto* pixel = image.At(x, y);
             std::copy(color.begin(), color.end(), pixel);
             pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
         }
     }
     return image;
+}
+
+inline acnh::Image DetailsMoveRow(std::string_view source) {
+    unsigned type{};
+    const auto [end, error] = std::from_chars(source.data(), source.data() + source.size(), type);
+    if (error != std::errc{} || end != source.data() + source.size() || type >= 18)
+        return {};
+    return RenderMoveCard(type, 500, 58, 58, true);
+}
+
+inline acnh::Image FightMoveCard(std::string_view source) {
+    if (source == "empty")
+        return RenderMoveCard(0, 560, 368, 76, false, true);
+    if (source.size() < 3 || source[source.size() - 2] != ',' ||
+        (source.back() != '0' && source.back() != '1'))
+        return {};
+    unsigned type{};
+    const auto separator = source.data() + source.size() - 2;
+    const auto [end, error] = std::from_chars(source.data(), separator, type);
+    if (error != std::errc{} || end != separator || type > 18)
+        return {};
+    return RenderMoveCard(type, 560, 368, 76, source.back() == '1');
 }
 
 } // namespace eevee

@@ -157,15 +157,17 @@ def move_details(component):
             rect = [x, y, width, height]
             usable = bind("usable")
             widgets.extend([
-                {"type": "rect", "rect": rect, "bg": "#493D46", "frame": 0},
-                {"type": "rect", "rect": rect, "bg": "#D7C7CF", "frame": 0,
+                {"type": "image", "rect": rect, "src": "module:eevee-details:move-card:empty",
+                 "hide_bind": visible},
+                {"type": "image", "rect": rect, "src_bind": bind("card"), "src_hold": False,
                  "need_bind": visible},
-                {"type": "rect", "rect": rect, "bg": "#F5DEE7", "frame": 0,
-                 "need_bind": usable},
-                label([x + 20, y + 16, width - 206, 0], 6, bind_text=bind("name")),
-                label([x + width - 168, y + 23, 148, 0], 4, bind_text=bind("pp")),
+                {"type": "image", "rect": [x + 13, y + 13, 50, 50], "src_bind": bind("type_icon"),
+                 "src_hold": False, "need_bind": visible},
+                label([x + 70, y + 22, width - 238, 0], 6, bind_text=bind("name")),
+                {**label([x + width - 58, y + 27, 100, 0], 4, bind_text=bind("pp")),
+                 "align": "center", "color": "#F3F8EE"},
             ])
-            body_x, body_y, body_width = x + 20, y + 76, width - 40
+            body_x, body_y, body_width = x + 20, y + 91, width - 40
             animation = {}
         else:
             body_x, body_y, body_width = x, y, width
