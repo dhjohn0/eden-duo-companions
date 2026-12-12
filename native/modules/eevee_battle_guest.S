@@ -637,17 +637,38 @@ eevee_catch_menu:
     cmp w11, #4
     b.hi .Lcatch_menu_resume
     str x12, [x9, #3856]
+    str wzr, [x9, #3892]
     mov w10, #1
     str w10, [x9, #3864]
     str wzr, [x9, #3844]
-    stp x19, xzr, [sp, #-16]!
+    stp x9, xzr, [sp, #-32]!
     mov w8, #1
-    str w8, [sp, #8]
-    mov x0, sp
+    stp x19, x8, [sp, #16]
+    add x0, sp, #16
     bl eevee_native_catch_choice
-    add sp, sp, #16
+    ldr x9, [sp], #32
 .Lcatch_menu_resume:
     ldr w8, [x19, #0x44]
+    // Only an item request can arm this observation. Phase four waits for
+    // the native menu to close, then the original update clears it.
+    ldr x10, [x9, #3856]
+    ldr x11, [x9, #3872]
+    orr x10, x10, x11
+    cbz x10, .Lcatch_menu_continue
+    ldr w10, [x9, #3892]
+    cmp w8, #4
+    b.ne .Lcatch_menu_closed
+    cbnz w10, .Lcatch_menu_continue
+    mov w10, #1
+    str w10, [x9, #3892]
+    b .Lcatch_menu_continue
+.Lcatch_menu_closed:
+    cbnz w8, .Lcatch_menu_continue
+    cmp w10, #1
+    b.ne .Lcatch_menu_continue
+    mov w10, #2
+    str w10, [x9, #3892]
+.Lcatch_menu_continue:
     b eevee_catch_menu_resume
 
 // The catch state has reached the native Bag command. Complete the selection
@@ -715,6 +736,10 @@ eevee_catch_bag_tick:
     cmp x0, x10
     b.ne .Lcatch_bag_tick_resume
     cbz x10, .Lcatch_bag_tick_resume
+    ldr w11, [x9, #3892]
+    cmp w11, #2
+    b.eq .Lcatch_bag_complete
+    // Keep the bounded wait for views that skip the closing phase.
     ldr w11, [x9, #3888]
     subs w11, w11, #1
     str w11, [x9, #3888]
@@ -1012,7 +1037,7 @@ eevee_escape_transfer_result:
 
 .Luse_candy:
     // The native candy routines only read these four table fields and
-    // the packed inventory word. Recompute the cost with the live PokÃ©mon.
+    // the packed inventory word. Recompute the cost with the live Pokémon.
     sub sp, sp, #0x190
     add x8, x22, #512
     ldrh w9, [x8]
@@ -1470,7 +1495,7 @@ eevee_battle_item_setup:
     lsr w8, w8, w11
     tbnz w8, #0, .Lbattle_item_done
 
-    // Use the battle Bag's freshly built PokÃ©mon copy for native eligibility.
+    // Use the battle Bag's freshly built Pokémon copy for native eligibility.
     ldr x0, [x19, #0x200]
     cbz x0, .Lbattle_item_done
     ldr x8, [x0]
