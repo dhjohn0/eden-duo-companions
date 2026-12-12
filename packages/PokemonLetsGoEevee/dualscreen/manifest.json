@@ -60,7 +60,7 @@
   "actions": {
     "catch_use": {"kind": "module", "action": "catch_menu", "argument": 0, "enabled_bind": "catch_menu_ready"},
     "catch_bag": {"kind": "module", "action": "catch_menu", "argument": 1, "enabled_bind": "catch_menu_ready"},
-    "catch_run": {"kind": "module", "action": "catch_menu", "argument": 3, "enabled_bind": "catch_menu_ready"},
+    "catch_run": {"kind": "module", "action": "catch_menu", "argument": 2, "enabled_bind": "catch_menu_ready"},
     "battle_choose_move_0": {"kind": "module", "action": "battle_choose_move", "argument": 0, "enabled_bind": "battle_fight_usable_0"},
     "battle_choose_move_1": {"kind": "module", "action": "battle_choose_move", "argument": 1, "enabled_bind": "battle_fight_usable_1"},
     "battle_choose_move_2": {"kind": "module", "action": "battle_choose_move", "argument": 2, "enabled_bind": "battle_fight_usable_2"},
