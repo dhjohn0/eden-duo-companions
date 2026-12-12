@@ -570,8 +570,11 @@ eevee_catch_menu:
     ldr x10, [x19, #0x18]
     cbz x10, .Lcatch_menu_resume
     ldr w10, [x10, #8]
-    cmp w10, #0x40
-    b.ne .Lcatch_menu_resume
+    // The view settles from 0x40 to 0x41 after the menu animation.
+    // A zero status is a native selection awaiting consumption.
+    sub w10, w10, #0x40
+    cmp w10, #1
+    b.hi .Lcatch_menu_resume
     mov w10, #1
     str w10, [x9, #3844]
     add x10, x9, #8
