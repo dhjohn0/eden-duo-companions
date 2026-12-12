@@ -600,14 +600,23 @@ eevee_escape_transfer_result:
     b.ne .Litem_failed
     ldr w10, [x22, #360]
     cmp w23, #0xff
-    b.ne .Lmedicine_slot
+    b.ne .Lparty_item_slot
     cmp w10, #0xb38
     b.lo .Litem_failed
     cmp w10, #0xd8c
     b.hi .Litem_failed
     b .Lcheck_item_word
-.Lmedicine_slot:
-    cmp w10, #236
+.Lparty_item_slot:
+    // Medicine, Candy Jar, Power-Up Pocket, and General.
+    cmp w10, #0xec
+    b.ls .Lcheck_item_word
+    cmp w10, #0x2a0
+    b.lo .Litem_failed
+    cmp w10, #0x814
+    b.ls .Lcheck_item_word
+    cmp w10, #0xb38
+    b.lo .Litem_failed
+    cmp w10, #0xd8c
     b.hi .Litem_failed
 .Lcheck_item_word:
     tst w10, #3
@@ -654,6 +663,10 @@ eevee_escape_transfer_result:
 
     mov w11, #4
     str w11, [x22, #396]
+    ldr w8, [x22, #360]
+    sub w8, w8, #0x2a0
+    cmp w8, #0x31c
+    b.ls .Luse_candy
     mov x0, sp
     mov w1, w21
     bl eevee_native_item_construct
@@ -670,11 +683,53 @@ eevee_escape_transfer_result:
     mov w3, wzr
     bl eevee_native_item_apply
     tbz w0, #0, .Litem_failed
+    mov w2, #1
+    b .Lconsume_party_item
+
+.Luse_candy:
+    // The native candy routines only read these four table fields and
+    // the packed inventory word. Recompute the cost with the live Pokémon.
+    sub sp, sp, #0x190
+    add x8, x22, #456
+    ldrh w9, [x8]
+    ldrh w10, [x8, #2]
+    str w9, [sp, #0x170]
+    str w10, [sp, #0x174]
+    add x8, x8, #4
+    add x9, x8, w9, uxtw #4
+    stp x8, x9, [sp, #0x178]
+    ldr w8, [x22, #364]
+    str w8, [sp]
+    mov x0, sp
+    mov x1, x20
+    mov x2, sp
+    bl eevee_native_candy_can_use
+    cbnz w0, .Lcandy_failed
+    mov x0, sp
+    mov x1, x20
+    mov w2, w21
+    bl eevee_native_candy_cost
+    str w0, [sp, #4]
+    mov w11, #5
+    str w11, [x22, #396]
+    mov x0, sp
+    mov x1, x20
+    mov x2, sp
+    bl eevee_native_candy_apply
+    tbz w0, #0, .Lcandy_failed
+    ldr w2, [sp, #4]
+    add sp, sp, #0x190
+    b .Lconsume_party_item
+.Lcandy_failed:
+    add sp, sp, #0x190
+    b .Litem_failed
+
+.Lconsume_party_item:
+    str w2, [x22, #448]
     mov x0, x19
     mov w1, w21
     mov w11, #6
     str w11, [x22, #396]
-    mov w2, #1
     bl eevee_native_item_consume
     tbz w0, #0, .Litem_failed
 

@@ -31,9 +31,9 @@ struct BagItem {
     uint32_t packed{};
 };
 
-struct BagMedicine {
+struct PartyItemEffect {
     unsigned cures{}, heal{};
-    bool revive{};
+    bool revive{}, restore_all_pp{};
 
     bool CuresStatus(unsigned status) const {
         // The party record stores a single persistent condition, not a bitmask.
@@ -55,20 +55,58 @@ struct BagMedicine {
     }
 };
 
-inline BagMedicine ReadBagMedicine(const EdenDsmodHostApi& host, unsigned item) {
+inline PartyItemEffect ReadPartyItemEffect(const EdenDsmodHostApi& host, unsigned item) {
     char path[50];
     std::snprintf(path, sizeof(path), "romfs:/bin/pokelib/item/item%03u.dat", item);
     const auto data = ReadDetailsFile(host, path, 36);
     if (data.size() != 36 || data[10] != 1 || data[12] != 1)
         return {};
-    // Read only single-target HP and status medicine. Other field effects use
-    // their own game flows (move targets, evolutions, stat changes, and so on).
+    // Single-Pokémon recovery. The PP-all flag does not need a move slot.
     const auto flags = ReadLittleEndian<uint32_t>(data, 16);
     const auto secondary = ReadLittleEndian<uint16_t>(data, 20);
-    if ((flags & ~0x13fu) || (secondary & ~0x400u) || data[22])
+    if ((flags & ~0x13fu) || (secondary & ~0x600u) || data[22])
         return {};
     const bool revive = (flags & 0x100) != 0;
-    return {flags & 0x1f, revive || (secondary & 0x400) ? data[29] : 0u, revive};
+    return {flags & 0x1f, revive || (secondary & 0x400) ? data[29] : 0u, revive, bool(secondary & 0x200u)};
+}
+
+inline constexpr size_t CandyBagPocket = 3;
+inline constexpr size_t CandyRowSize = 16;
+inline constexpr size_t CandyTableSize = 3172;
+inline constexpr unsigned CandyTableMailbox = 456;
+inline constexpr unsigned ItemSpentMailbox = 448;
+
+inline unsigned CandyCost(std::span<const uint8_t> table, unsigned id, unsigned species,
+                          unsigned level, const std::array<unsigned, 6>& awakening) {
+    if (table.size() != CandyTableSize)
+        return 0;
+    const auto rows = ReadLittleEndian<uint16_t>(table, 0);
+    const auto cap = ReadLittleEndian<uint16_t>(table, 2);
+    const size_t costs = 4 + size_t(rows) * CandyRowSize;
+    if (cap != 200 || costs + cap * 8 != table.size())
+        return 0;
+    for (size_t row = 4; row < costs; row += CandyRowSize) {
+        if (ReadLittleEndian<uint16_t>(table, row) != id)
+            continue;
+        const unsigned tier = table[row + 2];
+        if (tier < 1 || tier > 4 || level < table[row + 3])
+            return 0;
+        bool matches = ReadLittleEndian<uint16_t>(table, row + 8) == 0xffff;
+        for (size_t offset = 8; offset < CandyRowSize; offset += 2)
+            matches |= ReadLittleEndian<uint16_t>(table, row + offset) == species;
+        if (!matches)
+            return 0;
+        unsigned total = 0, stats = 0;
+        for (size_t stat = 0; stat < awakening.size(); ++stat) {
+            if (!(table[row + 4] & (1u << stat)) || awakening[stat] >= cap)
+                continue;
+            total += ReadLittleEndian<uint16_t>(table, costs + awakening[stat] * 8 + (tier - 1) * 2);
+            ++stats;
+        }
+        const auto cost = stats ? total / stats : 0;
+        return cost < 1000 ? cost : 0;
+    }
+    return 0;
 }
 
 enum class BagFieldUse { None, Repel, Lure, EscapeRope, ExpShare };
@@ -93,8 +131,9 @@ enum class BagAction { Closed, Menu, Swap, Use, UseField };
 struct LiveBag {
     std::array<std::vector<BagItem>, BagPockets.size()> pockets;
     std::vector<std::string> names;
-    std::array<BagMedicine, 1058> medicine{};
-    std::array<bool, 1058> medicine_read{};
+    std::array<PartyItemEffect, 1058> party_items{};
+    std::array<bool, 1058> party_items_read{};
+    std::vector<uint8_t> candy_table;
     uint64_t inventory{};
     BagItem source{}, destination{};
     size_t selected{}, source_row{};
@@ -138,6 +177,8 @@ inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t o
     if (!bag.ready)
         return;
     bag.inventory = medicine;
+    if (bag.candy_table.empty())
+        bag.candy_table = ReadDetailsFile(host, "romfs:/bin/app/heart_data/heart_data.bin", CandyTableSize);
     if (bag.names.empty()) {
         const auto names = ReadDetailsFile(host, "romfs:/bin/message/English/common/itemname.dat");
         if (!names.empty())
@@ -157,9 +198,9 @@ inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t o
             if (pocket == GeneralBagPocket && !IsGeneralBagItem(id))
                 continue;
             items.push_back({id, count, address, packed});
-            if (pocket == 0 && !bag.medicine_read[id]) {
-                bag.medicine[id] = ReadBagMedicine(host, id);
-                bag.medicine_read[id] = true;
+            if ((pocket == 0 || pocket == 2 || pocket == GeneralBagPocket) && !bag.party_items_read[id]) {
+                bag.party_items[id] = ReadPartyItemEffect(host, id);
+                bag.party_items_read[id] = true;
             }
         }
     }

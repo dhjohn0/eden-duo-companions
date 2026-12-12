@@ -46,6 +46,7 @@ struct Member {
     std::array<char, 49> name{};
     std::array<char, 24> icon{};
     std::array<unsigned, 4> moves{}, move_pp{}, move_pp_ups{};
+    std::array<unsigned, 6> awakening{};
     uint32_t record_seed{};
     uint32_t status{};
     unsigned combat_power{};
@@ -316,6 +317,10 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
         member.gender = (record[0x1D] >> 1) & 3;
         member.level = level;
         member.nature = record[0x1C];
+        // The game's stat order puts Speed after Special Attack and Special Defense.
+        constexpr std::array<size_t, 6> awakening_offsets{0x24, 0x25, 0x26, 0x28, 0x29, 0x27};
+        for (size_t i = 0; i < awakening_offsets.size(); ++i)
+            member.awakening[i] = record[awakening_offsets[i]];
         member.ball = record[0xDC];
         member.trainer_id = eevee::ReadLittleEndian<uint32_t>(record, 0x0C) % 1000000;
         member.combat_power = Read16(record.data() + 0xFE);
@@ -476,8 +481,26 @@ bool BagTargetAvailable(const State& state, size_t slot) {
     if (!state.ready || !state.bag.source.id)
         return false;
     const auto& pokemon = state.party[slot];
-    const auto& effect = state.bag.medicine[state.bag.source.id];
-    return pokemon.address && effect.CanUse(pokemon.hp, pokemon.max_hp, pokemon.status);
+    if (!pokemon.address)
+        return false;
+    const auto& bag = state.bag;
+    if (bag.selected == eevee::CandyBagPocket) {
+        const auto cost = eevee::CandyCost(bag.candy_table, bag.source.id, pokemon.species,
+                                           pokemon.level, pokemon.awakening);
+        return cost && cost <= bag.source.count;
+    }
+    const auto& effect = bag.party_items[bag.source.id];
+    if (effect.CanUse(pokemon.hp, pokemon.max_hp, pokemon.status))
+        return true;
+    if (effect.restore_all_pp) {
+        for (size_t i = 0; i < pokemon.moves.size(); ++i) {
+            const auto move = eevee::MoveData(state.detail_text.move_data, pokemon.moves[i]);
+            if (pokemon.moves[i] && !move.empty() &&
+                pokemon.move_pp[i] < move[5] * (5 + std::min(pokemon.move_pp_ups[i], 3u)) / 5)
+                return true;
+        }
+    }
+    return false;
 }
 
 bool BagUseAvailable(const State& state) {
@@ -520,7 +543,20 @@ bool SwapBagItems(State& state, const EdenDsmodHostApi& host) {
     return state.writer.write_batch(state.writer.userdata, ops.data(), count);
 }
 
-void FinishBagAction(State& state, const EdenDsmodHostApi& host, bool applied) {
+bool SendCandyTable(const State& state) {
+    const auto& mailbox = state.battle_mailbox;
+    const auto& table = state.bag.candy_table;
+    if (table.size() != eevee::CandyTableSize)
+        return false;
+    for (size_t offset = 0; offset < table.size(); offset += sizeof(uint32_t)) {
+        if (!mailbox.store_u32(mailbox.userdata, eevee::CandyTableMailbox + offset,
+                               eevee::ReadLittleEndian<uint32_t>(table, offset)))
+            return false;
+    }
+    return true;
+}
+
+void FinishBagAction(State& state, const EdenDsmodHostApi& host, bool applied, unsigned spent = 1) {
     auto& bag = state.bag;
     const bool use = bag.action == eevee::BagAction::Use;
     const auto previous = bag.source;
@@ -531,10 +567,12 @@ void FinishBagAction(State& state, const EdenDsmodHostApi& host, bool applied) {
         state.ready = ReadParty(state, host);
         const auto* remaining = bag.ready ? bag.Find(previous.id) : nullptr;
         if (remaining && remaining->offset == previous.offset &&
-            remaining->count + 1 == previous.count && BagUseAvailable(state)) {
+            remaining->count + spent == previous.count) {
             bag.source = *remaining;
-            bag.ClearTarget();
-            return;
+            if (BagUseAvailable(state)) {
+                bag.ClearTarget();
+                return;
+            }
         }
     }
     bag.Close();
@@ -1328,8 +1366,12 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         const auto player = ResolvePlayer(*host);
         const auto owner = player ? ReadPointer(*host, player + PlayerStorageOwnerOffset) : 0;
         eevee::SampleLiveMap(state.map, *host, player, owner);
-        if (bag_open)
+        if (bag_open) {
             eevee::SampleLiveBag(state.bag, *host, owner);
+            if (state.detail_text.move_data.empty())
+                state.detail_text.move_data =
+                    eevee::ReadDetailsFile(*host, "romfs:/bin/pokelib/waza/waza_data.bin");
+        }
         if (state.ready && !state.logged) {
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee Party: sampled live party");
             state.logged = true;
@@ -1502,14 +1544,18 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                 "Eevee Bag: an effect of this type is already active",
                 "Eevee Bag: native Escape Rope eligibility rejected this location",
                 "Eevee Bag: Exp. Share was turned off",
+                "Eevee Bag: the native map transfer could not start",
             };
             host->log(host->userdata, applied ? EDEN_DSMOD_LOG_INFO : EDEN_DSMOD_LOG_WARNING,
                 applied ? (argument == NoPartyTarget ? "Eevee Bag: applied native field item" :
-                                              "Eevee Bag: applied and consumed native medicine") :
+                                              "Eevee Bag: applied and consumed native party item") :
                 failures[std::min<size_t>(phase, std::size(failures) - 1)]);
             if (bag.target >= 0 || field_item) {
                 const auto field_use = eevee::FieldUseFor(bag.source.id);
-                FinishBagAction(state, *host, applied);
+                uint32_t spent{};
+                if (applied && !field_item)
+                    mailbox.load_u32(mailbox.userdata, eevee::ItemSpentMailbox, &spent);
+                FinishBagAction(state, *host, applied, spent);
                 if (field_item) {
                     if (applied) {
                         switch (field_use) {
@@ -1557,6 +1603,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             item->offset != bag.source.offset ||
             (field_item ? !BagUseAvailable(state) : !BagTargetAvailable(state, bag.target)) ||
             !mailbox.store_u32 || !mailbox.store_u64 ||
+            (bag.selected == eevee::CandyBagPocket && !SendCandyTable(state)) ||
             !mailbox.store_u32(mailbox.userdata, 396, 0) ||
             !mailbox.store_u32(mailbox.userdata, 356, route) ||
             !mailbox.store_u32(mailbox.userdata, 360, item->offset) ||

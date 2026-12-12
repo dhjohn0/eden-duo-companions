@@ -61,6 +61,9 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_candy_cost": ((0xB03F00, 0xB03E40), "e803022a02bc40f9620100b4097041b929010034"),
+    "eevee_native_candy_can_use": ((0xB03F40, 0xB03E80), "f70f1cf8f65701a9f44f02a9fd7b03a9fdc30091"),
+    "eevee_native_candy_apply": ((0xB04080, 0xB03FC0), "f50f1df8f44f01a9fd7b02a9fd830091f50302aa"),
     "eevee_native_encounter_item_type": ((0x1C48E0, 0x1C4870), "08f4e3791f0500716b01005408f0e37909310151"),
     "eevee_native_encounter_item_apply": ((0x1C4870, 0x1C4800), "e8031f2a091980523f0c0e710c0100543f300171"),
     "eevee_native_escape_zone_type": ((0x24A670, 0x24A540), "ff4301d1f65702a9f44f03a9fd7b04a9fd030191"),
