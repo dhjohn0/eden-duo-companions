@@ -1194,29 +1194,36 @@ eevee_switch_commit:
     str x10, [x9, #256]
     b 1b
 
-// These checks run in the text renderer's manual page and end waits.
-// The native branch still checks whether game input is enabled for this text.
-.global eevee_message_page_input
-eevee_message_page_input:
-    stp x1, x30, [sp, #-16]!
-    mov x1, x20
+// The text renderer handles page breaks and some message endings. A field
+// message can also wait for confirmation in the script that closes it.
+.macro eevee_message_hook hook, owner, enabled, confirm, wait
+.global \hook
+\hook:
+    stp x1, x2, [sp, #-32]!
+    str x30, [sp, #16]
+    mov x1, \owner
+    \enabled
     bl .Lmessage_input
-    ldp x1, x30, [sp], #16
-    tbz w0, #0, .Lmessage_page_wait
-    b eevee_message_page_confirm
-.Lmessage_page_wait:
-    b eevee_message_page_wait
+    ldr x30, [sp, #16]
+    ldp x1, x2, [sp], #32
+    tbz w0, #0, 1f
+    b \confirm
+1:
+    b \wait
+.endm
 
-.global eevee_message_end_input
-eevee_message_end_input:
-    stp x1, x30, [sp, #-16]!
-    mov x1, x19
-    bl .Lmessage_input
-    ldp x1, x30, [sp], #16
-    tbz w0, #0, .Lmessage_end_wait
-    b eevee_message_end_confirm
-.Lmessage_end_wait:
-    b eevee_message_end_wait
+.macro eevee_renderer_message_enabled
+    ldrb w2, [x1, #0x17b]
+.endm
+
+.macro eevee_field_message_enabled
+    // This branch is reached only during the field script's manual wait.
+    mov w2, #1
+.endm
+
+eevee_message_hook eevee_message_page_input, x20, eevee_renderer_message_enabled, eevee_message_page_confirm, eevee_message_page_wait
+eevee_message_hook eevee_message_end_input, x19, eevee_renderer_message_enabled, eevee_message_end_confirm, eevee_message_end_wait
+eevee_message_hook eevee_field_message_close, x20, eevee_field_message_enabled, eevee_field_message_confirm, eevee_field_message_wait
 
 .Lmessage_input:
     stp x8, x9, [sp, #-32]!
@@ -1224,8 +1231,7 @@ eevee_message_end_input:
     adrp x8, eevee_mailbox
     add x8, x8, :lo12:eevee_mailbox
     add x10, x8, #468
-    ldrb w9, [x1, #0x17b]
-    cbz w9, .Lmessage_invalidate_owner
+    cbz w2, .Lmessage_invalidate_owner
     tbnz w0, #0, .Lmessage_invalidate_owner
     ldr x9, [x8, #480]
     eor x9, x9, x1
