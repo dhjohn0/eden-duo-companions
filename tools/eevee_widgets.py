@@ -444,7 +444,6 @@ def bag_target_selector(actions, canvas_width, canvas_height):
         actions[f"bag_target_{index}"] = {"kind": "module", "action": "bag_target", "argument": index}
 
     actions["bag_move_back"] = {"kind": "module", "action": "bag_move_back"}
-    actions["bag_teach"] = {"kind": "module", "action": "bag_teach"}
     for index in range(4):
         actions[f"bag_move_{index}"] = {"kind": "module", "action": "bag_move", "argument": index}
     move_sheet = "bag_choose_move"
@@ -454,6 +453,7 @@ def bag_target_selector(actions, canvas_width, canvas_height):
     move_top = 168
     move_height = canvas_height - move_top + 2
     move_panel = [0, move_top, canvas_width, move_height]
+    card_top, card_height, tm_gap = 254, 375, 20
     cards = {"columns": 2, "slots": 4, "bind": "bag_move", "show_header": True,
              "action": "bag_move", "show_empty": False, "anim": move_anim}
     return [
@@ -472,16 +472,11 @@ def bag_target_selector(actions, canvas_width, canvas_height):
          "bg": "#425F50", "color": "#425F50", "on_tap": "bag_move_back", **move_show},
         {"type": "image", "rect": [1160, 195, 26, 26], "src": "module:eevee-folder-close",
          "tint": TAB_TEXT, **move_show},
-        *move_details({**cards, "rect": [32, 254, 576, 375], "gap": 24}),
-        *move_details({**cards, "rect": [32, 254, 376, 375], "gap": 20, "bind": "bag_tm_current",
-                       "id_prefix": "bag_tm_replace"}),
-        {"type": "label", "rect": [824, 274, 378, 0], "text_scale": 5, "color": TAB_TEXT,
-         "text": "New move", "need_bind": "bag_move_tm", "anim": move_anim},
-        *move_details({"rect": [824, 329, 384, 375], "bind": "bag_new_move", "show_header": True,
-                       "show_empty": False, "anim": move_anim}),
-        {"type": "button", "rect": [824, 730, 384, 75], "text": "Teach", "text_scale": 5,
-         "bg": "#425F50", "color": TAB_TEXT, "on_tap": "bag_teach",
-         "need_bind": "bag_tm_teach", "anim": move_anim},
+        *move_details({**cards, "rect": [32, card_top, 576, card_height], "gap": 24}),
+        *move_details({**cards, "rect": [32, card_top, 376, card_height], "gap": tm_gap,
+                       "bind": "bag_tm_current", "id_prefix": "bag_tm_replace"}),
+        *move_details({"rect": [824, card_top, 384, 2 * card_height + tm_gap], "bind": "bag_new_move",
+                       "show_header": True, "show_empty": False, "anim": move_anim}),
         {"type": "rect", "rect": [0, 0, canvas_width, canvas_height], "bg": "#560C1511",
          "color": TRANSPARENT, "frame": 0, "on_tap": "bag_close", "input_block": True,
          "need_bind": visible, "anim": {"bind": visible, "from": "fade", "ms": 230}},

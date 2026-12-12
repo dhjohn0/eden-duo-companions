@@ -349,7 +349,8 @@ inline constexpr std::string_view MoveRowPrefix = "module:eevee-details:move-row
 inline constexpr std::string_view MoveCardPrefix = "module:eevee-details:move-card:";
 
 inline acnh::Image RenderMoveCard(unsigned type, int width, int height, int header_height,
-                                  bool usable, bool empty = false, bool bevel_end = true) {
+                                  bool usable, bool empty = false, bool bevel_end = true,
+                                  bool incoming = false) {
     const auto palette = MoveColors(type < 18 ? type : 0);
     const float header_center = header_height / 2.0f;
     const float radius = height == header_height ? 10.0f : 20.0f;
@@ -364,6 +365,8 @@ inline acnh::Image RenderMoveCard(unsigned type, int width, int height, int head
             MoveColor color;
             if (empty)
                 color = edge < 2.5f ? MoveColor{118, 100, 113} : MoveColor{73, 61, 70};
+            else if (incoming && edge < 7.0f)
+                color = edge < 2.5f ? MoveColor{255, 211, 118} : MoveColor{240, 161, 48};
             else if (edge < 2.5f)
                 color = palette.rim;
             else if (edge < 5.0f)
@@ -434,6 +437,10 @@ inline acnh::Image DetailsMoveRow(std::string_view source) {
 inline acnh::Image FightMoveCard(std::string_view source) {
     if (source == "empty")
         return RenderMoveCard(0, 560, 368, 76, false, true);
+    constexpr std::string_view incoming_prefix = "incoming:";
+    const bool incoming = source.starts_with(incoming_prefix);
+    if (incoming)
+        source.remove_prefix(incoming_prefix.size());
     if (source.size() < 3 || source[source.size() - 2] != ',' ||
         (source.back() != '0' && source.back() != '1'))
         return {};
@@ -442,6 +449,8 @@ inline acnh::Image FightMoveCard(std::string_view source) {
     const auto [end, error] = std::from_chars(source.data(), separator, type);
     if (error != std::errc{} || end != separator || type > 18)
         return {};
+    if (incoming)
+        return RenderMoveCard(type, 560, 1123, 110, true, false, true, true);
     return RenderMoveCard(type, 560, 368, 76, source.back() == '1');
 }
 
