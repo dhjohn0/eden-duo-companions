@@ -57,6 +57,13 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_profile_update": ((0x96DA70, 0x96D9B0), "f30f1ef8fd7b01a9fd430091f30300aa684e42b9"),
+    "eevee_native_alt_profile_update": ((0x96EEC0, 0x96EE00), "f30f1ef8fd7b01a9fd430091f30300aa684e42b9"),
+    "eevee_native_profile_refresh": ((0x96CD60, 0x96CCA0), "ff4306d1e89300fdfc6f13a9fa6714a9f85f15a9"),
+    "eevee_native_alt_profile_refresh": ((0x96F160, 0x96F0A0), "ffc305d1e88b00fdfc8f00f9fa6712a9f85f13a9"),
+    "eevee_native_summary_layout": ((0x126670, 0x126670), "f44fbea9fd7b01a9fd43009109a855a94a0109cb"),
+    "eevee_native_summary_layout_activate": ((0x3623C0, 0x362290), "f30f1ef8fd7b01a9fd430091f30300aa688a4139"),
+
     "eevee_native_summary_update": ((0x87C700, 0x87C5D0), "f30f1ef8fd7b01a9fd430091f30300aa684e42b9"),
 
     "eevee_native_item_construct": ((0x71C660, 0x71C530), "f44fbea9fd7b01a9fd430091f40300aa9f1e00f9"),
@@ -161,7 +168,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 14 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 16 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

@@ -296,12 +296,25 @@ eevee_summary_tick:
     ldr x8, [x8, #0xa0]
     adrp x9, eevee_native_summary_update
     add x9, x9, :lo12:eevee_native_summary_update
+    mov w10, #0
+    cmp x8, x9
+    b.eq .Lsummary_enter
+    adrp x9, eevee_native_profile_update
+    add x9, x9, :lo12:eevee_native_profile_update
+    mov w10, #1
+    cmp x8, x9
+    b.eq .Lsummary_enter
+    adrp x9, eevee_native_alt_profile_update
+    add x9, x9, :lo12:eevee_native_alt_profile_update
+    mov w10, #2
     cmp x8, x9
     b.ne .Lsummary_resume
+.Lsummary_enter:
     sub sp, sp, #80
     stp x0, x1, [sp]
     stp x20, x21, [sp, #16]
     stp x22, x30, [sp, #32]
+    mov w20, w10
     adrp x22, eevee_mailbox
     add x22, x22, :lo12:eevee_mailbox
     // Medicine works on the field summary's live party on every page.
@@ -313,9 +326,16 @@ eevee_summary_tick:
     ldr w11, [x19, #0x24c]
     cmn w11, #1
     b.ne 1f
-    ldr x11, [x19, #0x2d0]
+    mov w13, #0x2b0
+    mov w14, #0x2d0
+    cmp w20, #0
+    csel w13, w14, w13, eq
+    ldr x11, [x19, w13, uxtw]
     cbz x11, 1f
     ldr x11, [x19, #0x2e0]
+    b.eq .Lsummary_context
+    ldr x11, [x19, #0x2c0]
+.Lsummary_context:
     cbz x11, 1f
     ldr w13, [x11]
     cmp w13, #5
@@ -323,6 +343,7 @@ eevee_summary_tick:
     ldr x11, [x11, #0x20]
     cbz x11, 1f
     mov w12, #1
+    cbnz w20, 1f
     ldr x11, [x19, #0x60]
     cbz x11, 1f
     ldrb w11, [x11, #0x48]
@@ -342,23 +363,41 @@ eevee_summary_tick:
     mov w0, w9
     mov w1, #3
     bl .Luse_item
-    cbz x0, .Lsummary_swap
-    mov x21, x0
+    // Native profile and stats screens cache presentation data separately.
+    // Refresh the displayed slot once when this view becomes active.
     ldr x8, [x19, #0x2e0]
-    cbz x8, .Lsummary_swap
-    ldr w9, [x8]
+    cmp w20, #0
+    b.eq .Lsummary_dirty_slot
+    ldr x8, [x19, #0x2c0]
+.Lsummary_dirty_slot:
+    ldr w9, [x8, #0x30]
     cmp w9, #5
+    b.hi .Lsummary_swap
+    add x10, x22, #408
+    add x10, x10, w20, uxtw #2
+    ldr w11, [x10]
+    mov w12, #1
+    lsl w12, w12, w9
+    tst w11, w12
     b.eq .Lsummary_swap
-    ldr x0, [x8, #0x20]
-    cbz x0, .Lsummary_swap
-    ldr w1, [x8, #0x30]
-    ldr x8, [x0]
-    ldr x8, [x8, #0x50]
-    blr x8
-    cmp x0, x21
-    b.ne .Lsummary_swap
+    bic w11, w11, w12
+    str w11, [x10]
     mov x0, x19
+    cmp w20, #1
+    b.eq .Lrefresh_profile
+    b.hi .Lrefresh_alt_profile
     bl eevee_native_summary_refresh
+    b .Lfinish_summary_refresh
+.Lrefresh_profile:
+    bl eevee_native_profile_refresh
+    b .Lfinish_summary_refresh
+.Lrefresh_alt_profile:
+    bl eevee_native_alt_profile_refresh
+.Lfinish_summary_refresh:
+    mov x0, x19
+    mov w1, wzr
+    bl eevee_native_summary_layout
+    bl eevee_native_summary_layout_activate
 .Lsummary_swap:
     ldr w10, [x22, #172]
     cbz w10, 9f
@@ -585,6 +624,14 @@ eevee_field_update:
     lsl w9, w9, w23
     orr w8, w8, w9
     str w8, [x22, #380]
+    add x11, x22, #408
+    ldp w8, w10, [x11]
+    orr w8, w8, w9
+    orr w10, w10, w9
+    stp w8, w10, [x11]
+    ldr w8, [x22, #416]
+    orr w8, w8, w9
+    str w8, [x22, #416]
     add x8, x22, #16
     stlr x24, [x8]
     mov x0, x20
