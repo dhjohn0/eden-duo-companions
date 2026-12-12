@@ -15,7 +15,8 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
-    "eevee_catch_enter": (0x7D12B0, 0x7D1180, "ff8301d1f51b00f9f44f04a9fd7b05a9fd430191f30300aa", 0),
+    "eevee_catch_enter": (0x7D1590, 0x7D1460, "f30f1ef8fd7b01a9fd430091132841f9681240f9000540f901810091", 0),
+    "eevee_catch_exit": (0x7D15D0, 0x7D14A0, "f30f1ef8fd7b01a9fd430091082841f9002140f9080040f9", 0),
     "eevee_catch_menu": (0x7F01FC, 0x7F00CC, "f40300aa880a40b9880700359f0a40b99f0a40b9e00314aa", 0),
     "eevee_battle_item_setup": (0xAA7438, 0xAA7378, "600e40f9e00700f9800000b4088c44f8", 0),
     "eevee_save_frame_tick": (0x97A120, 0x97A060, "f30f1ef8fd7b01a9fd430091f30300aa680240f9084940f900013fd6689e40b91f050031", 0),
@@ -54,6 +55,7 @@ RELOCATIONS = {
 }
 RESUME = {
     "eevee_catch_enter_resume": "eevee_catch_enter",
+    "eevee_catch_exit_resume": "eevee_catch_exit",
     "eevee_catch_menu_resume": "eevee_catch_menu",
     "eevee_battle_item_setup_resume": "eevee_battle_item_setup",
     "eevee_save_frame_tick_resume": "eevee_save_frame_tick",

@@ -533,7 +533,24 @@ eevee_summary_stats_tick:
 .endm
 
 scene_hook eevee_battle_enter, 1
-scene_hook eevee_catch_enter, 2
+// The capture view has its own activation and teardown while the field
+// can keep ticking underneath it. Track that lifecycle independently.
+.macro capture_hook name, active
+.global \name
+\name:
+    stp x9, x10, [sp, #-16]!
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    mov w10, #\active
+    str w10, [x9, #3728]
+    str wzr, [x9, #3724]
+    ldp x9, x10, [sp], #16
+    str x19, [sp, #-0x20]!
+    b \name\()_resume
+.endm
+
+capture_hook eevee_catch_enter, 1
+capture_hook eevee_catch_exit, 0
 
 // The capture menu's event uses 0x40 for idle and zero for a native choice.
 // Continue through the game's normal choice dispatch, including Run confirmation.
@@ -553,9 +570,8 @@ eevee_catch_menu:
     cset w12, eq
     str w12, [x9, #3724]
     b.ne .Lcatch_menu_resume
-    ldr w12, [x9, #188]
-    cmp w12, #2
-    b.ne .Lcatch_menu_resume
+    ldr w12, [x9, #3728]
+    cbz w12, .Lcatch_menu_resume
     add x10, x9, #8
     ldar x12, [x10]
     and w8, w12, #0xffffff00

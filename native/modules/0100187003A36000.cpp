@@ -1340,9 +1340,13 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const bool on_battle_page = on_battle_party || page == "battle_matchups" ||
                                 std::ranges::find(battle_pages, page) != battle_pages.end();
     const bool in_battle = attached && scene == 1;
-    const bool in_catch = attached && scene == 2;
+    uint32_t capture_active{};
+    const bool in_catch = attached && mailbox.load_u32(mailbox.userdata, 3728, &capture_active) &&
+                          capture_active;
     if (in_catch != state.in_catch) {
         state.in_catch = in_catch;
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, in_catch ? "Eevee Catch: showing catch controls"
+                                                           : "Eevee Catch: restoring field tabs");
         state.catch_last_tick = {};
         state.bag.Close();
         state.popup = Popup::Closed;
