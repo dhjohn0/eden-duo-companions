@@ -43,6 +43,8 @@ using Clock = std::chrono::steady_clock;
 constexpr uint32_t MessageTokenMailbox = 468;
 constexpr uint32_t MessageRequestMailbox = 472;
 constexpr std::array<uint32_t, 2> MessageVisibleMailboxes{488, 496};
+constexpr uint32_t FieldSceneTickMailbox = 504;
+constexpr uint32_t BattleCommandOpenMailbox = 508;
 constexpr auto MessageFreshness = std::chrono::milliseconds(100);
 
 struct Member {
@@ -73,6 +75,8 @@ struct State {
     EdenDsmodHostExtensions battle_mailbox{};
     uint32_t message_token{};
     Clock::time_point message_sampled{};
+    uint32_t field_scene_tick{};
+    Clock::time_point field_scene_sampled{};
     std::array<uint32_t, MessageVisibleMailboxes.size()> message_visible_ticks{};
     std::array<Clock::time_point, MessageVisibleMailboxes.size()> message_visible_sampled{};
     bool in_battle{};
@@ -1119,7 +1123,7 @@ void PublishBattle(State& state, const EdenDsmodHostApi& host) {
     }
 }
 
-void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::time_point now) {
+bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::time_point now) {
     const auto& mailbox = state.battle_mailbox;
     uint32_t scene{};
     const bool attached = mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 188, &scene);
@@ -1351,6 +1355,11 @@ void PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         if (usable)
             state.battle_skill_usable |= 1u << slot;
     }
+    uint32_t command_open{};
+    const bool command_interactive = command_ready &&
+        now - state.battle_command_last_tick < MessageFreshness &&
+        mailbox.load_u32(mailbox.userdata, BattleCommandOpenMailbox, &command_open) && command_open;
+    return in_battle && !command_interactive && !fresh_skill;
 }
 
 void SampleBattlePartyStatus(State& state) {
@@ -1402,8 +1411,9 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         state.message_token = message_token;
         state.message_sampled = now;
     }
-    bool message_modal = message_attached && message_token &&
-                         now - state.message_sampled < MessageFreshness;
+    const bool message_waiting = message_attached && message_token &&
+                                 now - state.message_sampled < MessageFreshness;
+    bool message_modal = false;
     for (size_t index = 0; message_attached && index < MessageVisibleMailboxes.size(); ++index) {
         uint32_t tick{};
         if (!mailbox.load_u32(mailbox.userdata, MessageVisibleMailboxes[index], &tick))
@@ -1414,7 +1424,16 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         }
         message_modal |= now - state.message_visible_sampled[index] < MessageFreshness;
     }
-    host->publish_i64(host->userdata, "message_modal", message_modal);
+    uint32_t field_scene_tick{};
+    const bool field_scene_attached = mailbox.load_u32 &&
+        mailbox.load_u32(mailbox.userdata, FieldSceneTickMailbox, &field_scene_tick);
+    if (field_scene_attached && field_scene_tick != state.field_scene_tick) {
+        state.field_scene_tick = field_scene_tick;
+        state.field_scene_sampled = now;
+    }
+    const bool field_scene_active = field_scene_attached &&
+        now - state.field_scene_sampled < MessageFreshness;
+    host->publish_i64(host->userdata, "message_waiting", message_waiting);
     uint32_t party_tick{};
     const bool party_attached = mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 160, &party_tick);
     if (party_attached && party_tick != state.party_menu_tick) {
@@ -1659,7 +1678,9 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             state.bag_consumer = route;
         }
     }
-    PublishBattleControls(state, *host, now);
+    const bool battle_scene_active = PublishBattleControls(state, *host, now);
+    host->publish_i64(host->userdata, "scene_tap_block",
+                      !message_waiting && (message_modal || field_scene_active || battle_scene_active));
     SampleBattlePartyStatus(state);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);

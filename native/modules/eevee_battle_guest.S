@@ -49,8 +49,8 @@ eevee_command_probe:
     and w12, w11, #0xff
     orr x12, x8, x12, lsl #32
     str x12, [x19, #0x270]
-    add x9, x9, #16
-    stlr x11, [x9]
+    add x10, x9, #16
+    stlr x11, [x10]
     b 2f
 4:
     ldr w10, [x9, #84]
@@ -76,6 +76,19 @@ eevee_command_probe:
     orr x12, x8, x12, lsl #32
     str x12, [x19, #0x270]
 2:
+    // Publish the command view's current readiness, including the frame
+    // in which a command has just been accepted.
+    mov w10, wzr
+    ldr w11, [x19, #0x270]
+    cbnz w11, 7f
+    ldr x11, [x19, #0x268]
+    cbz x11, 7f
+    ldr w11, [x11, #8]
+    eor w11, w11, #0x40
+    cbnz w11, 7f
+    mov w10, #1
+7:
+    str w10, [x9, #508]
     ldp x11, x12, [sp, #16]
     ldp x9, x10, [sp], #32
     b eevee_command_resume
@@ -498,6 +511,7 @@ eevee_summary_stats_tick:
     mov w10, #\battle
     str w10, [x9, #188]
     str wzr, [x9, #280]
+    str wzr, [x9, #508]
     ldp x9, x10, [sp]
     b \name\()_resume
 .endm
@@ -1193,6 +1207,28 @@ eevee_switch_commit:
 2:
     str x10, [x9, #256]
     b 1b
+
+// Both field tasks keep ticking through animation and scripted waits.
+.macro eevee_field_scene_tick hook, active_limit, frame_size
+.global \hook
+\hook:
+    stp x8, x9, [sp, #-16]!
+    ldr w8, [x0, #0x68]
+    cmp w8, #\active_limit
+    b.hi 1f
+    adrp x8, eevee_mailbox
+    add x8, x8, :lo12:eevee_mailbox
+    ldr w9, [x8, #504]
+    add w9, w9, #1
+    str w9, [x8, #504]
+1:
+    ldp x8, x9, [sp], #16
+    sub sp, sp, #\frame_size
+    b \hook\()_resume
+.endm
+
+eevee_field_scene_tick eevee_field_event_tick, 3, 0x40
+eevee_field_scene_tick eevee_pokecenter_heal_tick, 4, 0xf0
 
 // The text renderer handles page breaks and some message endings. A field
 // message can also wait in the field event that closes the window.

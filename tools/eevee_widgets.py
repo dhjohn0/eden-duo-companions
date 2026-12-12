@@ -507,7 +507,9 @@ def expand_widgets(source):
                 widgets.append(widget)
             else:
                 raise ValueError(f"{page['id']}: unknown Eevee component {component}")
+        widgets.append(tap_rect([0, 0, *canvas], tap_block=True,
+                                need_bind="scene_tap_block", input_block=True))
         widgets.append(tap_rect([0, 0, *canvas], on_tap="advance_message",
-                                need_bind="message_modal", input_block=True))
+                                need_bind="message_waiting", input_block=True))
         page["widgets"] = widgets
     return manifest
