@@ -356,10 +356,15 @@ def battle_button(component):
     edge = size // 100
     widgets = [{"type": "image", "rect": rect, "src": image}]
     if label := component.get("label"):
-        for dx, dy in ((-edge, 0), (edge, 0), (0, -edge), (0, edge), (0, 0)):
-            widgets.append({"type": "label", "rect": [x + size // 2 + dx, y + size // 2 - size // 12 + dy, size, 0],
-                            "text": label, "align": "center", "text_scale": size // 35,
-                            "color": component["outline"] if dx or dy else "#FFFFFF"})
+        text_scale = size // 35
+        lines = label.splitlines()
+        top = y + size // 2 - size // 12 - (len(lines) - 1) * text_scale * 4
+        for index, line in enumerate(lines):
+            for dx, dy in ((-edge, 0), (edge, 0), (0, -edge), (0, edge), (0, 0)):
+                widgets.append({"type": "label",
+                                "rect": [x + size // 2 + dx, top + index * text_scale * 8 + dy, size, 0],
+                                "text": line, "align": "center", "text_scale": text_scale,
+                                "color": component["outline"] if dx or dy else "#FFFFFF"})
     else:
         for dx, dy in ((-edge, 0), (edge, 0), (0, -edge), (0, edge)):
             widgets.append({"type": "image", "rect": [text_left + dx, text_top + dy, text_width, text_height],
@@ -378,10 +383,10 @@ def battle_main(component):
              outline="#225669" if catch else "#245522",
              action="catch_run" if catch else "open_battle_pokemon"),
         dict(rect=[821, 613, 200, 200], icon="bag", outline="#795010",
-             action="catch_bag" if catch else "open_battle_item"),
+             action="open_wild_catch_bag" if catch else "open_battle_item"),
     ]
     if catch:
-        buttons[0]["label"] = "Use"
+        buttons[0]["label"] = "Get\nReady"
     return [widget for button in buttons for widget in battle_button(button)]
 
 
@@ -391,7 +396,7 @@ def bag_scroll():
             "bar_track": "#647178", "bar_w": 9}
 
 
-def bag_inventory(actions, canvas_width, canvas_height, battle=False):
+def bag_inventory(actions, canvas_width, canvas_height, battle=False, catch=False):
     pockets = (
         (122, "Medicine Pocket"), (123, "TM Case"), (125, "Power-Up Pocket"),
         (124, "Candy Jar"), (127, "Catching Pocket"), (128, "Battle Pocket"),
@@ -408,7 +413,7 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False):
 
     surfaces, wells, controls = [], [], []
     chooser = "battle_bag_select" if battle else "bag_select"
-    displayed_pockets = (0, 5) if battle else range(len(pockets))
+    displayed_pockets = (4,) if catch else (0, 5) if battle else range(len(pockets))
     for row_index, pocket in enumerate(displayed_pockets):
         icon, name = pockets[pocket]
         action = f"{chooser}_{pocket}"
@@ -429,8 +434,9 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False):
             {"type": "image", "rect": [49, y + 18, 55, 55],
              "src": f"{icons}item_{icon:04d}^j"},
             label([111, y + 32, 337, 0], 4, text=name),
-            tap_rect(rect, id=action, on_tap=action),
         ])
+        if not catch:
+            controls.append(tap_rect(rect, id=action, on_tap=action))
 
     widgets.extend(surfaces + wells + controls)
     row = {"repeat": 200, "repeat_bind": "bag_count", "repeat_dy": 94, "scroll": "bag_items"}
@@ -451,11 +457,12 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False):
         {"type": "image", "rect": item_rect, "src": move_row + "shade",
          "need_bind": "bag_dimmed_{i}", **row},
     ])
+    item_action = "catch_bag_item" if catch else "bag_item"
     for index in range(row["repeat"]):
-        actions[f"bag_item_{index}"] = {"kind": "module", "action": "bag_item", "argument": index}
+        actions[f"{item_action}_{index}"] = {"kind": "module", "action": item_action, "argument": index}
     for name in ("bag_close", "bag_use", "bag_swap"):
         actions[name] = {"kind": "module", "action": name}
-    widgets.append(tap_rect(item_rect, on_tap="bag_item_{i}", **row))
+    widgets.append(tap_rect(item_rect, on_tap=f"{item_action}_{{i}}", **row))
     widgets.append(label([510, 907, 673, 0], 3, color="#FFF2E3", bind_text="bag_notice",
                          need_bind="bag_notice_visible"))
 
@@ -463,6 +470,10 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False):
     swap = {"text": "Swap", "action": "bag_swap"}
     anchor = {"rect": [640, 0, 0, 80], "y_bind": "bag_menu_y"}
     menus = (("use", [use]),) if battle else (("use", [use]), ("swap", [swap]), ("both", [use, swap]))
+    if catch:
+        actions["catch_bag_apply"] = {"kind": "module", "action": "catch_bag_apply"}
+        menus = (("catch_switch", [{"text": "Switch", "action": "catch_bag_apply"}]),
+                 ("catch_use", [{"text": "Use", "action": "catch_bag_apply"}]))
     for name, items in menus:
         widgets.extend(context_menu({"id": f"bag_menu_{name}", "items": items,
                                      "dismiss": "bag_close"}, anchor, canvas_width, canvas_height))
@@ -573,13 +584,16 @@ def expand_widgets(source):
                                           *canvas, actions, page_binds))
             elif component == "bag_inventory":
                 page.setdefault("scrolls", []).append(bag_scroll())
-                widgets.extend(bag_inventory(actions, *canvas, battle=widget.get("battle", False)))
+                widgets.extend(bag_inventory(actions, *canvas, battle=widget.get("battle", False),
+                                             catch=widget.get("catch", False)))
             elif component == "bag_target_selector":
                 widgets.extend(bag_target_selector(actions, *canvas))
             elif component == "pokemon_cards":
                 widgets.extend(pokemon_cards(widget))
             elif component == "battle_main":
                 widgets.extend(battle_main(widget))
+            elif component == "battle_button":
+                widgets.extend(battle_button(widget))
             elif component == "party_status_pills":
                 widgets.extend(party_status_pills(widget))
             elif component == "move_type_icons":

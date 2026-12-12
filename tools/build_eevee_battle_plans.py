@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_catch_bag": (0x9195C0, 0x919490, "000040f942000012", 0),
     "eevee_catch_enter": (0x7D1590, 0x7D1460, "f30f1ef8fd7b01a9fd430091132841f9681240f9000540f901810091", 0),
     "eevee_catch_exit": (0x7D15D0, 0x7D14A0, "f30f1ef8fd7b01a9fd430091082841f9002140f9080040f9", 0),
     "eevee_catch_menu": (0x82BB54, 0x82BA24, "684640b9080500511f0d0071e8060054", 0),
@@ -54,6 +55,7 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_catch_bag_resume": "eevee_catch_bag",
     "eevee_catch_enter_resume": "eevee_catch_enter",
     "eevee_catch_exit_resume": "eevee_catch_exit",
     "eevee_catch_menu_resume": "eevee_catch_menu",
@@ -88,6 +90,8 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_catch_bag_accept": ((0x919544, 0x919414), "68b641b969a201916bea42792a7968b86802088b5f010b6b"),
+    "eevee_native_catch_item_count": ((0x919EC0, 0x919D90), "f657bda9f44f01a9fd7b02a9fd830091"),
     "eevee_native_catch_choice": ((0x82C690, 0x82C560), "f44fbea9fd7b01a9fd430091130040f9010840b9680e40f9010d00b91f0900b901010034"),
     "eevee_battle_item_setup_done": ((0xAA74E8, 0xAA7428), "fd7b49a9f44f48a9f65747a9f85f46a9"),
     "eevee_native_battle_roster": ((0xABE300, 0xABE240), "002c40f9080040f9015d43f920001fd6"),
@@ -228,7 +232,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 21 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 24 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

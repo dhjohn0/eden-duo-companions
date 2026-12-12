@@ -11,7 +11,17 @@ struct BagPocket {
 
 // Offsets within MyItem's packed inventory. Keep the display order in eevee_widgets.py.
 inline constexpr size_t MedicineBagPocket = 0;
+inline constexpr size_t CatchBagPocket = 4;
 inline constexpr size_t BattleBagPocket = 5;
+enum class BagView { Field, Battle, Catch };
+
+inline bool IsCatchBall(unsigned id) {
+    return (id >= 1 && id <= 5) || id == 12;
+}
+
+inline bool IsCatchBerry(unsigned id) {
+    return id == 164 || id == 166 || id == 168 || (id >= 861 && id <= 866);
+}
 inline constexpr size_t GeneralBagPocket = 6;
 
 inline constexpr bool IsBattleBagPocket(size_t pocket) {
@@ -273,10 +283,27 @@ inline const BagItem* BattleBagRow(const LiveBag& bag, size_t row) {
     return nullptr;
 }
 
+inline bool BagItemVisible(const LiveBag& bag, BagView view, size_t pocket, unsigned id) {
+    if (view == BagView::Battle)
+        return IsBattleBagItem(bag, pocket, id);
+    if (view == BagView::Catch)
+        return IsCatchBall(id) || IsCatchBerry(id);
+    return true;
+}
+
+inline const BagItem* CatchBagRow(const LiveBag& bag, size_t row) {
+    for (const auto& item : bag.pockets[CatchBagPocket]) {
+        if (BagItemVisible(bag, BagView::Catch, CatchBagPocket, item.id) && !row--)
+            return &item;
+    }
+    return nullptr;
+}
+
 template <typename IsDimmed>
-void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, bool battle, IsDimmed is_dimmed) {
+void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, BagView view, IsDimmed is_dimmed) {
     const auto set = [&](const char* key, int64_t value) { host.publish_i64(host.userdata, key, value); };
-    const auto selected = battle ? bag.battle_selected : bag.selected;
+    const auto selected = view == BagView::Catch ? CatchBagPocket :
+                          view == BagView::Battle ? bag.battle_selected : bag.selected;
     const auto& items = bag.pockets[selected];
     set("bag_pocket", static_cast<int64_t>(selected));
     for (size_t pocket = 0; pocket < BagPockets.size(); ++pocket) {
@@ -288,7 +315,7 @@ void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, bool battl
     size_t row = 0;
     if (bag.ready) {
         for (const auto& item : items) {
-            if (battle && !IsBattleBagItem(bag, selected, item.id))
+            if (!BagItemVisible(bag, view, selected, item.id))
                 continue;
             char key[32], value[48], fallback[24];
             std::snprintf(key, sizeof(key), "bag_dimmed_%zu", row);

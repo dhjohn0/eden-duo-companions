@@ -83,8 +83,9 @@ struct State {
     bool in_battle{};
     bool in_catch{};
     bool catch_ready{};
-    uint32_t catch_tick{};
-    Clock::time_point catch_last_tick{};
+    bool catch_aiming{};
+    uint32_t catch_tick{}, catch_item_tick{};
+    Clock::time_point catch_last_tick{}, catch_item_expires{};
     bool battle_switch_ready{};
     const char* battle_switch_status{};
     struct SwitchChoice {
@@ -902,6 +903,32 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             mailbox.store_u32(mailbox.userdata, MessageRequestMailbox, token);
         return true;
     }
+    if (name == "catch_bag_item" || name == "catch_bag_apply") {
+        auto& bag = state.bag;
+        if (!state.in_catch || !state.catch_ready || !bag.ready || state.commands.Pending() ||
+            Clock::now() - state.catch_last_tick >= MessageFreshness)
+            return false;
+        if (name == "catch_bag_item") {
+            const auto* item = slot < 0 ? nullptr : eevee::CatchBagRow(bag, static_cast<size_t>(slot));
+            if (!item)
+                return false;
+            bag.source = *item;
+            bag.source_row = static_cast<size_t>(slot);
+            bag.action = eevee::BagAction::Menu;
+            bag.notice = nullptr;
+            return true;
+        }
+        const auto* item = eevee::CatchBagRow(bag, bag.source_row);
+        const auto& mailbox = state.battle_mailbox;
+        if (bag.action != eevee::BagAction::Menu || !item || item->id != bag.source.id ||
+            !mailbox.store_u32 || !mailbox.store_u32(mailbox.userdata, 3852, item->id) ||
+            !state.commands.Submit(mailbox, eevee::CommandKind::CatchItem, state.catch_tick, 0))
+            return false;
+        state.catch_item_tick = state.catch_tick;
+        state.catch_item_expires = Clock::now() + std::chrono::seconds(3);
+        bag.Close();
+        return true;
+    }
     if (name == "catch_menu") {
         return slot >= 0 && slot <= 3 && state.in_catch && state.catch_ready &&
                Clock::now() - state.catch_last_tick < MessageFreshness &&
@@ -1369,11 +1396,22 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     uint8_t catch_choice{};
     constexpr auto catch_command = eevee::CommandKind::CatchMenu;
     const auto catch_result = state.commands.Poll(mailbox, catch_command, catch_tick, catch_fresh, catch_choice);
+    uint8_t catch_item{};
+    const auto item_result = state.commands.Poll(mailbox, eevee::CommandKind::CatchItem, state.catch_item_tick,
+                                                in_catch && now < state.catch_item_expires, catch_item);
+    if (item_result == eevee::CommandResult::Accepted)
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Catch: submitted native item choice");
+    else if (item_result == eevee::CommandResult::Expired && in_catch)
+        state.bag.notice = "The game could not use that item.";
     if (catch_result == eevee::CommandResult::Accepted)
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Catch: submitted native menu choice");
-    if (catch_fresh && catch_ready && !state.catch_ready)
+    if (catch_fresh && catch_ready == 1 && !state.catch_ready)
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Catch: menu ready");
-    state.catch_ready = catch_fresh && catch_ready;
+    const bool catch_aiming = catch_fresh && catch_ready == 2;
+    const bool enter_aim = catch_aiming && !state.catch_aiming;
+    state.catch_aiming = catch_aiming;
+    state.catch_ready = catch_fresh && catch_ready == 1;
+    host.publish_i64(host.userdata, "catch_throw_ready", catch_aiming && !state.commands.Pending());
     host.publish_i64(host.userdata, "catch_menu_ready", state.catch_ready && !state.commands.Pending());
     if (in_battle != state.in_battle) {
         state.in_battle = in_battle;
@@ -1488,11 +1526,14 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     }
     state.battle_skill_open = skill_open && !accepted;
     int destination = 0;
-    if (in_catch && page != "wild_catch")
+    const bool on_catch_page = page == "wild_catch" || page == "wild_catch_bag" || page == "wild_catch_throw";
+    if (in_catch && (enter_aim || (catch_result == eevee::CommandResult::Accepted && catch_choice == 0)))
+        destination = 3;
+    else if (in_catch && (!on_catch_page || (page == "wild_catch_throw" && state.catch_ready)))
         destination = 2;
     else if (in_battle && (!on_battle_page || (accepted && on_fight) || switched))
         destination = 1;
-    else if (!in_battle && !in_catch && (on_battle_page || page == "wild_catch"))
+    else if (!in_battle && !in_catch && (on_battle_page || on_catch_page))
         destination = state.field_return_page;
     constexpr auto item_command = eevee::CommandKind::BattleItem;
     const bool on_battle_bag = page == "battle_item";
@@ -1646,7 +1687,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const bool command_interactive = command_ready &&
         now - state.battle_command_last_tick < MessageFreshness &&
         mailbox.load_u32(mailbox.userdata, BattleCommandOpenMailbox, &command_open) && command_open;
-    return (in_battle && !command_interactive && !fresh_skill) || (in_catch && !state.catch_ready);
+    return (in_battle && !command_interactive && !fresh_skill) || (in_catch && !state.catch_ready && !catch_aiming);
 }
 
 void SampleBattlePartyStatus(State& state) {
@@ -1682,13 +1723,14 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     const std::string_view current_page = page ? page : "";
     const bool bag_open = current_page == "bag";
     const bool battle_bag_open = current_page == "battle_item";
+    const bool catch_bag_open = current_page == "wild_catch_bag";
     if (now >= state.next_read) {
         state.next_read = now + std::chrono::milliseconds(100);
         state.ready = ReadParty(state, *host);
         const auto player = ResolvePlayer(*host);
         const auto owner = player ? ReadPointer(*host, player + PlayerStorageOwnerOffset) : 0;
         eevee::SampleLiveMap(state.map, *host, player, owner);
-        if (bag_open || battle_bag_open)
+        if (bag_open || battle_bag_open || catch_bag_open)
             eevee::SampleLiveBag(state.bag, *host, owner);
         if (bag_open || battle_bag_open) {
             if (state.detail_text.move_data.empty() || state.detail_text.moves.empty() ||
@@ -1998,11 +2040,31 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             bag.Close();
         if (bag.destination.id)
             FinishBagAction(state, *host, SwapBagItems(state, *host));
-        eevee::PublishLiveBag(bag, *host, false, [&](const auto& item) { return BagItemDimmed(state, item); });
+        eevee::PublishLiveBag(bag, *host, eevee::BagView::Field, [&](const auto& item) { return BagItemDimmed(state, item); });
         PublishBagActions(state, *host);
     } else if (battle_bag_open && state.in_battle) {
-        eevee::PublishLiveBag(bag, *host, true, [&](const auto& item) { return BagItemDimmed(state, item); });
+        eevee::PublishLiveBag(bag, *host, eevee::BagView::Battle, [&](const auto& item) { return BagItemDimmed(state, item); });
         PublishBagActions(state, *host);
+    } else if (catch_bag_open && state.in_catch) {
+        eevee::PublishLiveBag(bag, *host, eevee::BagView::Catch, [&](const auto&) {
+            return !state.catch_ready || state.commands.Pending();
+        });
+        const auto* item = eevee::CatchBagRow(bag, bag.source_row);
+        const bool menu = item && item->id == bag.source.id && bag.action == eevee::BagAction::Menu &&
+                          state.catch_ready && !state.commands.Pending();
+        const bool ball = menu && eevee::IsCatchBall(item->id);
+        const bool berry = menu && eevee::IsCatchBerry(item->id);
+        for (const auto* key : {"bag_menu_catch_switch_open", "bag_menu_catch_switch_anchor_0"})
+            host->publish_i64(host->userdata, key, ball);
+        for (const auto* key : {"bag_menu_catch_use_open", "bag_menu_catch_use_anchor_0"})
+            host->publish_i64(host->userdata, key, berry);
+        if (menu) {
+            const auto scroll = host->get_i64 ? host->get_i64(host->userdata, "@scroll:bag_items", 0) : 0;
+            host->publish_i64(host->userdata, "bag_menu_y", 84 + static_cast<int64_t>(bag.source_row) * 94 - scroll);
+        }
+        host->publish_i64(host->userdata, "bag_notice_visible", bag.notice != nullptr);
+        if (bag.notice)
+            host->publish_text(host->userdata, "bag_notice", bag.notice);
     } else {
         state.bag.Close();
     }
