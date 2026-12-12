@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_escape_transfer_result": (0x343804, 0x3436D4, "e03340f9a00000b4088c44f8080d40f9", 0),
     "eevee_summary_stats_tick": (0x96ADD0, 0x96AD10, "082841f9094c42b9083140b93f01086b41000054c0035fd6", 0),
     "eevee_switch_setup": (0xAA5F3C, 0xAA5E7C, "e00313aa0d000094fd7b43a9f50b40f9", -4),
     "eevee_switch_commit": (0xAA6240, 0xAA6180, "601240f9b76a0094", 0),
@@ -41,6 +42,7 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_escape_transfer_result_resume": "eevee_escape_transfer_result",
     "eevee_summary_stats_tick_resume": "eevee_summary_stats_tick",
     "eevee_switch_setup_resume": "eevee_switch_setup",
     "eevee_switch_commit_resume": "eevee_switch_commit",
@@ -62,7 +64,8 @@ ITEM_TARGETS = {
     "eevee_native_encounter_item_type": ((0x1C48E0, 0x1C4870), "08f4e3791f0500716b01005408f0e37909310151"),
     "eevee_native_encounter_item_apply": ((0x1C4870, 0x1C4800), "e8031f2a091980523f0c0e710c0100543f300171"),
     "eevee_native_escape_zone_type": ((0x24A670, 0x24A540), "ff4301d1f65702a9f44f03a9fd7b04a9fd030191"),
-    "eevee_native_escape_rope": ((0x33FB70, 0x33FA40), "ff0302d1fb1300f9fa6703a9f85f04a9f65705a9"),
+    "eevee_native_escape_destination": ((0x24A600, 0x24A4D0), "ff8300d1fd7b01a9fd430091e0230091e1030032"),
+    "eevee_native_escape_transfer": ((0x3430B0, 0x342F80), "ff8307d1ef3b146ded33156deb2b166de923176d"),
     "eevee_native_exp_share_enabled": ((0x1C6FE0, 0x1C6F70), "085c40b900010012c0035fd600000000"),
     "eevee_native_exp_share_set": ((0x1C6FD0, 0x1C6F60), "085c40b928000033085c00b9c0035fd6"),
     "eevee_native_summary_stats_refresh": ((0x96ADF0, 0x96AD30), "ff8304d1fc7b00f9f44f10a9fd7b11a9fd430491f30300aa"),

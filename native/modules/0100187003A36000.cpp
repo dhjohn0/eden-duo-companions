@@ -1525,6 +1525,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                         bag.notice = "An effect of this type is already active.";
                     } else if (phase == 8) {
                         bag.notice = "You can't use an Escape Rope here.";
+                    } else if (phase == 10) {
+                        bag.notice = "Couldn't start the escape. Your Escape Rope was kept.";
                     }
                 }
             }

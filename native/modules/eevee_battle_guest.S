@@ -524,6 +524,19 @@ eevee_field_update:
     sub sp, sp, #0x60
     b eevee_field_update_resume
 
+// Observe the native map transfer factory's result for our escape scene only.
+.global eevee_escape_transfer_result
+eevee_escape_transfer_result:
+    ldr x0, [sp, #0x60]
+    adrp x8, eevee_mailbox
+    add x8, x8, :lo12:eevee_mailbox
+    ldr x9, [x8, #432]
+    cmp x9, x21
+    b.ne .Lescape_result_done
+    str x0, [x8, #440]
+.Lescape_result_done:
+    b eevee_escape_transfer_result_resume
+
 // The item command shares the swap request/acknowledgement. Validate the
 // mailbox's inventory and party observations on the game thread before use.
 .Luse_item:
@@ -735,8 +748,7 @@ eevee_field_update:
     b .Lack_field_item
 
 .Luse_escape_rope:
-    // Match the native Bag's zone check and execute the pause-menu's
-    // Escape Rope result handler through the same live field context.
+    // Match the Bag's zone check before looking up the entrance destination.
     mov w11, #8
     str w11, [x22, #396]
     cbz x20, .Litem_failed
@@ -751,15 +763,26 @@ eevee_field_update:
     orr w8, w0, #1
     cmp w8, #3
     b.ne .Litem_failed
-    sub sp, sp, #0x1e0
-    mov w8, #4
-    str w8, [sp, #0xa4]
-    str w21, [sp, #0x1d8]
+
+    // Phase 5 of the native escape scene submits the map transfer. It
+    // needs the destination and phase fields of the scene state only.
+    mov w11, #10
+    str w11, [x22, #396]
+    bl eevee_native_escape_destination
+    cbz x0, .Litem_failed
+    sub sp, sp, #0xf0
+    str x0, [sp, #0xd8]
+    mov w8, #5
+    str w8, [sp, #0xe4]
     mov x0, sp
-    mov x1, x20
-    bl eevee_native_escape_rope
-    add sp, sp, #0x1e0
-    tbz w0, #0, .Litem_failed
+    str x0, [x22, #432]
+    str xzr, [x22, #440]
+    bl eevee_native_escape_transfer
+    str xzr, [x22, #432]
+    ldr x8, [x22, #440]
+    str xzr, [x22, #440]
+    add sp, sp, #0xf0
+    cbz x8, .Litem_failed
 .Lconsume_field_item:
     mov x0, x19
     mov w1, w21
