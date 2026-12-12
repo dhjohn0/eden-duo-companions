@@ -1193,3 +1193,78 @@ eevee_switch_commit:
 2:
     str x10, [x9, #256]
     b 1b
+
+// Only the native message state machine can consume this request. This site
+// follows its confirm-input test and is outside the native choice handlers.
+.global eevee_message_input
+eevee_message_input:
+   stp x8, x9, [sp, #-32]!
+   stp x10, x11, [sp, #16]
+   tbnz w0, #0, .Lmessage_confirm
+   ldr w8, [x19, #0xc0]
+   ldr w9, [x19, #0x90]
+   eor w8, w8, w9
+   cbz w8, .Lmessage_no_input  // The message will advance automatically.
+   adrp x8, eevee_mailbox
+   add x8, x8, :lo12:eevee_mailbox
+   ldr w9, [x8, #464]
+   add w9, w9, #1
+   cbnz w9, .Lmessage_sequence
+   mov w9, #1
+.Lmessage_sequence:
+   str w9, [x8, #464]
+   add x10, x8, #468
+   ldr w11, [x10]
+   cbz w11, .Lmessage_publish
+   ldr x9, [x8, #480]
+   eor x9, x9, x19
+   cbnz x9, .Lmessage_publish
+   add x9, x8, #472
+   ldar w9, [x9]
+   eor w9, w9, w11
+   cbz w9, .Lmessage_confirm
+.Lmessage_publish:
+   str x19, [x8, #480]
+   ldr w9, [x8, #464]
+   stlr w9, [x10]
+.Lmessage_no_input:
+   ldp x10, x11, [sp, #16]
+   ldp x8, x9, [sp], #32
+   b eevee_message_no_input
+.Lmessage_confirm:
+   ldp x10, x11, [sp, #16]
+   ldp x8, x9, [sp], #32
+   b eevee_message_confirm
+
+.global eevee_message_update_end
+eevee_message_update_end:
+   stp x8, x9, [sp, #-32]!
+   stp x10, x11, [sp, #16]
+   adrp x8, eevee_mailbox
+   add x8, x8, :lo12:eevee_mailbox
+   ldr x9, [x8, #480]
+   eor x9, x9, x19
+   cbnz x9, .Lmessage_end
+   ldr w9, [x19, #0x60]
+   sub w10, w9, #1
+   cbz w10, .Lmessage_check_mode
+   sub w10, w9, #4
+   cbnz w10, .Lmessage_clear
+.Lmessage_check_mode:
+   ldr w9, [x19, #0x90]
+   cbz w9, .Lmessage_check_auto
+   sub w10, w9, #4
+   cbnz w10, .Lmessage_clear
+.Lmessage_check_auto:
+   ldr w10, [x19, #0xc0]
+   eor w10, w10, w9
+   cbnz w10, .Lmessage_end
+.Lmessage_clear:
+   add x9, x8, #468
+   stlr wzr, [x9]
+   str xzr, [x8, #480]
+.Lmessage_end:
+   ldp x10, x11, [sp, #16]
+   ldp x8, x9, [sp], #32
+   ldp x29, x30, [sp, #0x10]
+   b eevee_message_update_resume

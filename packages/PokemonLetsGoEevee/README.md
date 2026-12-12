@@ -13,6 +13,8 @@ In supported single-player trainer battles, open **Pokémon** on the lower scree
 
 In supported single-player trainer battles, **Fight** reads the active combatant's move names and PP from the battle command screen. Tap a move to use it. The game accepts the move without opening its Fight menu, and the lower screen returns to **Main Menu**. You can still open the native Fight menu with the game controls. **Matchups** compares party moves against up to two manually selected opponent types.
 
+When a message waits for input, tap anywhere on the bottom screen to advance it. Use the game's controls to make choices.
+
 Build the `dsmod-eevee` target for Android arm64 using the [native module instructions](../../native/README.md). From the repository root, package the compiled module with Python 3. Use the version and minimum runtime in `package.json`.
 
 ```sh

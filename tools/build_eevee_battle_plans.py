@@ -15,6 +15,8 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_message_input": (0x36AD20, 0x36ABF0, "60000036e8071f32686200b968c240b9699240b9", 0),
+    "eevee_message_update_end": (0x36AD5C, 0x36AC2C, "fd7b41a9f30742f8c0035fd6", 0),
     "eevee_escape_transfer_result": (0x343804, 0x3436D4, "e03340f9a00000b4088c44f8080d40f9", 0),
     "eevee_summary_stats_tick": (0x96ADD0, 0x96AD10, "082841f9094c42b9083140b93f01086b41000054c0035fd6", 0),
     "eevee_switch_setup": (0xAA5F3C, 0xAA5E7C, "e00313aa0d000094fd7b43a9f50b40f9", -4),
@@ -42,6 +44,9 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_message_confirm": "eevee_message_input",
+    "eevee_message_no_input": "eevee_message_input",
+    "eevee_message_update_resume": "eevee_message_update_end",
     "eevee_escape_transfer_result_resume": "eevee_escape_transfer_result",
     "eevee_summary_stats_tick_resume": "eevee_summary_stats_tick",
     "eevee_switch_setup_resume": "eevee_switch_setup",
@@ -152,6 +157,8 @@ def make_plan(main, code, symbols, externals):
                 raise ValueError(f"{build}: unexpected instructions for {symbol}")
         else:
             target, addend = "main", sites[RESUME[symbol]] + 4
+        if symbol == "eevee_message_no_input":
+            addend += 8  # Original TBZ target, past the confirm-state write.
         relocations.append({"offset": offset, "kind": kind, "target": target, "addend": addend})
     return {
         "title_id": TITLE, "build_id": build, "module": "main", "format": 2,
@@ -183,7 +190,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 17 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 18 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

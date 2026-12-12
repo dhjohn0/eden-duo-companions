@@ -40,6 +40,9 @@ constexpr unsigned BlockSize = 56;
 constexpr std::array<std::string_view, 2> Builds{"0A3F0D21E67DAD80", "5831EC64D6B696FD"};
 using Record = std::array<uint8_t, RecordSize>;
 using Clock = std::chrono::steady_clock;
+constexpr uint32_t MessageTokenMailbox = 468;
+constexpr uint32_t MessageRequestMailbox = 472;
+constexpr auto MessageFreshness = std::chrono::milliseconds(100);
 
 struct Member {
     uint64_t address{};
@@ -67,6 +70,8 @@ struct State {
     bool ready{};
     size_t battle_member{};
     EdenDsmodHostExtensions battle_mailbox{};
+    uint32_t message_token{};
+    Clock::time_point message_sampled{};
     bool in_battle{};
     bool battle_switch_ready{};
     const char* battle_switch_status{};
@@ -689,6 +694,15 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         return false;
     auto& state = *static_cast<State*>(instance);
     const std::string_view name(action);
+    if (name == "advance_message") {
+        const auto& mailbox = state.battle_mailbox;
+        uint32_t token{};
+        if (state.message_token && Clock::now() - state.message_sampled < MessageFreshness &&
+            mailbox.load_u32 && mailbox.store_u32 &&
+            mailbox.load_u32(mailbox.userdata, MessageTokenMailbox, &token) && token)
+            mailbox.store_u32(mailbox.userdata, MessageRequestMailbox, token);
+        return true;
+    }
     if (name.starts_with("bag_"))
         return HandleBagAction(state, name, slot);
     if (state.party_swap_target >= 0 && name.starts_with("party_"))
@@ -1378,6 +1392,16 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         }
     }
     const auto& mailbox = state.battle_mailbox;
+    uint32_t message_token{};
+    const bool message_attached = mailbox.load_u32 && mailbox.store_u32 &&
+        mailbox.load_u32(mailbox.userdata, MessageTokenMailbox, &message_token);
+    if (message_token != state.message_token) {
+        state.message_token = message_token;
+        state.message_sampled = now;
+    }
+    host->publish_i64(host->userdata, "message_waiting",
+                      message_attached && message_token &&
+                          now - state.message_sampled < MessageFreshness);
     uint32_t party_tick{};
     const bool party_attached = mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 160, &party_tick);
     if (party_attached && party_tick != state.party_menu_tick) {

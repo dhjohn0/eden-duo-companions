@@ -465,6 +465,7 @@ def expand_widgets(source):
     for tab in groups["field"] + groups["battle"]:
         page_id = tab["page"]
         actions[f"open_{page_id}"] = {"kind": "page", "page": page_id}
+    actions["advance_message"] = {"kind": "module", "action": "advance_message"}
     party = manifest.pop("party_widgets", {})
     for page in manifest["pages"]:
         widgets = []
@@ -506,5 +507,7 @@ def expand_widgets(source):
                 widgets.append(widget)
             else:
                 raise ValueError(f"{page['id']}: unknown Eevee component {component}")
+        widgets.append(tap_rect([0, 0, *canvas], on_tap="advance_message",
+                                need_bind="message_waiting"))
         page["widgets"] = widgets
     return manifest
