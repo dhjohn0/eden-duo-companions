@@ -816,6 +816,11 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             mailbox.store_u32(mailbox.userdata, MessageRequestMailbox, token);
         return true;
     }
+    if (name == "battle_bag_select" && state.in_battle && slot >= 0 &&
+        eevee::IsBattleBagPocket(static_cast<size_t>(slot))) {
+        state.bag.battle_selected = static_cast<size_t>(slot);
+        return true;
+    }
     if (name.starts_with("bag_"))
         return HandleBagAction(state, name, slot);
     if (state.party_swap_target >= 0 && name.starts_with("party_"))
@@ -1256,6 +1261,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.party_swap_status = nullptr;
         state.swap = {};
         if (in_battle) {
+            state.bag.battle_selected = eevee::MedicineBagPocket;
             const auto field = std::ranges::find(field_pages, page);
             state.field_return_page = field == field_pages.end() ? 5 : 5 + static_cast<int>(field - field_pages.begin());
         }
@@ -1491,15 +1497,18 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     auto& state = *static_cast<State*>(instance);
     const auto now = Clock::now();
     const char* page = host->get_text ? host->get_text(host->userdata, "__page") : nullptr;
-    const bool bag_open = page && std::string_view(page) == "bag";
+    const std::string_view current_page = page ? page : "";
+    const bool bag_open = current_page == "bag";
+    const bool battle_bag_open = current_page == "battle_item";
     if (now >= state.next_read) {
         state.next_read = now + std::chrono::milliseconds(100);
         state.ready = ReadParty(state, *host);
         const auto player = ResolvePlayer(*host);
         const auto owner = player ? ReadPointer(*host, player + PlayerStorageOwnerOffset) : 0;
         eevee::SampleLiveMap(state.map, *host, player, owner);
-        if (bag_open) {
+        if (bag_open || battle_bag_open)
             eevee::SampleLiveBag(state.bag, *host, owner);
+        if (bag_open) {
             if (state.detail_text.move_data.empty() || state.detail_text.moves.empty() ||
                 state.detail_text.personal.empty())
                 eevee::LoadDetailsText(*host, state.detail_text);
@@ -1811,6 +1820,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         PublishBagActions(state, *host);
     } else {
         state.bag.Close();
+        if (battle_bag_open && state.in_battle)
+            eevee::PublishLiveBag(bag, *host, true);
     }
     host->publish_i64(host->userdata, "party_details_open", 0);
     host->publish_i64(host->userdata, "battle_pokemon_details_open", 0);

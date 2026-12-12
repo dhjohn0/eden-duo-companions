@@ -335,8 +335,7 @@
       "title": "Item",
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle_item"},
-        {"type": "label", "rect": [52, 48, 1136, 0], "text": "Item", "text_scale": 6, "color": "#FFF2E3"},
-        {"type": "label", "rect": [52, 152, 1136, 0], "text": "Use the game’s Bag to choose an item.", "text_scale": 5, "color": "#FFF2E3"},
+        {"component": "bag_inventory", "battle": true},
         {"component": "navigation", "group": "battle"}
       ]
     },
@@ -475,11 +474,6 @@
     {
       "id": "bag",
       "title": "Bag",
-      "scrolls": [
-        {"id": "bag_items", "rect": [508, 84, 675, 793], "count_bind": "bag_count",
-         "row_h": 94, "reset_bind": "bag_pocket", "bar": "#F3F8EE",
-         "bar_track": "#647178", "bar_w": 9}
-      ],
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:bag"},
         {"component": "bag_inventory"},

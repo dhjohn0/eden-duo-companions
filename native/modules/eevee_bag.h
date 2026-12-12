@@ -10,7 +10,13 @@ struct BagPocket {
 };
 
 // Offsets within MyItem's packed inventory. Keep the display order in eevee_widgets.py.
+inline constexpr size_t MedicineBagPocket = 0;
+inline constexpr size_t BattleBagPocket = 5;
 inline constexpr size_t GeneralBagPocket = 6;
+
+inline constexpr bool IsBattleBagPocket(size_t pocket) {
+    return pocket == MedicineBagPocket || pocket == BattleBagPocket;
+}
 inline constexpr std::array<BagPocket, GeneralBagPocket + 1> BagPockets{{
     {0x000, 60}, {0x0f0, 108}, {0x5c0, 150}, {0x2a0, 200}, {0x818, 50}, {0x8e0, 150}, {0xb38, 150},
 }};
@@ -55,10 +61,7 @@ struct PartyItemEffect {
     }
 };
 
-inline PartyItemEffect ReadPartyItemEffect(const EdenDsmodHostApi& host, unsigned item) {
-    char path[50];
-    std::snprintf(path, sizeof(path), "romfs:/bin/pokelib/item/item%03u.dat", item);
-    const auto data = ReadDetailsFile(host, path, 36);
+inline PartyItemEffect ReadPartyItemEffect(std::span<const uint8_t> data) {
     if (data.size() != 36 || data[10] != 1 || data[12] != 1)
         return {};
     // Single-Pokémon recovery. The PP-all flag does not need a move slot.
@@ -151,7 +154,8 @@ struct LiveBag {
     std::vector<uint8_t> candy_table;
     uint64_t inventory{};
     BagItem source{}, destination{};
-    size_t selected{}, source_row{};
+    std::array<bool, 1058> battle_medicine{};
+    size_t selected{}, battle_selected{MedicineBagPocket}, source_row{};
     BagAction action{};
     int target{-1}, move_slot{-1};
     unsigned expected_move{};
@@ -221,8 +225,15 @@ inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t o
                 continue;
             items.push_back({id, count, address, packed});
             if ((pocket == 0 || pocket == 2 || pocket == GeneralBagPocket) && !bag.party_items_read[id]) {
-                bag.party_items[id] = ReadPartyItemEffect(host, id);
-                bag.party_items_read[id] = true;
+                char path[50];
+                std::snprintf(path, sizeof(path), "romfs:/bin/pokelib/item/item%03u.dat", id);
+                const auto data = ReadDetailsFile(host, path, 36);
+                if (data.size() == 36) {
+                    bag.party_items[id] = ReadPartyItemEffect(data);
+                    // The item table classifies medicine usable from the battle Bag as type 2.
+                    bag.battle_medicine[id] = data[11] == 2;
+                    bag.party_items_read[id] = true;
+                }
             }
         }
     }
@@ -240,34 +251,46 @@ inline unsigned BagIcon(unsigned id) {
     return id;
 }
 
-inline void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host) {
+inline bool IsBattleBagItem(const LiveBag& bag, size_t pocket, unsigned id) {
+    if (pocket == MedicineBagPocket)
+        return bag.battle_medicine[id];
+    // Guard Spec., Dire Hit and the six X items are the usable Bag commands
+    // in the Battle Pocket. Mega Evolution has a separate Fight command.
+    return pocket == BattleBagPocket && id >= 55 && id <= 62;
+}
+
+inline void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, bool battle = false) {
     const auto set = [&](const char* key, int64_t value) { host.publish_i64(host.userdata, key, value); };
-    const auto& items = bag.pockets[bag.selected];
-    set("bag_pocket", static_cast<int64_t>(bag.selected));
+    const auto selected = battle ? bag.battle_selected : bag.selected;
+    const auto& items = bag.pockets[selected];
+    set("bag_pocket", static_cast<int64_t>(selected));
     for (size_t pocket = 0; pocket < BagPockets.size(); ++pocket) {
         char key[24];
         std::snprintf(key, sizeof(key), "bag_selected_%zu", pocket);
-        set(key, pocket == bag.selected);
+        set(key, pocket == selected);
     }
     set("bag_unavailable", !bag.ready);
-    set("bag_empty", bag.ready && items.empty());
-    set("bag_count", bag.ready ? static_cast<int64_t>(items.size()) : 0);
-    if (!bag.ready)
-        return;
-    for (size_t row = 0; row < items.size(); ++row) {
-        const auto& item = items[row];
-        char key[32], value[48], fallback[24];
-        std::snprintf(key, sizeof(key), "bag_icon_%zu", row);
-        std::snprintf(value, sizeof(value),
-                      "%sitem_%04u^j", BallKeyPrefix.data(),
-                      BagIcon(item.id));
-        host.publish_text(host.userdata, key, value);
-        std::snprintf(key, sizeof(key), "bag_name_%zu", row);
-        std::snprintf(fallback, sizeof(fallback), "Item %u", item.id);
-        host.publish_text(host.userdata, key, NameAt(bag.names, item.id, fallback));
-        std::snprintf(key, sizeof(key), "bag_quantity_%zu", row);
-        std::snprintf(value, sizeof(value), "×%u", item.count);
-        host.publish_text(host.userdata, key, value);
+    size_t row = 0;
+    if (bag.ready) {
+        for (const auto& item : items) {
+            if (battle && !IsBattleBagItem(bag, selected, item.id))
+                continue;
+            char key[32], value[48], fallback[24];
+            std::snprintf(key, sizeof(key), "bag_icon_%zu", row);
+            std::snprintf(value, sizeof(value),
+                          "%sitem_%04u^j", BallKeyPrefix.data(),
+                          BagIcon(item.id));
+            host.publish_text(host.userdata, key, value);
+            std::snprintf(key, sizeof(key), "bag_name_%zu", row);
+            std::snprintf(fallback, sizeof(fallback), "Item %u", item.id);
+            host.publish_text(host.userdata, key, NameAt(bag.names, item.id, fallback));
+            std::snprintf(key, sizeof(key), "bag_quantity_%zu", row);
+            std::snprintf(value, sizeof(value), "×%u", item.count);
+            host.publish_text(host.userdata, key, value);
+            ++row;
+        }
     }
+    set("bag_empty", bag.ready && !row);
+    set("bag_count", static_cast<int64_t>(row));
 }
 } // namespace eevee

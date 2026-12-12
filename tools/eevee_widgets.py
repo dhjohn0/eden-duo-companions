@@ -362,7 +362,13 @@ def battle_button(component):
     return widgets
 
 
-def bag_inventory(actions, canvas_width, canvas_height):
+def bag_scroll():
+    return {"id": "bag_items", "rect": [508, 84, 675, 793], "count_bind": "bag_count",
+            "row_h": 94, "reset_bind": "bag_pocket", "bar": "#F3F8EE",
+            "bar_track": "#647178", "bar_w": 9}
+
+
+def bag_inventory(actions, canvas_width, canvas_height, battle=False):
     pockets = (
         (122, "Medicine Pocket"), (123, "TM Case"), (125, "Power-Up Pocket"),
         (124, "Candy Jar"), (127, "Catching Pocket"), (128, "Battle Pocket"),
@@ -378,18 +384,21 @@ def bag_inventory(actions, canvas_width, canvas_height):
                 "fit_text": True, "text_min_scale": 2, **fields}
 
     surfaces, wells, controls = [], [], []
-    for index, (icon, name) in enumerate(pockets):
-        action = f"bag_select_{index}"
-        selected = f"bag_selected_{index}"
-        anchor = f"bag_pocket_row_{index}"
-        actions[action] = {"kind": "module", "action": "bag_select", "argument": index}
-        y = 82 + index * 112
+    chooser = "battle_bag_select" if battle else "bag_select"
+    displayed_pockets = (0, 5) if battle else range(len(pockets))
+    for row_index, pocket in enumerate(displayed_pockets):
+        icon, name = pockets[pocket]
+        action = f"{chooser}_{pocket}"
+        selected = f"bag_selected_{pocket}"
+        anchor = f"bag_pocket_row_{pocket}"
+        actions[action] = {"kind": "module", "action": chooser, "argument": pocket}
+        y = 82 + row_index * 112
         rect = [32, y, 433, 91]
         surfaces.append({"type": "image", "id": anchor, "rect": rect,
                          "src": "module:eevee-bag-pocket", "hide_bind": selected})
         wells.append({
             "type": "image", "rect": [32, 58, 1176, 845],
-            "src": f"module:eevee-bag-well:{index}", "need_bind": selected,
+            "src": f"module:eevee-bag-well:{row_index}", "need_bind": selected,
             "anim": {"bind": selected, "from": f"widget:{anchor}", "ms": 250,
                      "easing": "ease_out", "box": True},
         })
@@ -402,10 +411,6 @@ def bag_inventory(actions, canvas_width, canvas_height):
 
     widgets.extend(surfaces + wells + controls)
     row = {"repeat": 200, "repeat_bind": "bag_count", "repeat_dy": 94, "scroll": "bag_items"}
-    for index in range(row["repeat"]):
-        actions[f"bag_item_{index}"] = {"kind": "module", "action": "bag_item", "argument": index}
-    for name in ("bag_close", "bag_use", "bag_swap"):
-        actions[name] = {"kind": "module", "action": name}
     widgets.extend([
         {"type": "rect", "rect": [1174, 84, 9, 793], "frame": 0, "bg": "#647178"},
         {"type": "image", "rect": [508, 84, 649, 80], "src": move_row + "11", **row},
@@ -418,6 +423,13 @@ def bag_inventory(actions, canvas_width, canvas_height):
         label([522, 111, 624, 0], 4, text="Waiting for the game's inventory…",
               need_bind="bag_unavailable"),
     ])
+    if battle:
+        return widgets
+
+    for index in range(row["repeat"]):
+        actions[f"bag_item_{index}"] = {"kind": "module", "action": "bag_item", "argument": index}
+    for name in ("bag_close", "bag_use", "bag_swap"):
+        actions[name] = {"kind": "module", "action": name}
     widgets.append(tap_rect([508, 84, 649, 80], on_tap="bag_item_{i}", **row))
     widgets.append(label([510, 907, 673, 0], 3, color="#FFF2E3", bind_text="bag_notice",
                          need_bind="bag_notice_visible"))
@@ -533,7 +545,8 @@ def expand_widgets(source):
                 widgets.extend(navigation(page["id"], widget, groups[widget.get("group", "field")],
                                           *canvas, actions, page_binds))
             elif component == "bag_inventory":
-                widgets.extend(bag_inventory(actions, *canvas))
+                page.setdefault("scrolls", []).append(bag_scroll())
+                widgets.extend(bag_inventory(actions, *canvas, battle=widget.get("battle", False)))
             elif component == "bag_target_selector":
                 widgets.extend(bag_target_selector(actions, *canvas))
             elif component == "pokemon_cards":
