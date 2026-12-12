@@ -926,7 +926,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             !state.commands.Submit(mailbox, eevee::CommandKind::CatchItem, state.catch_tick, 0))
             return false;
         state.catch_item_tick = state.catch_tick;
-        state.catch_item_expires = Clock::now() + std::chrono::seconds(3);
+        state.catch_item_expires = Clock::now() + std::chrono::seconds(6);
         bag.Close();
         return true;
     }
@@ -1534,7 +1534,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     state.battle_skill_open = skill_open && !accepted;
     int destination = 0;
     const bool on_catch_page = page == "wild_catch" || page == "wild_catch_bag" || page == "wild_catch_throw";
-    if (in_catch && (enter_aim || (catch_result == eevee::CommandResult::Accepted && catch_choice == 0)))
+    if (in_catch && ((enter_aim && page == "wild_catch") || (catch_result == eevee::CommandResult::Accepted && catch_choice == 0)))
         destination = 3;
     else if (in_catch && (!on_catch_page || (page == "wild_catch_throw" && state.catch_ready)))
         destination = 2;

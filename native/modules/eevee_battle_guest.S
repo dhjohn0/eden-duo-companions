@@ -550,6 +550,7 @@ scene_hook eevee_battle_enter, 1
     str xzr, [x9, #3856]
     str xzr, [x9, #3872]
     str xzr, [x9, #3880]
+    str xzr, [x9, #3896]
 1:
     ldp x9, x10, [sp], #16
     str x19, [sp, #-0x20]!
@@ -593,6 +594,16 @@ eevee_catch_menu:
     str w10, [x9, #3844]
     add x10, x9, #8
     ldar x12, [x10]
+    ldr x8, [x9, #3896]
+    cbz x8, .Lcatch_command_kind
+    str xzr, [x9, #3896]
+    cmp x8, x12
+    b.ne .Lcatch_command_kind
+    // A selected berry changes Get Ready to Use. Submit that choice once.
+    str xzr, [x10]
+    mov w8, wzr
+    b .Lcatch_dispatch
+.Lcatch_command_kind:
     and w8, w12, #0xffffff00
     cmp w8, #0xa00
     b.eq .Lcatch_item_queue
@@ -606,6 +617,7 @@ eevee_catch_menu:
     and w8, w12, #0xff
     cmp w8, #3
     b.hi .Lcatch_menu_resume
+.Lcatch_dispatch:
     stp x9, x12, [sp, #-32]!
     stp x19, x8, [sp, #16]
     add x0, sp, #16
@@ -718,10 +730,16 @@ eevee_catch_bag_tick:
     ldar x12, [x11]
     cmp x10, x12
     b.ne .Lcatch_bag_tick_cancel
-    str xzr, [x11]
     stp x29, x30, [sp, #0x10]
     add x29, sp, #0x10
     mov x19, x0
+    ldrh w12, [x19, #0x174]
+    cmp w12, #164
+    b.lo .Lcatch_ball_selected
+    str x10, [x9, #3896]
+    b eevee_native_catch_bag_accept
+.Lcatch_ball_selected:
+    str xzr, [x11]
     add x9, x9, #16
     stlr x10, [x9]
     b eevee_native_catch_bag_accept
