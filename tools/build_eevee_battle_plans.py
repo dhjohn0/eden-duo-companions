@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_catch_bag_tick": (0x9194D0, 0x9193A0, "f30f1ef8fd7b01a9fd430091f30300aa68824639a802003460ca40f9", 0),
     "eevee_catch_bag": (0x9195D0, 0x9194A0, "ff4302d1f85f05a9f65706a9f44f07a9fd7b08a9fd030291f40300aa88824639", 0),
     "eevee_catch_enter": (0x7D1590, 0x7D1460, "f30f1ef8fd7b01a9fd430091132841f9681240f9000540f901810091", 0),
     "eevee_catch_exit": (0x7D15D0, 0x7D14A0, "f30f1ef8fd7b01a9fd430091082841f9002140f9080040f9", 0),
@@ -55,6 +56,7 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_catch_bag_tick_resume": "eevee_catch_bag_tick",
     "eevee_catch_bag_resume": "eevee_catch_bag",
     "eevee_catch_enter_resume": "eevee_catch_enter",
     "eevee_catch_exit_resume": "eevee_catch_exit",

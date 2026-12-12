@@ -548,6 +548,8 @@ scene_hook eevee_battle_enter, 1
     str w10, [x9, #3848]
     str wzr, [x9, #3844]
     str xzr, [x9, #3856]
+    str xzr, [x9, #3872]
+    str xzr, [x9, #3880]
 1:
     ldp x9, x10, [sp], #16
     str x19, [sp, #-0x20]!
@@ -614,6 +616,8 @@ eevee_catch_menu:
     str wzr, [x9, #3844]
     b .Lcatch_menu_resume
 .Lcatch_item_queue:
+    ldr x10, [x9, #3872]
+    cbnz x10, .Lcatch_menu_resume
     ldr x10, [x9, #3856]
     cbnz x10, .Lcatch_menu_resume
     lsr x10, x12, #32
@@ -654,7 +658,6 @@ eevee_catch_bag:
     ldar x11, [x12]
     cmp x10, x11
     b.ne .Lcatch_bag_cancel
-    str xzr, [x12]
     ldrb w11, [x0, #0x1a0]
     cbnz w11, .Lcatch_bag_resume
     ldr w11, [x9, #3852]
@@ -670,20 +673,18 @@ eevee_catch_bag:
     mov x0, x19
     ldp x19, x30, [sp], #48
     cbz w12, .Lcatch_bag_cancel
-    // Enter the original result handler with its ordinary stack frame.
-    str x19, [sp, #-0x20]!
-    stp x29, x30, [sp, #0x10]
-    add x29, sp, #0x10
-    mov x19, x0
-    str w1, [x19, #0x1b4]
-    strh w11, [x19, #0x174]
+    // Let the native menu finish hiding before reporting the Bag result.
+    str w1, [x0, #0x1b4]
+    strh w11, [x0, #0x174]
+    mov w11, #1
+    strb w11, [x0, #0x1a0]
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
-    mov w11, #4
-    str w11, [x9, #3864]
-    add x9, x9, #16
-    stlr x10, [x9]
-    b eevee_native_catch_bag_accept
+    str x0, [x9, #3872]
+    str x10, [x9, #3880]
+    mov w11, #24
+    str w11, [x9, #3888]
+    ret
 .Lcatch_bag_cancel:
     mov w8, #1
     str w8, [x0, #0x1b0]
@@ -692,6 +693,45 @@ eevee_catch_bag:
 .Lcatch_bag_resume:
     sub sp, sp, #0x90
     b eevee_catch_bag_resume
+
+.global eevee_catch_bag_tick
+eevee_catch_bag_tick:
+    str x19, [sp, #-0x20]!
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    ldr x10, [x9, #3872]
+    cmp x0, x10
+    b.ne .Lcatch_bag_tick_resume
+    cbz x10, .Lcatch_bag_tick_resume
+    ldr w11, [x9, #3888]
+    subs w11, w11, #1
+    str w11, [x9, #3888]
+    b.eq .Lcatch_bag_complete
+    ldr x19, [sp], #0x20
+    ret
+.Lcatch_bag_complete:
+    ldr x10, [x9, #3880]
+    str xzr, [x9, #3872]
+    str xzr, [x9, #3880]
+    strb wzr, [x0, #0x1a0]
+    add x11, x9, #8
+    ldar x12, [x11]
+    cmp x10, x12
+    b.ne .Lcatch_bag_tick_cancel
+    str xzr, [x11]
+    stp x29, x30, [sp, #0x10]
+    add x29, sp, #0x10
+    mov x19, x0
+    add x9, x9, #16
+    stlr x10, [x9]
+    b eevee_native_catch_bag_accept
+.Lcatch_bag_tick_cancel:
+    mov w8, #1
+    str w8, [x0, #0x1b0]
+    ldr x19, [sp], #0x20
+    ret
+.Lcatch_bag_tick_resume:
+    b eevee_catch_bag_tick_resume
 
 .global eevee_field_update
 eevee_field_update:
