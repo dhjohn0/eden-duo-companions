@@ -14,28 +14,101 @@ inline constexpr std::array<BagPocket, 6> BagPockets{{
     {0x000, 60}, {0x0f0, 108}, {0x5c0, 150}, {0x2a0, 200}, {0x818, 50}, {0x8e0, 150},
 }};
 
+inline constexpr uint64_t BagOwnerOffset = 0x68;
+inline constexpr uint64_t BagInventoryOffset = 0x54;
+inline constexpr uint64_t BagFirstPocketOffset = 0xde8;
+
 struct BagItem {
-    unsigned id, count;
+    unsigned id{}, count{};
+    size_t offset{};
+    uint32_t packed{};
 };
+
+struct BagMedicine {
+    unsigned cures{}, heal{};
+    bool revive{};
+
+    bool CuresStatus(unsigned status) const {
+        // The party record stores a single persistent condition, not a bitmask.
+        constexpr std::array status_bits{0u, 16u, 1u, 8u, 4u, 2u};
+        return status < status_bits.size() && (cures & status_bits[status]);
+    }
+
+    bool CanUse(unsigned hp, unsigned max_hp, unsigned status) const {
+        return max_hp && hp <= max_hp &&
+               (revive ? hp == 0 : hp && ((heal && hp < max_hp) || CuresStatus(status)));
+    }
+
+    unsigned RestoredHp(unsigned hp, unsigned max_hp) const {
+        if (heal == 255)
+            return max_hp;
+        if (heal == 254)
+            return std::max(1u, max_hp / 2);
+        return std::min(max_hp, hp + heal);
+    }
+};
+
+inline BagMedicine ReadBagMedicine(const EdenDsmodHostApi& host, unsigned item) {
+    char path[50];
+    std::snprintf(path, sizeof(path), "romfs:/bin/pokelib/item/item%03u.dat", item);
+    const auto data = ReadDetailsFile(host, path, 36);
+    if (data.size() != 36 || data[10] != 1 || data[12] != 1)
+        return {};
+    // Read only single-target HP and status medicine. Other field effects use
+    // their own game flows (move targets, evolutions, stat changes, and so on).
+    const auto flags = ReadLittleEndian<uint32_t>(data, 16);
+    const auto secondary = ReadLittleEndian<uint16_t>(data, 20);
+    if ((flags & ~0x13fu) || (secondary & ~0x400u) || data[22])
+        return {};
+    const bool revive = (flags & 0x100) != 0;
+    return {flags & 0x1f, revive || (secondary & 0x400) ? data[29] : 0u, revive};
+}
+
+enum class BagAction { Closed, Menu, Swap, Use };
 
 struct LiveBag {
     std::array<std::vector<BagItem>, BagPockets.size()> pockets;
     std::vector<std::string> names;
+    std::array<BagMedicine, 1058> medicine{};
+    std::array<bool, 1058> medicine_read{};
+    uint64_t inventory{};
+    BagItem source{}, destination{};
     size_t selected{};
+    BagAction action{};
+    int target{-1};
+    uint64_t target_address{};
+    uint32_t target_seed{};
+    const char* notice{};
     bool ready{};
+
+    void Close() {
+        action = BagAction::Closed;
+        source = {};
+        destination = {};
+        target = -1;
+        target_address = 0;
+        target_seed = 0;
+        notice = nullptr;
+    }
+
+    const BagItem* Find(unsigned id) const {
+        const auto& items = pockets[selected];
+        const auto it = std::ranges::find(items, id, &BagItem::id);
+        return it == items.end() ? nullptr : &*it;
+    }
 };
 
 inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t owner) {
-    constexpr uint64_t my_item = 0x68, inventory = 0x54, first_pocket = 0xde8;
     uint64_t item{}, check{}, medicine{};
     std::array<uint8_t, 0xb38> bytes{};
-    bag.ready = owner && host.read_memory(host.userdata, owner + my_item, &item, sizeof(item)) &&
-                item && host.read_memory(host.userdata, item + first_pocket, &medicine, sizeof(medicine)) &&
-                medicine == item + inventory &&
+    bag.ready = owner && host.read_memory(host.userdata, owner + BagOwnerOffset, &item, sizeof(item)) &&
+                item && host.read_memory(host.userdata, item + BagFirstPocketOffset, &medicine, sizeof(medicine)) &&
+                medicine == item + BagInventoryOffset &&
                 host.read_memory(host.userdata, medicine, bytes.data(), bytes.size()) &&
-                host.read_memory(host.userdata, owner + my_item, &check, sizeof(check)) && check == item;
+                host.read_memory(host.userdata, owner + BagOwnerOffset, &check, sizeof(check)) && check == item;
     if (!bag.ready)
         return;
+    bag.inventory = medicine;
     if (bag.names.empty()) {
         const auto names = ReadDetailsFile(host, "romfs:/bin/message/English/common/itemname.dat");
         if (!names.empty())
@@ -46,11 +119,17 @@ inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t o
         items.clear();
         const auto [offset, capacity] = BagPockets[pocket];
         for (size_t slot = 0; slot < capacity; ++slot) {
-            const auto packed = ReadLittleEndian<uint32_t>(bytes, offset + slot * 4);
+            const auto address = offset + slot * 4;
+            const auto packed = ReadLittleEndian<uint32_t>(bytes, address);
             const unsigned id = packed & 0x7fff;
             const unsigned count = (packed >> 15) & 0x7fff;
-            if (id && id <= 1057 && count && count <= 999)
-                items.push_back({id, count});
+            if (!id || id > 1057 || !count || count > 999)
+                continue;
+            items.push_back({id, count, address, packed});
+            if (pocket == 0 && !bag.medicine_read[id]) {
+                bag.medicine[id] = ReadBagMedicine(host, id);
+                bag.medicine_read[id] = true;
+            }
         }
     }
 }
@@ -82,18 +161,18 @@ inline void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host) {
     if (!bag.ready)
         return;
     for (size_t row = 0; row < items.size(); ++row) {
-        const auto [id, count] = items[row];
+        const auto& item = items[row];
         char key[32], value[48], fallback[24];
         std::snprintf(key, sizeof(key), "bag_icon_%zu", row);
         std::snprintf(value, sizeof(value),
                       "%sitem_%04u^j", BallKeyPrefix.data(),
-                      BagIcon(id));
+                      BagIcon(item.id));
         host.publish_text(host.userdata, key, value);
         std::snprintf(key, sizeof(key), "bag_name_%zu", row);
-        std::snprintf(fallback, sizeof(fallback), "Item %u", id);
-        host.publish_text(host.userdata, key, NameAt(bag.names, id, fallback));
+        std::snprintf(fallback, sizeof(fallback), "Item %u", item.id);
+        host.publish_text(host.userdata, key, NameAt(bag.names, item.id, fallback));
         std::snprintf(key, sizeof(key), "bag_quantity_%zu", row);
-        std::snprintf(value, sizeof(value), "×%u", count);
+        std::snprintf(value, sizeof(value), "×%u", item.count);
         host.publish_text(host.userdata, key, value);
     }
 }

@@ -300,6 +300,10 @@ def bag_inventory(actions):
 
     widgets.extend(surfaces + wells + controls)
     row = {"repeat": 200, "repeat_bind": "bag_count", "repeat_dy": 94, "scroll": "bag_items"}
+    for index in range(row["repeat"]):
+        actions[f"bag_item_{index}"] = {"kind": "module", "action": "bag_item", "argument": index}
+    for name in ("bag_close", "bag_use", "bag_swap"):
+        actions[name] = {"kind": "module", "action": name}
     widgets.extend([
         {"type": "rect", "rect": [1174, 84, 9, 793], "frame": 0, "bg": "#647178"},
         {"type": "image", "rect": [508, 84, 649, 80], "src": move_row + "11", **row},
@@ -312,6 +316,45 @@ def bag_inventory(actions):
         label([522, 111, 624, 0], 4, text="Waiting for the game's inventory…",
               need_bind="bag_unavailable"),
     ])
+    widgets.append(tap_rect([508, 84, 649, 80], on_tap="bag_item_{i}", **row))
+    widgets.append(label([510, 907, 673, 0], 3, color="#FFF2E3", bind_text="bag_notice",
+                         need_bind="bag_notice_visible"))
+
+    def panel(rect, bind):
+        return {"type": "image", "rect": rect, "src": "module:eevee-details:panel-info",
+                "tint": "#253F35", "need_bind": bind}
+
+    def option(rect, bind, action, **fields):
+        widgets.append({"type": "button", "rect": rect, "need_bind": bind, "on_tap": action,
+                        "pill": True, "border": 0, "align": "center", "text_scale": 5,
+                        "color": "#203B31", "bg": "#F3F8EE", **fields})
+
+    widgets.extend([
+        {"type": "rect", "rect": [0, 0, 1240, 950], "bg": "#630D1711",
+         "color": TRANSPARENT, "frame": 0, "on_tap": "bag_close", "input_block": True,
+         "need_bind": "bag_action_modal"},
+        panel([650, 265, 400, 214], "bag_menu_open"),
+        tap_rect([650, 265, 400, 214], tap_block=True, need_bind="bag_menu_open"),
+        label([674, 285, 352, 0], 5, color="#F3F8EE", bind_text="bag_action_item",
+              need_bind="bag_menu_open"),
+    ])
+    option([668, 331, 364, 60], "bag_can_use", "bag_use", text="Use")
+    option([668, 401, 364, 60], "bag_both_actions", "bag_swap", text="Swap")
+    option([668, 331, 364, 60], "bag_swap_only", "bag_swap", text="Swap")
+
+    widgets.extend([
+        panel([600, 140, 500, 604], "bag_choose_target"),
+        tap_rect([600, 140, 500, 604], tap_block=True, need_bind="bag_choose_target"),
+        label([625, 162, 450, 0], 5, color="#F3F8EE", bind_text="bag_action_item",
+              need_bind="bag_choose_target"),
+        label([625, 208, 450, 0], 4, color="#F3F8EE", text="Choose a Pokémon",
+              need_bind="bag_choose_target"),
+    ])
+    for index in range(6):
+        key = f"bag_target_{index}"
+        actions[key] = {"kind": "module", "action": "bag_target", "argument": index}
+        option([621, 257, 458, 64], key, key, bind_text=f"bag_target_name_{index}",
+               y_bind=f"bag_target_y_{index}")
     return widgets
 
 

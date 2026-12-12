@@ -469,17 +469,201 @@ bool SwapLiveParty(const State& state, const EdenDsmodHostApi& host) {
     return state.writer.write_batch(state.writer.userdata, ops.data(), count);
 }
 
+bool BagTargetAvailable(const State& state, size_t slot) {
+    if (!state.ready || !state.bag.source.id)
+        return false;
+    const auto& pokemon = state.party[slot];
+    const auto& effect = state.bag.medicine[state.bag.source.id];
+    return pokemon.address && effect.CanUse(pokemon.hp, pokemon.max_hp, pokemon.status);
+}
+
+bool BagUseAvailable(const State& state) {
+    for (size_t i = 0; i < state.party.size(); ++i) {
+        if (BagTargetAvailable(state, i))
+            return true;
+    }
+    return false;
+}
+
+bool ApplyBagAction(State& state, const EdenDsmodHostApi& host) {
+    auto& bag = state.bag;
+    const bool swapping = bag.action == eevee::BagAction::Swap;
+    if (!bag.ready || !bag.source.id || !state.writer.write_batch || state.in_battle ||
+        (swapping ? !bag.destination.id : bag.target < 0 || !BagTargetAvailable(state, bag.target)))
+        return false;
+
+    std::array<uint64_t, 10> pointers{};
+    std::array<EdenDsmodWriteOp, 15> ops{};
+    uint32_t count = 0;
+    const auto follow = [&](uint64_t address) -> uint64_t {
+        auto& pointer = pointers[count];
+        pointer = ReadPointer(host, address);
+        if (pointer)
+            ops[count++] = {address, sizeof(pointer), 0, &pointer, &pointer};
+        return pointer;
+    };
+    const auto got = follow(host.main_base + GameStateGot);
+    const auto game = follow(got);
+    const auto player = follow(game ? game + PlayerDataOffset : 0);
+    const auto owner = follow(player ? player + PlayerStorageOwnerOffset : 0);
+    const auto item = follow(owner ? owner + eevee::BagOwnerOffset : 0);
+    if (!item || item + eevee::BagInventoryOffset != bag.inventory ||
+        follow(item + eevee::BagFirstPocketOffset) != bag.inventory)
+        return false;
+    const auto row = [&](const eevee::BagItem& entry) { return bag.inventory + entry.offset; };
+    if (swapping) {
+        if (bag.source.offset == bag.destination.offset)
+            return false;
+        ops[count++] = {row(bag.source), sizeof(uint32_t), 0, &bag.source.packed, &bag.destination.packed};
+        ops[count++] = {row(bag.destination), sizeof(uint32_t), 0, &bag.destination.packed, &bag.source.packed};
+        return state.writer.write_batch(state.writer.userdata, ops.data(), count);
+    }
+
+    const auto storage = follow(owner + StorageOffset);
+    const auto header = follow(storage ? storage + StorageHeaderOffset : 0);
+    PartyIndices indices{};
+    if (!header || !host.read_memory(host.userdata, header + PartyIndicesOffset,
+                                     indices.data(), sizeof(indices)) ||
+        indices.back() > StorageCapacity || indices[bag.target] >= indices.back())
+        return false;
+    const auto& target = state.party[bag.target];
+    if (target.address != bag.target_address || target.record_seed != bag.target_seed ||
+        follow(storage + StorageMembersOffset + indices[bag.target] * sizeof(uint64_t)) != target.address)
+        return false;
+    const auto accessor = follow(target.address + MemberAccessorOffset);
+    constexpr size_t accessor_bytes = offsetof(AccessorData, encrypted) + 1;
+    AccessorData refs{};
+    Record raw{};
+    if (!accessor || !host.read_memory(host.userdata, accessor + 8, &refs, accessor_bytes) ||
+        !refs.core || !refs.calc || refs.encrypted > 1 ||
+        !host.read_memory(host.userdata, refs.core, raw.data(), StoredSize) ||
+        !host.read_memory(host.userdata, refs.calc, raw.data() + StoredSize, RecordSize - StoredSize))
+        return false;
+    auto record = DecodeRecord(raw, refs.encrypted);
+    if (RecordSeed(record) != target.record_seed || RecordChecksum(record) != Read16(record.data() + 6))
+        return false;
+    const auto& effect = bag.medicine[bag.source.id];
+    const unsigned hp = Read16(record.data() + 0xF0), max_hp = Read16(record.data() + 0xF2);
+    const auto status = eevee::ReadLittleEndian<uint32_t>(record, 0xE8);
+    if (hp > max_hp || !effect.CanUse(hp, max_hp, status))
+        return false;
+    const unsigned restored = effect.RestoredHp(hp, max_hp);
+    record[0xF0] = uint8_t(restored);
+    record[0xF1] = uint8_t(restored >> 8);
+    if (effect.CuresStatus(status))
+        std::fill_n(record.begin() + StoredSize, sizeof(uint32_t), uint8_t{0});
+    auto updated = std::span{record}.subspan(StoredSize);
+    if (refs.encrypted)
+        XorWords(updated, RecordSeed(record));
+    const auto remaining = bag.source.count > 1 ? bag.source.packed - (1u << 15) : 0u;
+    ops[count++] = {header + PartyIndicesOffset, sizeof(indices), 0, &indices, &indices};
+    ops[count++] = {accessor + 8, accessor_bytes, 0, &refs, &refs};
+    // The checked core header carries the Pokémon identity and core checksum.
+    ops[count++] = {refs.core, 8, 0, raw.data(), raw.data()};
+    ops[count++] = {refs.calc, RecordSize - StoredSize, 0, raw.data() + StoredSize, updated.data()};
+    ops[count++] = {row(bag.source), sizeof(uint32_t), 0, &bag.source.packed, &remaining};
+    return state.writer.write_batch(state.writer.userdata, ops.data(), count);
+}
+
+bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
+    auto& bag = state.bag;
+    if (name == "bag_close") {
+        bag.Close();
+        return true;
+    }
+    if (name == "bag_select") {
+        if (slot < 0 || slot >= static_cast<int64_t>(eevee::BagPockets.size()))
+            return false;
+        bag.Close();
+        bag.selected = static_cast<size_t>(slot);
+        return true;
+    }
+    if (!bag.ready || state.in_battle || !state.writer.write_batch || bag.destination.id || bag.target >= 0)
+        return false;
+    if (name == "bag_item") {
+        const auto& items = bag.pockets[bag.selected];
+        if (slot < 0 || static_cast<size_t>(slot) >= items.size())
+            return false;
+        const auto item = items[slot];
+        if (bag.action == eevee::BagAction::Swap) {
+            if (bag.source.id == item.id)
+                bag.Close();
+            else
+                bag.destination = item;
+        } else if (bag.action == eevee::BagAction::Closed) {
+            bag.source = item;
+            if (items.size() < 2 && !BagUseAvailable(state)) {
+                bag.Close();
+                return false;
+            }
+            bag.notice = nullptr;
+            bag.action = eevee::BagAction::Menu;
+        }
+        return true;
+    }
+    if (name == "bag_target" && bag.action == eevee::BagAction::Use && slot >= 0 &&
+        static_cast<size_t>(slot) < state.party.size() && BagTargetAvailable(state, slot)) {
+        bag.target = static_cast<int>(slot);
+        bag.target_address = state.party[slot].address;
+        bag.target_seed = state.party[slot].record_seed;
+        return true;
+    }
+    if (bag.action != eevee::BagAction::Menu)
+        return false;
+    if (name == "bag_swap" && bag.pockets[bag.selected].size() > 1) {
+        bag.action = eevee::BagAction::Swap;
+        return true;
+    }
+    if (name == "bag_use" && BagUseAvailable(state)) {
+        bag.action = eevee::BagAction::Use;
+        return true;
+    }
+    return false;
+}
+
+void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
+    const auto& bag = state.bag;
+    const auto publish = [&](const char* key, int64_t value) { host.publish_i64(host.userdata, key, value); };
+    const bool menu = bag.action == eevee::BagAction::Menu;
+    const bool use = bag.action == eevee::BagAction::Use;
+    const bool can_use = BagUseAvailable(state);
+    int target_y = 0;
+    for (size_t i = 0; i < state.party.size(); ++i) {
+        const bool eligible = use && BagTargetAvailable(state, i);
+        char key[24];
+        std::snprintf(key, sizeof(key), "bag_target_%zu", i);
+        publish(key, eligible);
+        if (!eligible)
+            continue;
+        std::snprintf(key, sizeof(key), "bag_target_name_%zu", i);
+        host.publish_text(host.userdata, key, state.party[i].name.data());
+        std::snprintf(key, sizeof(key), "bag_target_y_%zu", i);
+        publish(key, target_y);
+        target_y += 75;
+    }
+    const bool can_swap = bag.pockets[bag.selected].size() > 1;
+    publish("bag_can_use", menu && can_use);
+    publish("bag_swap_only", menu && can_swap && !can_use);
+    publish("bag_both_actions", menu && can_swap && can_use);
+    publish("bag_menu_open", menu && (can_use || can_swap));
+    publish("bag_choose_target", use);
+    publish("bag_action_modal", menu || use);
+    const bool swapping = bag.action == eevee::BagAction::Swap;
+    publish("bag_notice_visible", swapping || bag.notice);
+    if (swapping || bag.notice)
+        host.publish_text(host.userdata, "bag_notice",
+                          swapping ? "Tap another item to swap. Tap the same item to cancel." : bag.notice);
+    if (menu || use)
+        host.publish_text(host.userdata, "bag_action_item", eevee::NameAt(bag.names, bag.source.id, "Item"));
+}
+
 EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     if (!action)
         return false;
     auto& state = *static_cast<State*>(instance);
     const std::string_view name(action);
-    if (name == "bag_select") {
-        if (slot < 0 || slot >= static_cast<int64_t>(eevee::BagPockets.size()))
-            return false;
-        state.bag.selected = static_cast<size_t>(slot);
-        return true;
-    }
+    if (name.starts_with("bag_"))
+        return HandleBagAction(state, name, slot);
     if (state.party_swap_target >= 0 && name.starts_with("party_"))
         return false;
     if (name == "party_close") {
@@ -1296,8 +1480,34 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     SampleBattlePartyStatus(state);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
-    if (bag_open)
-        eevee::PublishLiveBag(state.bag, *host);
+    if (bag_open && !state.in_battle) {
+        auto& bag = state.bag;
+        if (bag.source.id) {
+            const auto* source = bag.Find(bag.source.id);
+            if (!bag.ready || !source || source->packed != bag.source.packed ||
+                source->offset != bag.source.offset)
+                bag.Close();
+        }
+        if ((bag.action == eevee::BagAction::Menu && bag.pockets[bag.selected].size() < 2 &&
+             !BagUseAvailable(state)) || (bag.action == eevee::BagAction::Use && !BagUseAvailable(state)))
+            bag.Close();
+        if (bag.destination.id || bag.target >= 0) {
+            const bool swap = bag.destination.id != 0;
+            const bool applied = ApplyBagAction(state, *host);
+            bag.Close();
+            const auto player = ResolvePlayer(*host);
+            const auto owner = player ? ReadPointer(*host, player + PlayerStorageOwnerOffset) : 0;
+            eevee::SampleLiveBag(bag, *host, owner);
+            if (applied && !swap)
+                state.ready = ReadParty(state, *host);
+            if (!applied)
+                bag.notice = "The item or target changed. Try again.";
+        }
+        eevee::PublishLiveBag(bag, *host);
+        PublishBagActions(state, *host);
+    } else {
+        state.bag.Close();
+    }
     host->publish_i64(host->userdata, "party_details_open", 0);
     host->publish_i64(host->userdata, "battle_pokemon_details_open", 0);
     host->publish_i64(host->userdata, "party_detail_tab", state.in_battle ? 0 : state.details_tab);
