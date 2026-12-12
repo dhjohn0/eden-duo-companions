@@ -164,7 +164,6 @@
   ],
   "party_widgets": {
     "details": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:party.light"},
         {"type": "image", "rect": [34, 32, 540, 546], "src": "module:eevee-details:panel-moves", "tint": "#254336"},
         {"type": "image", "rect": [598, 32, 608, 546], "src": "module:eevee-details:panel-stats", "tint": "#223C32", "hide_bind": "party_move_info_open"},
         {"type": "button", "rect": [1024, 49, 164, 48], "border": 0, "pill": true, "bg": "#466455", "color": "#466455", "hide_bind": "party_move_info_open"},
@@ -282,7 +281,6 @@
       "id": "party",
       "title": "Party",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:party"},
         {"type": "label", "text": "Party", "rect": [31, 40, 1124, 0], "text_scale": 5, "color": "#FFF2E3", "wrap_width": 1124, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"component": "pokemon_cards", "origin": [77, 124],
          "id": "party_card_{i}", "on_tap": "party_open_menu_{i}"},
@@ -315,7 +313,6 @@
       "id": "wild_catch_throw",
       "title": "Throw",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle"},
         {"component": "battle_button", "rect": [420, 276, 400, 400], "icon": "battle", "outline": "#81304C",
          "label": "Throw", "action": "catch_throw"},
         {"component": "navigation", "group": "catch"}
@@ -325,7 +322,6 @@
       "id": "wild_catch_bag",
       "title": "Bag",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle_item"},
         {"component": "bag_inventory", "catch": true},
         {"component": "navigation", "group": "catch"}
       ]
@@ -334,7 +330,6 @@
       "id": "battle_fight",
       "title": "Fight",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle_fight"},
         {"type": "label", "rect": [52, 48, 690, 0], "text": "Fight", "text_scale": 6, "color": "#FFF2E3"},
         {"type": "label", "rect": [52, 122, 1100, 0], "bind_text": "battle_fight_status", "text_scale": 5, "color": "#FFF2E3"},
         {"component": "move_details", "rect": [52, 179, 560, 368], "bind": "battle_fight", "show_header": true, "slots": 4, "columns": 2, "gap": 16, "action": "battle_choose_move"},
@@ -345,7 +340,6 @@
       "id": "battle_pokemon",
       "title": "Pokémon",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle_pokemon"},
         {"type": "label", "rect": [52, 48, 1136, 0], "text": "Pokémon", "text_scale": 6, "color": "#FFF2E3"},
         {"component": "pokemon_cards", "origin": [77, 124],
          "id": "party_card_{i}", "on_tap": "party_open_menu_{i}"},
@@ -369,7 +363,6 @@
       "id": "battle_item",
       "title": "Item",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle_item"},
         {"component": "bag_inventory", "battle": true},
         {"component": "navigation", "group": "battle"},
         {"component": "bag_target_selector"}
@@ -379,7 +372,6 @@
       "id": "battle_matchups",
       "title": "Matchups",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle"},
         {"type": "label", "rect": [31, 40, 500, 0], "text_scale": 5, "color": "#FFF2E3", "wrap_width": 500, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "text": "Matchups"},
         {"type": "label", "rect": [44, 128, 550, 0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 550, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "text": "Opponent types"},
         {"type": "button", "rect": [1026, 110, 170, 58], "text": "Clear", "on_tap": "battle_clear", "bg": "#493647", "color": "#FFF2E3", "text_scale": 4, "border": 0},
@@ -474,7 +466,6 @@
       "id": "box",
       "title": "Box",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:box"},
         {"type": "label", "text": "Pokemon Box", "rect": [31, 40, 1124, 0], "text_scale": 5, "color": "#FFF2E3", "wrap_width": 1124, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Live storage data is unavailable.", "rect": [31, 160, 1163, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 1163, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "rect", "rect": [31, 308, 577, 620], "bg": "#392826", "frame": 0},
@@ -492,7 +483,6 @@
       "id": "pokedex",
       "title": "Pokedex",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:pokedex"},
         {"type": "label", "text": "Pokedex", "rect": [31, 40, 1124, 0], "text_scale": 5, "color": "#FFF2E3", "wrap_width": 1124, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Seen and caught data is unavailable.", "rect": [31, 138, 1163, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 1163, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "rect", "rect": [31, 258, 577, 506], "bg": "#392826", "frame": 0},
@@ -511,7 +501,6 @@
       "id": "bag",
       "title": "Bag",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:bag"},
         {"component": "bag_inventory"},
         {"component": "navigation"},
         {"component": "bag_target_selector"}
@@ -521,7 +510,6 @@
       "id": "map",
       "title": "Map",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:map"},
         {"type": "image", "rect": [10, 10, 1220, 932], "src": "composite:eevee_town_map"},
         {"type": "image", "rect": [106.329, 572.975, 186.658, 93.329], "src": "romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#town_map_obj_01^u", "need_bind": "map.arrived.0"},
         {"type": "image", "rect": [101.954, 456.313, 186.658, 93.329], "src": "romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#town_map_obj_02^q", "need_bind": "map.arrived.1"},
@@ -676,7 +664,6 @@
       "id": "trainer",
       "title": "Trainer Card",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:trainer"},
         {"type": "label", "text": "Trainer Card", "rect": [31, 40, 568, 0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 568, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Tap each badge to track it. Find your trainer details on the in-game Save screen.", "rect": [31, 94, 1178, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 1178, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "rect", "rect": [31, 154, 577, 188], "bg": "#392826", "frame": 0},
@@ -742,7 +729,6 @@
       "id": "exclusives",
       "title": "Exclusives",
       "widgets": [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:pokedex.light"},
         {"type": "label", "text": "Version exclusives", "rect": [31, 40, 1033, 0], "text_scale": 4, "color": "#FFF2E3", "wrap_width": 1033, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "label", "text": "Find Eevee encounters and plan trades for the other edition.", "rect": [31, 104, 1098, 0], "text_scale": 3, "color": "#E2C0A8", "wrap_width": 1098, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "rect", "rect": [31, 176, 577, 752], "bg": "#392826", "frame": 0},

@@ -25,10 +25,16 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
     selected = parent or page_id
     leave = component.get("leave")
     tab_actions = {}
-    if selected not in [tab["page"] for tab in tabs]:
+    selected_tab = next((tab for tab in tabs if tab["page"] == selected), None)
+    if selected_tab is None:
         raise ValueError(f"{page_id}: navigation can't select unknown tab {selected}")
+    theme = selected_tab.get("style", selected)
+    if parent:
+        theme += ".light"
 
     top = 950
+    background = {"type": "image", "rect": [0, 0, canvas_width, top + 2],
+                  "src": f"module:eevee-page:{theme}"}
     widgets = [{"type": "rect", "rect": [0, top + 2, canvas_width, canvas_height - top - 2],
                 "bg": "#1D191C", "frame": 0}]
     first_center, last_center = 212, canvas_width - 118
@@ -74,14 +80,14 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
         icon_size = 38
         widgets.extend([
             {"type": "image", "rect": [0, top, canvas_width, 106],
-             "src": f"module:eevee-folder:150,106,{parent}.light,1"},
+             "src": f"module:eevee-folder:150,106,{theme},1"},
             {"type": "image", "rect": [close_x + (close_w - icon_size) // 2,
                                        close_y + (close_h - icon_size) // 2, icon_size, icon_size],
              "src": "module:eevee-folder-close", "tint": TAB_TEXT},
             tap_rect([close_x, close_y, close_w, close_h],
                      id=f"close_{page_id}", on_tap=tab_actions[parent]),
         ])
-    return widgets
+    return background, widgets
 
 
 def context_menu(component, anchor, canvas_width, canvas_height):
@@ -388,7 +394,6 @@ def battle_main(component):
     if catch:
         buttons[0]["label"] = "Get\nReady"
     return [
-        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle"},
         {"type": "label", "rect": [52, 45, 700, 0], "text": "Main Menu", "text_scale": 6,
          "color": "#FFF2E3"},
         *(widget for button in buttons for widget in battle_button(button)),
@@ -585,8 +590,10 @@ def expand_widgets(source):
         for widget in source_widgets:
             component = widget.get("component")
             if component == "navigation":
-                widgets.extend(navigation(page["id"], widget, groups[widget.get("group", "field")],
-                                          *canvas, actions, page_binds))
+                background, footer = navigation(page["id"], widget, groups[widget.get("group", "field")],
+                                                *canvas, actions, page_binds)
+                widgets.insert(0, background)
+                widgets.extend(footer)
             elif component == "bag_inventory":
                 page.setdefault("scrolls", []).append(bag_scroll())
                 widgets.extend(bag_inventory(actions, *canvas, battle=widget.get("battle", False),
