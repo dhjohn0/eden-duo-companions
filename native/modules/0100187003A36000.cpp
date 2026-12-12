@@ -1371,6 +1371,8 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const auto catch_result = state.commands.Poll(mailbox, catch_command, catch_tick, catch_fresh, catch_choice);
     if (catch_result == eevee::CommandResult::Accepted)
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Catch: submitted native menu choice");
+    if (catch_fresh && catch_ready && !state.catch_ready)
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Catch: menu ready");
     state.catch_ready = catch_fresh && catch_ready;
     host.publish_i64(host.userdata, "catch_menu_ready", state.catch_ready && !state.commands.Pending());
     if (in_battle != state.in_battle) {
@@ -1490,7 +1492,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         destination = 2;
     else if (in_battle && (!on_battle_page || (accepted && on_fight) || switched))
         destination = 1;
-    else if (!in_battle && (on_battle_page || page == "wild_catch"))
+    else if (!in_battle && !in_catch && (on_battle_page || page == "wild_catch"))
         destination = state.field_return_page;
     constexpr auto item_command = eevee::CommandKind::BattleItem;
     const bool on_battle_bag = page == "battle_item";

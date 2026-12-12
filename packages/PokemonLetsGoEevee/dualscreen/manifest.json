@@ -25,7 +25,7 @@
     {"page": "battle_item", "label": "Item"}
   ],
   "catch_navigation_tabs": [
-    {"page": "wild_catch", "label": "Main Menu"}
+    {"page": "wild_catch", "label": "Main Menu", "style": "battle"}
   ],
   "composites": {
     "eevee_town_map": {

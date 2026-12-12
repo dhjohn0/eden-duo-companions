@@ -54,9 +54,10 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
         front = target == selected and not parent
         height = 106 if front else 99 if target == parent else 92
         anchor = left + 1 if front else 0
+        style = tab.get("style", target)
         widgets.extend([
             {"type": "image", "rect": [0 if front else left, top, canvas_width if front else tab_width, height],
-             "src": f"module:eevee-folder:{tab_width},{height},{target},{anchor}"},
+             "src": f"module:eevee-folder:{tab_width},{height},{style},{anchor}"},
             {"type": "label", "rect": [center, top + 36, hit_width, 0], "text": tab["label"],
              "wrap_width": hit_width, **TAB_LABEL},
             tap_rect([center - hit_width // 2, top + 16, hit_width, 84],
