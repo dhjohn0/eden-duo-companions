@@ -1208,6 +1208,14 @@ eevee_switch_commit:
     str x10, [x9, #256]
     b 1b
 
+.macro eevee_publish_field_scene_tick
+    adrp x8, eevee_mailbox
+    add x8, x8, :lo12:eevee_mailbox
+    ldr w9, [x8, #504]
+    add w9, w9, #1
+    str w9, [x8, #504]
+.endm
+
 // Both field tasks keep ticking through animation and scripted waits.
 .macro eevee_field_scene_tick hook, active_limit, frame_size
 .global \hook
@@ -1216,11 +1224,7 @@ eevee_switch_commit:
     ldr w8, [x0, #0x68]
     cmp w8, #\active_limit
     b.hi 1f
-    adrp x8, eevee_mailbox
-    add x8, x8, :lo12:eevee_mailbox
-    ldr w9, [x8, #504]
-    add w9, w9, #1
-    str w9, [x8, #504]
+    eevee_publish_field_scene_tick
 1:
     ldp x8, x9, [sp], #16
     sub sp, sp, #\frame_size
@@ -1229,6 +1233,15 @@ eevee_switch_commit:
 
 eevee_field_scene_tick eevee_field_event_tick, 3, 0x40
 eevee_field_scene_tick eevee_pokecenter_heal_tick, 4, 0xf0
+
+// The native report frames share this update from save entry through close.
+.global eevee_save_frame_tick
+eevee_save_frame_tick:
+    stp x8, x9, [sp, #-16]!
+    eevee_publish_field_scene_tick
+    ldp x8, x9, [sp], #16
+    str x19, [sp, #-0x20]!
+    b eevee_save_frame_tick_resume
 
 // The text renderer handles page breaks and some message endings. A field
 // message can also wait in the field event that closes the window.

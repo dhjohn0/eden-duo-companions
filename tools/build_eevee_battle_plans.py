@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_save_frame_tick": (0x97A120, 0x97A060, "f30f1ef8fd7b01a9fd430091f30300aa680240f9084940f900013fd6689e40b91f050031", 0),
     "eevee_field_event_tick": (0x17B6C0, 0x17B650, "ff0301d1f65701a9f44f02a9fd7b03a9fdc30091f30300aa686a40b91f0d0071", 0),
     "eevee_pokecenter_heal_tick": (0x295330, 0x295200, "ffc303d1f6570ca9f44f0da9fd7b0ea9fd830391f30300aa686a40b9f40301aa1f110071", 0),
     "eevee_field_message_close": (0x1ACA0C, 0x1AC99C, "a0000036fd7b41a9e0030032f30742f8c0035fd6", 0),
@@ -49,6 +50,7 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_save_frame_tick_resume": "eevee_save_frame_tick",
     "eevee_field_event_tick_resume": "eevee_field_event_tick",
     "eevee_pokecenter_heal_tick_resume": "eevee_pokecenter_heal_tick",
     "eevee_field_message_confirm": "eevee_field_message_close",
