@@ -632,8 +632,8 @@ eevee_catch_menu:
 // through the same result handler as the game uses when the inventory closes.
 .global eevee_catch_bag
 eevee_catch_bag:
-    ldr x0, [x0]
-    cbnz w1, .Lcatch_bag_resume
+    cmp w1, #1
+    b.hi .Lcatch_bag_resume
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
     ldr x10, [x9, #3856]
@@ -648,22 +648,24 @@ eevee_catch_bag:
     ldrb w11, [x0, #0x1a0]
     cbnz w11, .Lcatch_bag_resume
     ldr w11, [x9, #3852]
-    stp x19, x30, [sp, #-32]!
+    stp x19, x30, [sp, #-48]!
     stp x10, x11, [sp, #16]
+    str w1, [sp, #32]
     mov x19, x0
     mov w1, w11
     bl eevee_native_catch_item_count
     ldp x10, x11, [sp, #16]
+    ldr w1, [sp, #32]
     mov w12, w0
     mov x0, x19
-    ldp x19, x30, [sp], #32
+    ldp x19, x30, [sp], #48
     cbz w12, .Lcatch_bag_cancel
     // Enter the original result handler with its ordinary stack frame.
     str x19, [sp, #-0x20]!
     stp x29, x30, [sp, #0x10]
     add x29, sp, #0x10
     mov x19, x0
-    str wzr, [x19, #0x1b4]
+    str w1, [x19, #0x1b4]
     strh w11, [x19, #0x174]
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
@@ -673,9 +675,10 @@ eevee_catch_bag:
 .Lcatch_bag_cancel:
     mov w8, #1
     str w8, [x0, #0x1b0]
-    str wzr, [x0, #0x1b4]
+    str w1, [x0, #0x1b4]
     ret
 .Lcatch_bag_resume:
+    sub sp, sp, #0x90
     b eevee_catch_bag_resume
 
 .global eevee_field_update

@@ -22,6 +22,7 @@ def tap_rect(rect, **fields):
 
 def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, page_binds):
     parent = component.get("parent")
+    close_action = component.get("close_action")
     selected = parent or page_id
     leave = component.get("leave")
     tab_actions = {}
@@ -55,13 +56,14 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
         height = 106 if front else 99 if target == parent else 92
         anchor = left + 1 if front else 0
         style = tab.get("style", target)
+        visibility = {"need_bind": tab["need_bind"]} if not front and "need_bind" in tab else {}
         widgets.extend([
             {"type": "image", "rect": [0 if front else left, top, canvas_width if front else tab_width, height],
-             "src": f"module:eevee-folder:{tab_width},{height},{style},{anchor}"},
+             "src": f"module:eevee-folder:{tab_width},{height},{style},{anchor}", **visibility},
             {"type": "label", "rect": [center, top + 36, hit_width, 0], "text": tab["label"],
-             "wrap_width": hit_width, **TAB_LABEL},
+             "wrap_width": hit_width, **TAB_LABEL, **visibility},
             tap_rect([center - hit_width // 2, top + 16, hit_width, 84],
-                     id=f"open_{target}", on_tap=action),
+                     id=f"open_{target}", on_tap=action, **visibility),
         ])
 
     if leave:
@@ -69,17 +71,19 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
             {"point": leave["destination_bind"], "equals": index, "when_equal": {"page": tab["page"]}}
             for index, tab in enumerate(tabs, 1)
         )
-    if parent:
-        close_x, close_y, close_w, close_h = 34, top + 27, 82, 84
+    if parent or close_action:
+        close_x, close_y, close_w, close_h = 34, top + 22, 82, 84
         icon_size = 38
+        if parent:
+            style = next(tab.get("style", parent) for tab in tabs if tab["page"] == parent)
+            widgets.append({"type": "image", "rect": [0, top, canvas_width, 106],
+                            "src": f"module:eevee-folder:150,106,{style}.light,1"})
         widgets.extend([
-            {"type": "image", "rect": [0, top, canvas_width, 106],
-             "src": f"module:eevee-folder:150,106,{parent}.light,1"},
             {"type": "image", "rect": [close_x + (close_w - icon_size) // 2,
                                        close_y + (close_h - icon_size) // 2, icon_size, icon_size],
              "src": "module:eevee-folder-close", "tint": TAB_TEXT},
             tap_rect([close_x, close_y, close_w, close_h],
-                     id=f"close_{page_id}", on_tap=tab_actions[parent]),
+                     id=f"close_{page_id}", on_tap=close_action or tab_actions[parent]),
         ])
     return widgets
 
@@ -387,7 +391,12 @@ def battle_main(component):
     ]
     if catch:
         buttons[0]["label"] = "Get\nReady"
-    return [widget for button in buttons for widget in battle_button(button)]
+    return [
+        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle"},
+        {"type": "label", "rect": [52, 45, 700, 0], "text": "Main Menu", "text_scale": 6,
+         "color": "#FFF2E3"},
+        *(widget for button in buttons for widget in battle_button(button)),
+    ]
 
 
 def bag_scroll():
