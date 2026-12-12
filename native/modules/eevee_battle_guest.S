@@ -541,10 +541,14 @@ scene_hook eevee_battle_enter, 1
     stp x9, x10, [sp, #-16]!
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
+    ldr w10, [x9, #3848]
+    cmp w10, #\active
+    b.eq 1f
     mov w10, #\active
     str w10, [x9, #3848]
     str wzr, [x9, #3844]
     str xzr, [x9, #3856]
+1:
     ldp x9, x10, [sp], #16
     str x19, [sp, #-0x20]!
     b \name\()_resume
@@ -617,6 +621,8 @@ eevee_catch_menu:
     cmp w11, #4
     b.hi .Lcatch_menu_resume
     str x12, [x9, #3856]
+    mov w10, #1
+    str w10, [x9, #3864]
     str wzr, [x9, #3844]
     stp x19, xzr, [sp, #-16]!
     mov w8, #1
@@ -632,12 +638,16 @@ eevee_catch_menu:
 // through the same result handler as the game uses when the inventory closes.
 .global eevee_catch_bag
 eevee_catch_bag:
-    cmp w1, #1
-    b.hi .Lcatch_bag_resume
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
+    mov w10, #2
+    str w10, [x9, #3864]
+    cmp w1, #1
+    b.hi .Lcatch_bag_resume
     ldr x10, [x9, #3856]
     cbz x10, .Lcatch_bag_resume
+    mov w11, #3
+    str w11, [x9, #3864]
     str xzr, [x9, #3856]
     cbz x0, .Lcatch_bag_resume
     add x12, x9, #8
@@ -669,6 +679,8 @@ eevee_catch_bag:
     strh w11, [x19, #0x174]
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
+    mov w11, #4
+    str w11, [x9, #3864]
     add x9, x9, #16
     stlr x10, [x9]
     b eevee_native_catch_bag_accept

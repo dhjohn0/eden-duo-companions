@@ -921,7 +921,8 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         const auto* item = eevee::CatchBagRow(bag, bag.source_row);
         const auto& mailbox = state.battle_mailbox;
         if (bag.action != eevee::BagAction::Menu || !item || item->id != bag.source.id ||
-            !mailbox.store_u32 || !mailbox.store_u32(mailbox.userdata, 3852, item->id) ||
+            !mailbox.store_u32 || !mailbox.store_u32(mailbox.userdata, 3864, 0) ||
+            !mailbox.store_u32(mailbox.userdata, 3852, item->id) ||
             !state.commands.Submit(mailbox, eevee::CommandKind::CatchItem, state.catch_tick, 0))
             return false;
         state.catch_item_tick = state.catch_tick;
@@ -1401,8 +1402,14 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                                                 in_catch && now < state.catch_item_expires, catch_item);
     if (item_result == eevee::CommandResult::Accepted)
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Catch: submitted native item choice");
-    else if (item_result == eevee::CommandResult::Expired && in_catch)
+    else if (item_result == eevee::CommandResult::Expired && in_catch) {
         state.bag.notice = "The game could not use that item.";
+        uint32_t stage{};
+        mailbox.load_u32(mailbox.userdata, 3864, &stage);
+        char message[64];
+        std::snprintf(message, sizeof(message), "Eevee Catch: item choice timed out in stage %u", stage);
+        host.log(host.userdata, EDEN_DSMOD_LOG_INFO, message);
+    }
     if (catch_result == eevee::CommandResult::Accepted)
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Catch: submitted native menu choice");
     if (catch_fresh && catch_ready == 1 && !state.catch_ready)
