@@ -481,6 +481,8 @@ bool BagTargetAvailable(const State& state, size_t slot) {
 }
 
 bool BagUseAvailable(const State& state) {
+    if (eevee::FieldUseFor(state.bag.source.id) != eevee::BagFieldUse::None)
+        return state.bag.selected == eevee::GeneralBagPocket;
     for (size_t i = 0; i < state.party.size(); ++i) {
         if (BagTargetAvailable(state, i))
             return true;
@@ -553,7 +555,7 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         bag.selected = static_cast<size_t>(slot);
         return true;
     }
-    if (!bag.ready || state.in_battle || !state.writer.write_batch || bag.destination.id || bag.target >= 0 ||
+    if (!bag.ready || state.in_battle || bag.destination.id || bag.target >= 0 || bag.action == eevee::BagAction::UseField ||
         state.commands.Pending(eevee::CommandKind::UseItem))
         return false;
     if (name == "bag_item") {
@@ -569,7 +571,7 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         } else if (bag.action == eevee::BagAction::Closed) {
             bag.source = item;
             bag.source_row = static_cast<size_t>(slot);
-            if (items.size() < 2 && !BagUseAvailable(state)) {
+            if ((items.size() < 2 || !state.writer.write_batch) && !BagUseAvailable(state)) {
                 bag.Close();
                 return false;
             }
@@ -587,12 +589,13 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
     }
     if (bag.action != eevee::BagAction::Menu)
         return false;
-    if (name == "bag_swap" && bag.pockets[bag.selected].size() > 1) {
+    if (name == "bag_swap" && state.writer.write_batch && bag.pockets[bag.selected].size() > 1) {
         bag.action = eevee::BagAction::Swap;
         return true;
     }
     if (name == "bag_use" && BagUseAvailable(state)) {
-        bag.action = eevee::BagAction::Use;
+        bag.action = eevee::FieldUseFor(bag.source.id) == eevee::BagFieldUse::None ?
+            eevee::BagAction::Use : eevee::BagAction::UseField;
         return true;
     }
     return false;
@@ -612,7 +615,7 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
         std::snprintf(key, sizeof(key), "bag_target_disabled_%zu", i);
         publish(key, use && state.party[i].address && !eligible);
     }
-    const bool can_swap = bag.pockets[bag.selected].size() > 1;
+    const bool can_swap = state.writer.write_batch && bag.pockets[bag.selected].size() > 1;
     const auto popup = [&](const char* variant, bool visible) {
         char key[32];
         std::snprintf(key, sizeof(key), "bag_menu_%s_open", variant);
@@ -1476,38 +1479,63 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     constexpr unsigned Field = 1, Party = 2, Summary = 3;
     const auto use_item = eevee::CommandKind::UseItem;
     auto& bag = state.bag;
+    constexpr uint8_t NoPartyTarget = 0xff;
+    const bool field_item = bag.action == eevee::BagAction::UseField;
     if (state.commands.Pending(use_item)) {
         const auto route = state.bag_consumer;
         const auto tick = route == Summary ? summary_tick : route == Party ? party_tick : field_tick;
         const bool fresh = route == Summary ? summary_open : route == Party ? party_menu : field_open;
-        uint8_t ignored{};
-        const auto result = state.commands.Poll(mailbox, use_item, tick, fresh, ignored);
+        uint8_t argument{};
+        const auto result = state.commands.Poll(mailbox, use_item, tick, fresh, argument);
         if (result != eevee::CommandResult::Waiting) {
             const bool applied = result == eevee::CommandResult::Accepted;
             uint32_t phase{};
             mailbox.load_u32(mailbox.userdata, 396, &phase);
             constexpr const char* failures[] = {
-                "Eevee Bag: medicine request did not reach the selected view",
-                "Eevee Bag: medicine request lost its field session",
-                "Eevee Bag: medicine inventory changed before use",
-                "Eevee Bag: medicine target changed before use",
-                "Eevee Bag: native eligibility rejected the medicine",
-                "Eevee Bag: native medicine handler declined the request",
-                "Eevee Bag: native inventory did not consume the medicine",
+                "Eevee Bag: item request did not reach the selected view",
+                "Eevee Bag: item request lost its field session",
+                "Eevee Bag: item inventory changed before use",
+                "Eevee Bag: item target changed before use",
+                "Eevee Bag: native eligibility rejected the item",
+                "Eevee Bag: native item handler declined the request",
+                "Eevee Bag: native inventory did not consume the item",
+                "Eevee Bag: an effect of this type is already active",
+                "Eevee Bag: native Escape Rope eligibility rejected this location",
+                "Eevee Bag: Exp. Share was turned off",
             };
             host->log(host->userdata, applied ? EDEN_DSMOD_LOG_INFO : EDEN_DSMOD_LOG_WARNING,
-                applied ? "Eevee Bag: applied and consumed native medicine" :
+                applied ? (argument == NoPartyTarget ? "Eevee Bag: applied native field item" :
+                                              "Eevee Bag: applied and consumed native medicine") :
                 failures[std::min<size_t>(phase, std::size(failures) - 1)]);
-            if (bag.target >= 0)
+            if (bag.target >= 0 || field_item) {
+                const auto field_use = eevee::FieldUseFor(bag.source.id);
                 FinishBagAction(state, *host, applied);
+                if (field_item) {
+                    if (applied) {
+                        switch (field_use) {
+                        case eevee::BagFieldUse::Repel: bag.notice = "Repel is now active."; break;
+                        case eevee::BagFieldUse::Lure: bag.notice = "Lure is now active."; break;
+                        case eevee::BagFieldUse::EscapeRope: bag.notice = "Used an Escape Rope."; break;
+                        case eevee::BagFieldUse::ExpShare:
+                            bag.notice = phase == 9 ? "Exp. Share turned off." : "Exp. Share turned on.";
+                            break;
+                        case eevee::BagFieldUse::None: break;
+                        }
+                    } else if (phase == 7) {
+                        bag.notice = "An effect of this type is already active.";
+                    } else if (phase == 8) {
+                        bag.notice = "You can't use an Escape Rope here.";
+                    }
+                }
+            }
         }
-    } else if (bag_open && bag.target >= 0 && !state.in_battle) {
-        const auto route = summary_open ? Summary : party_menu ? Party : Field;
+    } else if (bag_open && (bag.target >= 0 || field_item) && !state.in_battle) {
+        const auto route = field_item ? Field : summary_open ? Summary : party_menu ? Party : Field;
         const auto tick = route == Summary ? summary_tick : route == Party ? party_tick : field_tick;
         uint32_t summary_item_ready{};
         const bool ready = route == Summary ?
             mailbox.load_u32(mailbox.userdata, 392, &summary_item_ready) && summary_item_ready :
-            route == Party ? party_available : field_open;
+            route == Party ? party_available : field_open && (!field_item || (!party_menu && !summary_open));
         const auto* item = bag.ready ? bag.Find(bag.source.id) : nullptr;
         if (!ready) {
             const bool updated_game = host->build_id[0] == 0x58;
@@ -1524,7 +1552,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             host->log(host->userdata, EDEN_DSMOD_LOG_WARNING, message);
         }
         if (!ready || state.commands.Pending() || !item || item->packed != bag.source.packed ||
-            item->offset != bag.source.offset || !BagTargetAvailable(state, bag.target) ||
+            item->offset != bag.source.offset ||
+            (field_item ? !BagUseAvailable(state) : !BagTargetAvailable(state, bag.target)) ||
             !mailbox.store_u32 || !mailbox.store_u64 ||
             !mailbox.store_u32(mailbox.userdata, 396, 0) ||
             !mailbox.store_u32(mailbox.userdata, 356, route) ||
@@ -1534,10 +1563,12 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             !mailbox.store_u32(mailbox.userdata, 376, bag.target_seed) ||
             !mailbox.store_u64(mailbox.userdata, 384, bag.inventory) ||
             !mailbox.store_u64(mailbox.userdata, 400, host->main_base + GameStateGot) ||
-            !state.commands.Submit(mailbox, use_item, tick, static_cast<uint8_t>(bag.target))) {
+            !state.commands.Submit(mailbox, use_item, tick,
+                                   field_item ? NoPartyTarget : static_cast<uint8_t>(bag.target))) {
             FinishBagAction(state, *host, false);
             if (!ready)
-                bag.notice = "The game is not ready to use this item. Try again.";
+                bag.notice = field_item ? "Return to the field to use this item." :
+                                          "The game is not ready to use this item. Try again.";
         } else {
             state.bag_consumer = route;
         }

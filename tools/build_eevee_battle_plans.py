@@ -59,6 +59,12 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_encounter_item_type": ((0x1C48E0, 0x1C4870), "08f4e3791f0500716b01005408f0e37909310151"),
+    "eevee_native_encounter_item_apply": ((0x1C4870, 0x1C4800), "e8031f2a091980523f0c0e710c0100543f300171"),
+    "eevee_native_escape_zone_type": ((0x24A670, 0x24A540), "ff4301d1f65702a9f44f03a9fd7b04a9fd030191"),
+    "eevee_native_escape_rope": ((0x33FB70, 0x33FA40), "ff0302d1fb1300f9fa6703a9f85f04a9f65705a9"),
+    "eevee_native_exp_share_enabled": ((0x1C6FE0, 0x1C6F70), "085c40b900010012c0035fd600000000"),
+    "eevee_native_exp_share_set": ((0x1C6FD0, 0x1C6F60), "085c40b928000033085c00b9c0035fd6"),
     "eevee_native_summary_stats_refresh": ((0x96ADF0, 0x96AD30), "ff8304d1fc7b00f9f44f10a9fd7b11a9fd430491f30300aa"),
     "eevee_native_profile_update": ((0x96DA70, 0x96D9B0), "f30f1ef8fd7b01a9fd430091f30300aa684e42b9"),
     "eevee_native_alt_profile_update": ((0x96EEC0, 0x96EE00), "f30f1ef8fd7b01a9fd430091f30300aa684e42b9"),
@@ -171,7 +177,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 16 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 17 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

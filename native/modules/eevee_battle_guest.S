@@ -517,6 +517,7 @@ eevee_field_update:
     add w0, w0, #1
     stlr w0, [x8]
     mov w1, #1
+    ldr x2, [sp, #8]
     bl .Luse_item
     ldp x22, x30, [sp, #16]
     ldp x0, x1, [sp], #32
@@ -534,6 +535,12 @@ eevee_field_update:
     ldr w10, [x22, #356]
     cmp w10, w1
     b.ne .Lno_item
+    and w10, w9, #0xff
+    cmp w10, #0xff
+    b.ne .Litem_tick
+    cmp w1, #1
+    b.ne .Lno_item
+.Litem_tick:
     lsr x10, x9, #32
     sub w10, w0, w10
     cmp w10, #4
@@ -551,9 +558,12 @@ eevee_field_update:
     ldr w10, [x22, #188]
     cbnz w10, .Litem_failed
     and w23, w24, #0xff
+    cmp w23, #0xff
+    b.eq .Lload_item_owner
     cmp w23, #5
     b.hi .Litem_failed
-
+.Lload_item_owner:
+    mov x20, x2
     ldr x8, [x22, #400]
     cbz x8, .Litem_failed
     ldr x8, [x8]
@@ -565,9 +575,7 @@ eevee_field_update:
     ldr x8, [x8, #0x58]
     cbz x8, .Litem_failed
     ldr x19, [x8, #0x68]
-    ldr x8, [x8, #0xb0]
     cbz x19, .Litem_failed
-    cbz x8, .Litem_failed
     mov w11, #2
     str w11, [x22, #396]
     ldr x9, [x19, #0xde8]
@@ -578,8 +586,17 @@ eevee_field_update:
     cmp x9, x10
     b.ne .Litem_failed
     ldr w10, [x22, #360]
+    cmp w23, #0xff
+    b.ne .Lmedicine_slot
+    cmp w10, #0xb38
+    b.lo .Litem_failed
+    cmp w10, #0xd8c
+    b.hi .Litem_failed
+    b .Lcheck_item_word
+.Lmedicine_slot:
     cmp w10, #236
     b.hi .Litem_failed
+.Lcheck_item_word:
     tst w10, #3
     b.ne .Litem_failed
     ldr w10, [x9, w10, uxtw]
@@ -590,7 +607,11 @@ eevee_field_update:
     cbz w10, .Litem_failed
     and w21, w9, #0x7fff
     cbz w21, .Litem_failed
+    cmp w23, #0xff
+    b.eq .Lapply_field_item
 
+    ldr x8, [x8, #0xb0]
+    cbz x8, .Litem_failed
     mov w11, #3
     str w11, [x22, #396]
     add x8, x8, #0x3f, lsl #12
@@ -664,6 +685,92 @@ eevee_field_update:
     stlr x24, [x8]
     mov x0, x20
     b .Litem_done
+
+.Lapply_field_item:
+    // x8 is the live save owner. x20 holds the field input's context wrapper.
+    cmp w21, #216
+    b.eq .Ltoggle_exp_share
+    cmp w21, #78
+    b.eq .Luse_escape_rope
+    cmp w21, #76
+    b.eq .Lrepel
+    cmp w21, #77
+    b.eq .Lrepel
+    cmp w21, #79
+    b.eq .Lrepel
+    sub w9, w21, #900
+    cmp w9, #2
+    b.hi .Litem_failed
+    mov w23, #2
+    b .Lencounter_item
+.Lrepel:
+    mov w23, #1
+.Lencounter_item:
+    ldr x20, [x8, #0x80]
+    cbz x20, .Litem_failed
+    mov x0, x20
+    bl eevee_native_encounter_item_type
+    cmp w0, w23
+    mov w11, #7
+    str w11, [x22, #396]
+    b.eq .Litem_failed
+    mov x0, x20
+    mov w1, w21
+    bl eevee_native_encounter_item_apply
+    tbz w0, #0, .Litem_failed
+    b .Lconsume_field_item
+
+.Ltoggle_exp_share:
+    ldr x20, [x8, #0x90]
+    cbz x20, .Litem_failed
+    mov x0, x20
+    bl eevee_native_exp_share_enabled
+    eor w1, w0, #1
+    mov w9, #9
+    cmp w1, #0
+    csel w9, w9, wzr, eq
+    str w9, [x22, #396]
+    mov x0, x20
+    bl eevee_native_exp_share_set
+    b .Lack_field_item
+
+.Luse_escape_rope:
+    // Match the native Bag's zone check and execute the pause-menu's
+    // Escape Rope result handler through the same live field context.
+    mov w11, #8
+    str w11, [x22, #396]
+    cbz x20, .Litem_failed
+    ldr x20, [x20]
+    cbz x20, .Litem_failed
+    ldr x8, [x20, #0x68]
+    cbz x8, .Litem_failed
+    ldp x9, x10, [x8, #0x68]
+    cbz x9, .Litem_failed
+    cbz x10, .Litem_failed
+    bl eevee_native_escape_zone_type
+    orr w8, w0, #1
+    cmp w8, #3
+    b.ne .Litem_failed
+    sub sp, sp, #0x1e0
+    mov w8, #4
+    str w8, [sp, #0xa4]
+    str w21, [sp, #0x1d8]
+    mov x0, sp
+    mov x1, x20
+    bl eevee_native_escape_rope
+    add sp, sp, #0x1e0
+    tbz w0, #0, .Litem_failed
+.Lconsume_field_item:
+    mov x0, x19
+    mov w1, w21
+    mov w2, #1
+    mov w11, #6
+    str w11, [x22, #396]
+    bl eevee_native_item_consume
+    tbz w0, #0, .Litem_failed
+.Lack_field_item:
+    add x8, x22, #16
+    stlr x24, [x8]
 .Litem_failed:
     mov x0, xzr
 .Litem_done:

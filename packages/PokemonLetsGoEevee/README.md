@@ -4,7 +4,7 @@ The companion has six field tabs. Entering a battle replaces them with Main Menu
 
 - **Party** shows your active field party in order, including names, levels, and current and maximum HP. Species icons load from the running game’s RomFS, and the HP bar tracks current HP. It refreshes during play without requiring a save. To reorder two members, tap a card, choose Swap Pokémon, and tap the destination. If the native field Party menu is open, its cards update in place. To reorder moves, open Details, tap a move, choose Swap Move, and tap the other move. An open field summary for that Pokémon updates in place. Battles may update a separate copy of the team until you return to the field.
 - **Box** shows how to open Pokémon storage.
-- **Bag** shows the items and current quantities in six pockets. Tap a pocket and drag the item list to scroll. Tap an item to swap it with another item in the current pocket or use supported HP and status medicine on an eligible party member.
+- **Bag** shows live item counts across the six named pockets and General. Tap a pocket and drag the item list to scroll. Tap an item to swap it with another in its pocket, use medicine on a party member, or use a Repel, Lure, Escape Rope, or Exp. Share directly in the field.
 - **Pokédex** links to **Exclusives**, which lists encounter locations for Eevee-exclusive base species and Pikachu-exclusive families for trade planning.
 - **Map** shows your current area and reveals towns, routes, and landmarks as the game records your arrival. The original Kanto Town Map graphics load from RomFS.
 - **Trainer Card** contains the manual badge tracker. Tap each badge to mark it earned or pending. The companion retains these marks across sessions and package updates.

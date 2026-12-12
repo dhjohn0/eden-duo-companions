@@ -71,7 +71,24 @@ inline BagMedicine ReadBagMedicine(const EdenDsmodHostApi& host, unsigned item) 
     return {flags & 0x1f, revive || (secondary & 0x400) ? data[29] : 0u, revive};
 }
 
-enum class BagAction { Closed, Menu, Swap, Use };
+enum class BagFieldUse { None, Repel, Lure, EscapeRope, ExpShare };
+
+inline constexpr BagFieldUse FieldUseFor(unsigned id) {
+    switch (id) {
+    case 76: case 77: case 79:
+        return BagFieldUse::Repel;
+    case 900: case 901: case 902:
+        return BagFieldUse::Lure;
+    case 78:
+        return BagFieldUse::EscapeRope;
+    case 216:
+        return BagFieldUse::ExpShare;
+    default:
+        return BagFieldUse::None;
+    }
+}
+
+enum class BagAction { Closed, Menu, Swap, Use, UseField };
 
 struct LiveBag {
     std::array<std::vector<BagItem>, BagPockets.size()> pockets;
