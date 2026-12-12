@@ -1509,10 +1509,20 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             mailbox.load_u32(mailbox.userdata, 392, &summary_item_ready) && summary_item_ready :
             route == Party ? party_available : field_open;
         const auto* item = bag.ready ? bag.Find(bag.source.id) : nullptr;
-        if (!ready)
-            host->log(host->userdata, EDEN_DSMOD_LOG_WARNING,
-                route == Summary ? "Eevee Bag: native Summary is not ready for medicine" :
-                "Eevee Bag: native field or Party is not ready for medicine");
+        if (!ready) {
+            const bool updated_game = host->build_id[0] == 0x58;
+            const std::array<uint64_t, 3> offsets = updated_game ?
+                std::array<uint64_t, 3>{0x2F8A80, 0x86EA44, 0x87C5DC} :
+                std::array<uint64_t, 3>{0x2F8BB0, 0x86EB74, 0x87C70C};
+            std::array<uint32_t, 3> hooks{};
+            for (size_t i = 0; i < offsets.size(); ++i)
+                host->read_memory(host->userdata, host->main_base + offsets[i], &hooks[i], sizeof(hooks[i]));
+            char message[160]{};
+            std::snprintf(message, sizeof(message),
+                "Eevee Bag: native route %u unavailable; ticks %u/%u/%u; hooks %08x/%08x/%08x",
+                route, field_tick, party_tick, summary_tick, hooks[0], hooks[1], hooks[2]);
+            host->log(host->userdata, EDEN_DSMOD_LOG_WARNING, message);
+        }
         if (!ready || state.commands.Pending() || !item || item->packed != bag.source.packed ||
             item->offset != bag.source.offset || !BagTargetAvailable(state, bag.target) ||
             !mailbox.store_u32 || !mailbox.store_u64 ||
@@ -1523,6 +1533,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             !mailbox.store_u64(mailbox.userdata, 368, bag.target_address) ||
             !mailbox.store_u32(mailbox.userdata, 376, bag.target_seed) ||
             !mailbox.store_u64(mailbox.userdata, 384, bag.inventory) ||
+            !mailbox.store_u64(mailbox.userdata, 400, host->main_base + GameStateGot) ||
             !state.commands.Submit(mailbox, use_item, tick, static_cast<uint8_t>(bag.target))) {
             FinishBagAction(state, *host, false);
         } else {

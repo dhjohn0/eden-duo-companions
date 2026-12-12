@@ -481,8 +481,8 @@ eevee_field_update:
     cmp w23, #5
     b.hi .Litem_failed
 
-    adrp x8, eevee_game_state_got
-    add x8, x8, :lo12:eevee_game_state_got
+    ldr x8, [x22, #400]
+    cbz x8, .Litem_failed
     ldr x8, [x8]
     cbz x8, .Litem_failed
     ldr x8, [x8]

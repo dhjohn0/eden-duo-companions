@@ -64,7 +64,6 @@ ITEM_TARGETS = {
     "eevee_native_party_bind_card": ((0x95BED0, 0x95BE10), "f44fbea9fd7b01a9fd430091340040f9f30300aa"),
     "eevee_native_summary_refresh": ((0x87E190, 0x87E060), "ff8305d1fc6f10a9fa6711a9f85f12a9f65713a9"),
 }
-GAME_STATE_GOT = 0x15FAD08
 
 
 def make_plan(main, code, symbols, externals):
@@ -127,8 +126,6 @@ def make_plan(main, code, symbols, externals):
             start = addend - location
             if text[start:start + len(expected)] != expected:
                 raise ValueError(f"{build}: unexpected instructions for {symbol}")
-        elif symbol == "eevee_game_state_got":
-            target, addend = "main", GAME_STATE_GOT
         else:
             target, addend = "main", sites[RESUME[symbol]] + 4
         relocations.append({"offset": offset, "kind": kind, "target": target, "addend": addend})
@@ -162,7 +159,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 15 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 13 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 
