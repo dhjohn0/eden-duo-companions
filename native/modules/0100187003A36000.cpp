@@ -524,20 +524,24 @@ bool BagCanRestorePp(const State& state, const Member& pokemon, size_t slot) {
            BagMovePp(state, pokemon, slot) < move[5] * (5 + std::min(pokemon.move_pp_ups[slot], 3u)) / 5;
 }
 
-unsigned BagTmMove(const eevee::LiveBag& bag) {
-    const unsigned index = bag.source.id - 328;
+unsigned BagTmMove(const eevee::LiveBag& bag, unsigned item) {
+    const unsigned index = item - 328;
     return bag.selected == eevee::TmBagPocket && index < bag.tm_moves.size() ? bag.tm_moves[index] : 0;
 }
 
-bool BagMoveAvailable(const State& state, const Member& pokemon, size_t slot) {
-    if (BagTmMove(state.bag))
+unsigned BagTmMove(const eevee::LiveBag& bag) {
+    return BagTmMove(bag, bag.source.id);
+}
+
+bool BagMoveAvailable(const State& state, const Member& pokemon, size_t slot, unsigned item) {
+    if (!state.in_battle && BagTmMove(state.bag, item))
         return std::ranges::find(pokemon.moves, 0u) == pokemon.moves.end();
-    if (eevee::MoveItemFor(state.bag.source.id) == eevee::MoveItem::Restore)
+    if (eevee::MoveItemFor(item) == eevee::MoveItem::Restore)
         return BagCanRestorePp(state, pokemon, slot);
     const auto move = eevee::MoveData(state.detail_text.move_data, pokemon.moves[slot]);
     if (move.empty())
         return false;
-    switch (eevee::MoveItemFor(state.bag.source.id)) {
+    switch (eevee::MoveItemFor(item)) {
     case eevee::MoveItem::Boost:
         return move[5] > 4 && pokemon.move_pp_ups[slot] < 3;
     case eevee::MoveItem::Restore:
@@ -547,8 +551,12 @@ bool BagMoveAvailable(const State& state, const Member& pokemon, size_t slot) {
     return false;
 }
 
-bool BagTargetAvailable(const State& state, size_t slot) {
-    if (!state.ready || !state.bag.source.id)
+bool BagMoveAvailable(const State& state, const Member& pokemon, size_t slot) {
+    return BagMoveAvailable(state, pokemon, slot, state.bag.source.id);
+}
+
+bool BagTargetAvailable(const State& state, size_t slot, const eevee::BagItem& item) {
+    if (!state.ready || !item.id)
         return false;
     const auto& pokemon = state.party[slot];
     if (!pokemon.address)
@@ -561,25 +569,25 @@ bool BagTargetAvailable(const State& state, size_t slot) {
             return false;
         hp = static_cast<unsigned>(record >> 52);
         status = static_cast<unsigned>((record >> 48) & 0xf);
-    } else if (const auto move = BagTmMove(bag)) {
+    } else if (const auto move = BagTmMove(bag, item.id)) {
         return std::ranges::find(pokemon.moves, move) == pokemon.moves.end() &&
-               eevee::CanLearnTm(state.detail_text.personal, pokemon.species, pokemon.form, bag.source.id - 328);
+               eevee::CanLearnTm(state.detail_text.personal, pokemon.species, pokemon.form, item.id - 328);
     }
-    const auto move_item = eevee::MoveItemFor(bag.source.id);
+    const auto move_item = eevee::MoveItemFor(item.id);
     if (move_item != eevee::MoveItem::None) {
         if (state.in_battle && !hp)
             return false;
         for (size_t i = 0; i < pokemon.moves.size(); ++i)
-            if (BagMoveAvailable(state, pokemon, i))
+            if (BagMoveAvailable(state, pokemon, i, item.id))
                 return true;
         return false;
     }
     if (!state.in_battle && bag.selected == eevee::CandyBagPocket) {
-        const auto cost = eevee::CandyCost(bag.candy_table, bag.source.id, pokemon.species,
+        const auto cost = eevee::CandyCost(bag.candy_table, item.id, pokemon.species,
                                            pokemon.level, pokemon.awakening);
-        return cost && cost <= bag.source.count;
+        return cost && cost <= item.count;
     }
-    const auto& effect = bag.party_items[bag.source.id];
+    const auto& effect = bag.party_items[item.id];
     if (effect.CanUse(hp, pokemon.max_hp, status))
         return true;
     if (effect.restore_all_pp && (!state.in_battle || hp)) {
@@ -588,6 +596,27 @@ bool BagTargetAvailable(const State& state, size_t slot) {
                 return true;
     }
     return false;
+}
+
+bool BagTargetAvailable(const State& state, size_t slot) {
+    return BagTargetAvailable(state, slot, state.bag.source);
+}
+
+bool BagItemDimmed(const State& state, const eevee::BagItem& item) {
+    if (!state.ready)
+        return false;
+    const auto& bag = state.bag;
+    const auto& effect = bag.party_items[item.id];
+    const bool needs_target = state.in_battle ? bag.battle_selected == eevee::MedicineBagPocket :
+        BagTmMove(bag, item.id) || bag.selected == eevee::CandyBagPocket ||
+        eevee::MoveItemFor(item.id) != eevee::MoveItem::None ||
+        effect.heal || effect.cures || effect.revive || effect.restore_all_pp;
+    if (!needs_target)
+        return false;
+    for (size_t i = 0; i < state.party.size(); ++i)
+        if (BagTargetAvailable(state, i, item))
+            return false;
+    return true;
 }
 
 bool BagUseAvailable(const State& state) {
@@ -1922,10 +1951,10 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             bag.Close();
         if (bag.destination.id)
             FinishBagAction(state, *host, SwapBagItems(state, *host));
-        eevee::PublishLiveBag(bag, *host);
+        eevee::PublishLiveBag(bag, *host, false, [&](const auto& item) { return BagItemDimmed(state, item); });
         PublishBagActions(state, *host);
     } else if (battle_bag_open && state.in_battle) {
-        eevee::PublishLiveBag(bag, *host, true);
+        eevee::PublishLiveBag(bag, *host, true, [&](const auto& item) { return BagItemDimmed(state, item); });
         PublishBagActions(state, *host);
     } else {
         state.bag.Close();

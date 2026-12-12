@@ -273,7 +273,8 @@ inline const BagItem* BattleBagRow(const LiveBag& bag, size_t row) {
     return nullptr;
 }
 
-inline void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, bool battle = false) {
+template <typename IsDimmed>
+void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, bool battle, IsDimmed is_dimmed) {
     const auto set = [&](const char* key, int64_t value) { host.publish_i64(host.userdata, key, value); };
     const auto selected = battle ? bag.battle_selected : bag.selected;
     const auto& items = bag.pockets[selected];
@@ -290,6 +291,8 @@ inline void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, boo
             if (battle && !IsBattleBagItem(bag, selected, item.id))
                 continue;
             char key[32], value[48], fallback[24];
+            std::snprintf(key, sizeof(key), "bag_dimmed_%zu", row);
+            set(key, is_dimmed(item));
             std::snprintf(key, sizeof(key), "bag_icon_%zu", row);
             std::snprintf(value, sizeof(value),
                           "%sitem_%04u^j", BallKeyPrefix.data(),
