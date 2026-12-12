@@ -417,24 +417,22 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False):
         label([522, 111, 624, 0], 4, text="Waiting for the game's inventory…",
               need_bind="bag_unavailable"),
     ])
-    for dimmed in (False, True):
-        visible = {**row, ("need_bind" if dimmed else "hide_bind"): "bag_dimmed_{i}"}
-        tint = "#78FFFFFF" if dimmed else "#FFFFFF"
-        widgets.extend([
-            {"type": "image", "rect": [508, 84, 649, 80], "src": move_row + "11",
-             "tint": tint, **visible},
-            {"type": "image", "rect": [525, 96, 56, 56], "src_bind": "bag_icon_{i}",
-             "src_hold": False, "tint": tint, **visible},
-            label([597, 111, 390, 0], 5, color="#8C203B31" if dimmed else "#203B31",
-                  bind_text="bag_name_{i}", **visible),
-            label([1078, 112, 130, 0], 4, color="#8CF3F8EE" if dimmed else "#F3F8EE",
-                  align="center", bind_text="bag_quantity_{i}", **visible),
-        ])
+    item_rect = [508, 84, 649, 80]
+    widgets.extend([
+        {"type": "image", "rect": item_rect, "src": move_row + "11", **row},
+        {"type": "image", "rect": [525, 96, 56, 56], "src_bind": "bag_icon_{i}",
+         "src_hold": False, **row},
+        label([597, 111, 390, 0], 5, bind_text="bag_name_{i}", **row),
+        label([1078, 112, 130, 0], 4, color="#F3F8EE", align="center",
+              bind_text="bag_quantity_{i}", **row),
+        {"type": "image", "rect": item_rect, "src": move_row + "shade",
+         "need_bind": "bag_dimmed_{i}", **row},
+    ])
     for index in range(row["repeat"]):
         actions[f"bag_item_{index}"] = {"kind": "module", "action": "bag_item", "argument": index}
     for name in ("bag_close", "bag_use", "bag_swap"):
         actions[name] = {"kind": "module", "action": name}
-    widgets.append(tap_rect([508, 84, 649, 80], on_tap="bag_item_{i}", **row))
+    widgets.append(tap_rect(item_rect, on_tap="bag_item_{i}", **row))
     widgets.append(label([510, 907, 673, 0], 3, color="#FFF2E3", bind_text="bag_notice",
                          need_bind="bag_notice_visible"))
 

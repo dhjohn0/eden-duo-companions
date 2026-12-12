@@ -427,6 +427,17 @@ inline acnh::Image BagPocketWell(std::string_view source) {
 }
 
 inline acnh::Image DetailsMoveRow(std::string_view source) {
+    if (source == "shade") {
+        auto image = RenderMoveCard(11, 500, 58, 58, true);
+        // Store opacity in the texture so the shade covers both art and text.
+        for (size_t i = 0; i < image.rgba.size(); i += 4) {
+            image.rgba[i] = 19;
+            image.rgba[i + 1] = 27;
+            image.rgba[i + 2] = 32;
+            image.rgba[i + 3] = image.rgba[i + 3] * 144 / 255;
+        }
+        return image;
+    }
     unsigned type{};
     const auto [end, error] = std::from_chars(source.data(), source.data() + source.size(), type);
     if (error != std::errc{} || end != source.data() + source.size() || type >= 18)
