@@ -715,7 +715,7 @@ eevee_catch_bag:
     add x9, x9, :lo12:eevee_mailbox
     str x0, [x9, #3872]
     str x10, [x9, #3880]
-    mov w11, #24
+    mov w11, #10
     str w11, [x9, #3888]
     ret
 .Lcatch_bag_cancel:
