@@ -1512,8 +1512,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         if (!ready) {
             const bool updated_game = host->build_id[0] == 0x58;
             const std::array<uint64_t, 3> offsets = updated_game ?
-                std::array<uint64_t, 3>{0x2F8A80, 0x86EA44, 0x87C5DC} :
-                std::array<uint64_t, 3>{0x2F8BB0, 0x86EB74, 0x87C70C};
+                std::array<uint64_t, 3>{0x2F8A80, 0x86EA44, 0x127104} :
+                std::array<uint64_t, 3>{0x2F8BB0, 0x86EB74, 0x127104};
             std::array<uint32_t, 3> hooks{};
             for (size_t i = 0; i < offsets.size(); ++i)
                 host->read_memory(host->userdata, host->main_base + offsets[i], &hooks[i], sizeof(hooks[i]));

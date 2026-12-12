@@ -290,6 +290,14 @@ eevee_party_tick:
 .global eevee_summary_tick
 eevee_summary_tick:
     mov x19, x0
+    // The scene dispatcher runs on every summary page. The summary's
+    // optional update callback can be skipped when it has no queued work.
+    ldr x8, [x19]
+    ldr x8, [x8, #0xa0]
+    adrp x9, eevee_native_summary_update
+    add x9, x9, :lo12:eevee_native_summary_update
+    cmp x8, x9
+    b.ne .Lsummary_resume
     sub sp, sp, #80
     stp x0, x1, [sp]
     stp x20, x21, [sp, #16]
@@ -411,6 +419,7 @@ eevee_summary_tick:
     ldp x20, x21, [sp, #16]
     ldp x22, x30, [sp, #32]
     add sp, sp, #80
+.Lsummary_resume:
     b eevee_summary_tick_resume
 
 // Battle setup and the overworld update bracket the battle independently

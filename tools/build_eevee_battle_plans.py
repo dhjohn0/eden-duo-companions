@@ -21,7 +21,7 @@ HOOKS = {
     "eevee_command_moves": (0xAB3628, 0xAB3568, "163c40f9d30240f9b30000b4e00313aa", 0),
     "eevee_battle_enter": (0x28BC30, 0x28BB00, "ff8301d1f85f02a9f65703a9f44f04a9fd7b05a9", 0),
     "eevee_field_update": (0x2F8BB0, 0x2F8A80, "ff8301d1f85f02a9f65703a9f44f04a9fd7b05a9", 0),
-    "eevee_summary_tick": (0x87C70C, 0x87C5DC, "f30300aa684e42b91f050031", 0),
+    "eevee_summary_tick": (0x127104, 0x127104, "fdc30091f30300aa76de55a9df0217eb60030054", -4),
     "eevee_command_probe": (0xAB3DA4, 0xAB3CE4, "60030054687242b9c8000034", -4),
     "eevee_skill_snapshot": (0xACB530, 0xACB470, "f603002ae00317aa", -4),
     "eevee_trainer_mode": (0xAB2C90, 0xAB2BD0, "080800511f09007103020054", 0),
@@ -57,6 +57,8 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_summary_update": ((0x87C700, 0x87C5D0), "f30f1ef8fd7b01a9fd430091f30300aa684e42b9"),
+
     "eevee_native_item_construct": ((0x71C660, 0x71C530), "f44fbea9fd7b01a9fd430091f40300aa9f1e00f9"),
     "eevee_native_item_can_use": ((0xB04230, 0xB04170), "fc6fbaa9fa6701a9f85f02a9f65703a9f44f04a9"),
     "eevee_native_item_apply": ((0xB04860, 0xB047A0), "ffc301d1fc6f01a9fa6702a9f85f03a9f65704a9"),
@@ -159,7 +161,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 13 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 14 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 
