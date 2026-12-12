@@ -15,6 +15,8 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_catch_enter": (0x7D12B0, 0x7D1180, "ff8301d1f51b00f9f44f04a9fd7b05a9fd430191f30300aa", 0),
+    "eevee_catch_menu": (0x7F01FC, 0x7F00CC, "f40300aa880a40b9880700359f0a40b99f0a40b9e00314aa", 0),
     "eevee_battle_item_setup": (0xAA7438, 0xAA7378, "600e40f9e00700f9800000b4088c44f8", 0),
     "eevee_save_frame_tick": (0x97A120, 0x97A060, "f30f1ef8fd7b01a9fd430091f30300aa680240f9084940f900013fd6689e40b91f050031", 0),
     "eevee_field_event_tick": (0x17B6C0, 0x17B650, "ff0301d1f65701a9f44f02a9fd7b03a9fdc30091f30300aa686a40b91f0d0071", 0),
@@ -51,6 +53,8 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_catch_enter_resume": "eevee_catch_enter",
+    "eevee_catch_menu_resume": "eevee_catch_menu",
     "eevee_battle_item_setup_resume": "eevee_battle_item_setup",
     "eevee_save_frame_tick_resume": "eevee_save_frame_tick",
     "eevee_field_event_tick_resume": "eevee_field_event_tick",
@@ -82,6 +86,7 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_catch_menu_dispatch": ((0x7F0238, 0x7F0108), "604e40f9"),
     "eevee_battle_item_setup_done": ((0xAA74E8, 0xAA7428), "fd7b49a9f44f48a9f65747a9f85f46a9"),
     "eevee_native_battle_roster": ((0xABE300, 0xABE240), "002c40f9080040f9015d43f920001fd6"),
     "eevee_native_move_count": ((0x726E60, 0x726D30), "f44fbea9fd7b01a9fd430091f30300aa604e40f9"),

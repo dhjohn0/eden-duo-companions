@@ -354,12 +354,34 @@ def battle_button(component):
     text_top = y + (size - text_height) // 2
     edge = size // 100
     widgets = [{"type": "image", "rect": rect, "src": image}]
-    for dx, dy in ((-edge, 0), (edge, 0), (0, -edge), (0, edge)):
-        widgets.append({"type": "image", "rect": [text_left + dx, text_top + dy, text_width, text_height],
-                        "src": text, "tint": component["outline"]})
-    widgets.append({"type": "image", "rect": [text_left, text_top, text_width, text_height], "src": text})
+    if label := component.get("label"):
+        for dx, dy in ((-edge, 0), (edge, 0), (0, -edge), (0, edge), (0, 0)):
+            widgets.append({"type": "label", "rect": [x + size // 2 + dx, y + size // 2 - size // 12 + dy, size, 0],
+                            "text": label, "align": "center", "text_scale": size // 35,
+                            "color": component["outline"] if dx or dy else "#FFFFFF"})
+    else:
+        for dx, dy in ((-edge, 0), (edge, 0), (0, -edge), (0, edge)):
+            widgets.append({"type": "image", "rect": [text_left + dx, text_top + dy, text_width, text_height],
+                            "src": text, "tint": component["outline"]})
+        widgets.append({"type": "image", "rect": [text_left, text_top, text_width, text_height], "src": text})
     widgets.append(tap_rect(rect, id=f"battle_main_{component['icon']}", on_tap=component["action"]))
     return widgets
+
+
+def battle_main(component):
+    catch = component.get("catch", False)
+    buttons = [
+        dict(rect=[420, 276, 400, 400], icon="battle", outline="#81304C",
+             action="catch_use" if catch else "open_battle_fight"),
+        dict(rect=[219, 613, 200, 200], icon="run" if catch else "poke",
+             outline="#225669" if catch else "#245522",
+             action="catch_run" if catch else "open_battle_pokemon"),
+        dict(rect=[821, 613, 200, 200], icon="bag", outline="#795010",
+             action="catch_bag" if catch else "open_battle_item"),
+    ]
+    if catch:
+        buttons[0]["label"] = "Use"
+    return [widget for button in buttons for widget in battle_button(button)]
 
 
 def bag_scroll():
@@ -523,10 +545,11 @@ def expand_widgets(source):
     """Keep the packaged manifest compatible with the original runtime."""
     manifest = deepcopy(source)
     groups = {"field": manifest.pop("navigation_tabs"),
-              "battle": manifest.pop("battle_navigation_tabs", [])}
+              "battle": manifest.pop("battle_navigation_tabs", []),
+              "catch": manifest.pop("catch_navigation_tabs", [])}
     canvas = manifest["canvas_w"], manifest["canvas_h"]
     actions, page_binds = manifest["actions"], manifest["page_binds"]
-    for tab in groups["field"] + groups["battle"]:
+    for tab in (tab for tabs in groups.values() for tab in tabs):
         page_id = tab["page"]
         actions[f"open_{page_id}"] = {"kind": "page", "page": page_id}
     actions["advance_message"] = {"kind": "module", "action": "advance_message"}
@@ -554,8 +577,8 @@ def expand_widgets(source):
                 widgets.extend(bag_target_selector(actions, *canvas))
             elif component == "pokemon_cards":
                 widgets.extend(pokemon_cards(widget))
-            elif component == "battle_button":
-                widgets.extend(battle_button(widget))
+            elif component == "battle_main":
+                widgets.extend(battle_main(widget))
             elif component == "party_status_pills":
                 widgets.extend(party_status_pills(widget))
             elif component == "move_type_icons":

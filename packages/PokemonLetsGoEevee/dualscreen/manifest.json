@@ -24,6 +24,9 @@
     {"page": "battle_pokemon", "label": "Pokémon"},
     {"page": "battle_item", "label": "Item"}
   ],
+  "catch_navigation_tabs": [
+    {"page": "wild_catch", "label": "Main Menu"}
+  ],
   "composites": {
     "eevee_town_map": {
       "w": 1220,
@@ -55,6 +58,9 @@
     "badge_earth"
   ],
   "actions": {
+    "catch_use": {"kind": "module", "action": "catch_menu", "argument": 0, "enabled_bind": "catch_menu_ready"},
+    "catch_bag": {"kind": "module", "action": "catch_menu", "argument": 1, "enabled_bind": "catch_menu_ready"},
+    "catch_run": {"kind": "module", "action": "catch_menu", "argument": 3, "enabled_bind": "catch_menu_ready"},
     "battle_choose_move_0": {"kind": "module", "action": "battle_choose_move", "argument": 0, "enabled_bind": "battle_fight_usable_0"},
     "battle_choose_move_1": {"kind": "module", "action": "battle_choose_move", "argument": 1, "enabled_bind": "battle_fight_usable_1"},
     "battle_choose_move_2": {"kind": "module", "action": "battle_choose_move", "argument": 2, "enabled_bind": "battle_fight_usable_2"},
@@ -140,6 +146,7 @@
   },
   "page_binds": [
     {"point": "battle_tab_destination", "equals": 1, "when_equal": {"page": "battle"}},
+    {"point": "battle_tab_destination", "equals": 2, "when_equal": {"page": "wild_catch"}},
     {"point": "battle_tab_destination", "equals": 5, "when_equal": {"page": "party"}},
     {"point": "battle_tab_destination", "equals": 6, "when_equal": {"page": "box"}},
     {"point": "battle_tab_destination", "equals": 7, "when_equal": {"page": "pokedex"}},
@@ -289,10 +296,18 @@
         {"type": "label", "rect": [52, 45, 700, 0], "text": "Main Menu", "text_scale": 6, "color": "#FFF2E3"},
         {"type": "button", "rect": [957, 38, 231, 66], "on_tap": "open_battle_matchups", "bg": "#65455E", "color": "#FFF2E3", "border": 0, "pill": true},
         {"type": "label", "rect": [1072, 59, 215, 0], "text": "Matchups", "text_scale": 4, "color": "#FFF2E3", "align": "center", "wrap_width": 215, "max_lines": 1},
-        {"component": "battle_button", "rect": [420, 276, 400, 400], "icon": "battle", "outline": "#81304C", "action": "open_battle_fight"},
-        {"component": "battle_button", "rect": [219, 613, 200, 200], "icon": "poke", "outline": "#245522", "action": "open_battle_pokemon"},
-        {"component": "battle_button", "rect": [821, 613, 200, 200], "icon": "bag", "outline": "#795010", "action": "open_battle_item"},
+        {"component": "battle_main"},
         {"component": "navigation", "group": "battle"}
+      ]
+    },
+    {
+      "id": "wild_catch",
+      "title": "Main Menu",
+      "widgets": [
+        {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle"},
+        {"type": "label", "rect": [52, 45, 700, 0], "text": "Main Menu", "text_scale": 6, "color": "#FFF2E3"},
+        {"component": "battle_main", "catch": true},
+        {"component": "navigation", "group": "catch"}
       ]
     },
     {

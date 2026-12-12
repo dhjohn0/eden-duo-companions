@@ -533,6 +533,54 @@ eevee_summary_stats_tick:
 .endm
 
 scene_hook eevee_battle_enter, 1
+scene_hook eevee_catch_enter, 2
+
+// The capture menu's event uses 0x40 for idle and zero for a native choice.
+// Continue through the game's normal choice dispatch, including Run confirmation.
+.global eevee_catch_menu
+eevee_catch_menu:
+    mov x20, x0
+    stp x9, x10, [sp, #-32]!
+    stp x11, x12, [sp, #16]
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    add x10, x9, #3720
+    ldar w11, [x10]
+    add w11, w11, #1
+    stlr w11, [x10]
+    ldr w10, [x20, #8]
+    cmp w10, #0x40
+    cset w12, eq
+    str w12, [x9, #3724]
+    b.ne .Lcatch_menu_resume
+    ldr w12, [x9, #188]
+    cmp w12, #2
+    b.ne .Lcatch_menu_resume
+    add x10, x9, #8
+    ldar x12, [x10]
+    and w8, w12, #0xffffff00
+    cmp w8, #0x900
+    b.ne .Lcatch_menu_resume
+    str xzr, [x10]
+    lsr x10, x12, #32
+    sub w11, w11, w10
+    cmp w11, #4
+    b.hi .Lcatch_menu_resume
+    and w8, w12, #0xff
+    cmp w8, #3
+    b.hi .Lcatch_menu_resume
+    mov w21, w8
+    add x10, x9, #16
+    stlr x12, [x10]
+    str wzr, [x9, #3724]
+    ldp x11, x12, [sp, #16]
+    ldp x9, x10, [sp], #32
+    b eevee_catch_menu_dispatch
+.Lcatch_menu_resume:
+    ldp x11, x12, [sp, #16]
+    ldp x9, x10, [sp], #32
+    b eevee_catch_menu_resume
+
 .global eevee_field_update
 eevee_field_update:
     // The original function takes two pointer arguments.
