@@ -80,6 +80,15 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_move_count": ((0x726E60, 0x726D30), "f44fbea9fd7b01a9fd430091f30300aa604e40f9"),
+    "eevee_native_tm_learned": ((0x2BEC60, 0x2BEB30), "ff4302d1f65706a9f44f07a9fd7b08a9fd030291"),
+    "eevee_native_move_at": ((0x72C5C0, 0x72C490), "f50f1df8f44f01a9fd7b02a9fd830091f403012a"),
+    "eevee_native_tm_index": ((0x71D580, 0x71D450), "e803002ae0031faa294300d029b110912a796078"),
+    "eevee_native_tm_move": ((0x71D630, 0x71D500), "e8031faa294300d029b110912a7968785f21206b"),
+    "eevee_native_tm_compatible": ((0x727500, 0x7273D0), "f50f1df8f44f01a9fd7b02a9fd830091f40300aa"),
+    "eevee_native_knows_move": ((0x726EE0, 0x726DB0), "f44fbea9fd7b01a9fd430091f40300aa804e40f9"),
+    "eevee_native_clear_move": ((0x726F90, 0x726E60), "f44fbea9fd7b01a9fd430091f303012a681e0012"),
+    "eevee_native_learn_move": ((0x727000, 0x726ED0), "f70f1cf8f65701a9f44f02a9fd7b03a9fdc30091"),
     "eevee_native_candy_cost": ((0xB03F00, 0xB03E40), "e803022a02bc40f9620100b4097041b929010034"),
     "eevee_native_candy_can_use": ((0xB03F40, 0xB03E80), "f70f1cf8f65701a9f44f02a9fd7b03a9fdc30091"),
     "eevee_native_candy_apply": ((0xB04080, 0xB03FC0), "f50f1df8f44f01a9fd7b02a9fd830091f50302aa"),

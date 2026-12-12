@@ -70,19 +70,31 @@ inline const char* NameAt(const std::vector<std::string>& table, unsigned index,
     return index < table.size() && !table[index].empty() ? table[index].c_str() : fallback;
 }
 
-inline std::array<unsigned, 2> SpeciesTypes(std::span<const uint8_t> personal, unsigned species,
-                                            unsigned form) {
+inline std::span<const uint8_t> PersonalEntry(std::span<const uint8_t> personal, unsigned species,
+                                               unsigned form) {
     constexpr unsigned stride = 0x54;
     size_t row = size_t(species) * stride;
     if (!Contains(personal, row, stride))
-        return {255, 255};
+        return {};
     const auto form_index = ReadLittleEndian<uint16_t>(personal, row + 0x1C);
     if (form && form_index && form < personal[row + 0x20]) {
         const size_t alternate = (size_t(form_index) + form - 1) * stride;
         if (Contains(personal, alternate, stride))
             row = alternate;
     }
-    return {personal[row + 6], personal[row + 7]};
+    return personal.subspan(row, stride);
+}
+
+inline std::array<unsigned, 2> SpeciesTypes(std::span<const uint8_t> personal, unsigned species,
+                                            unsigned form) {
+    const auto entry = PersonalEntry(personal, species, form);
+    return entry.empty() ? std::array<unsigned, 2>{255, 255} :
+                           std::array<unsigned, 2>{entry[6], entry[7]};
+}
+
+inline bool CanLearnTm(std::span<const uint8_t> personal, unsigned species, unsigned form, unsigned tm) {
+    const auto entry = PersonalEntry(personal, species, form);
+    return !entry.empty() && tm < 60 && (entry[0x28 + tm / 8] & (1u << (tm % 8)));
 }
 
 } // namespace eevee

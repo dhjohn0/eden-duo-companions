@@ -70,10 +70,25 @@ inline PartyItemEffect ReadPartyItemEffect(const EdenDsmodHostApi& host, unsigne
     return {flags & 0x1f, revive || (secondary & 0x400) ? data[29] : 0u, revive, bool(secondary & 0x200u)};
 }
 
+inline constexpr size_t TmBagPocket = 1;
 inline constexpr size_t CandyBagPocket = 3;
 inline constexpr size_t CandyRowSize = 16;
 inline constexpr size_t CandyTableSize = 3172;
-inline constexpr unsigned CandyTableMailbox = 456;
+inline constexpr unsigned CandyTableMailbox = 512;
+inline constexpr unsigned ItemMoveMailbox = 3684;
+
+// The game's contiguous TM01–TM60 move table, at the same offset in both builds.
+inline constexpr uint64_t TmMovesOffset = 0xF834F4;
+
+enum class MoveItem { None, Restore, Boost };
+
+inline constexpr MoveItem MoveItemFor(unsigned id) {
+    switch (id) {
+    case 38: case 39: return MoveItem::Restore;
+    case 51: case 53: return MoveItem::Boost;
+    default: return MoveItem::None;
+    }
+}
 inline constexpr unsigned ItemSpentMailbox = 448;
 
 inline unsigned CandyCost(std::span<const uint8_t> table, unsigned id, unsigned species,
@@ -138,7 +153,9 @@ struct LiveBag {
     BagItem source{}, destination{};
     size_t selected{}, source_row{};
     BagAction action{};
-    int target{-1};
+    int target{-1}, move_slot{-1};
+    unsigned expected_move{};
+    std::array<uint16_t, 60> tm_moves{};
     uint64_t target_address{};
     uint32_t target_seed{};
     const char* notice{};
@@ -146,6 +163,8 @@ struct LiveBag {
 
     void ClearTarget() {
         target = -1;
+        move_slot = -1;
+        expected_move = 0;
         target_address = 0;
         target_seed = 0;
     }
@@ -177,6 +196,9 @@ inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t o
     if (!bag.ready)
         return;
     bag.inventory = medicine;
+    if (!bag.tm_moves.front())
+        host.read_memory(host.userdata, host.main_base + TmMovesOffset,
+                         bag.tm_moves.data(), sizeof(bag.tm_moves));
     if (bag.candy_table.empty())
         bag.candy_table = ReadDetailsFile(host, "romfs:/bin/app/heart_data/heart_data.bin", CandyTableSize);
     if (bag.names.empty()) {

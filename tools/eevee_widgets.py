@@ -177,8 +177,8 @@ def move_details(component):
             rect = [x, y, width, height]
             usable = bind("usable")
             widgets.extend([
-                {"type": "image", "rect": rect, "src": "module:eevee-details:move-card:empty",
-                 "hide_bind": visible},
+                *([{"type": "image", "rect": rect, "src": "module:eevee-details:move-card:empty",
+                    "hide_bind": visible}] if component.get("show_empty", True) else []),
                 {"type": "image", "rect": rect, "src_bind": bind("card"), "src_hold": False,
                  "need_bind": visible},
                 *move_type_icons([x + 13, y + 13, 50, 50], bind("type_icon_{type}")),
@@ -430,7 +430,29 @@ def bag_target_selector(actions, canvas_width, canvas_height):
     for index in range(6):
         actions[f"bag_target_{index}"] = {"kind": "module", "action": "bag_target", "argument": index}
 
+    actions["bag_move_back"] = {"kind": "module", "action": "bag_move_back"}
+    for index in range(4):
+        actions[f"bag_move_{index}"] = {"kind": "module", "action": "bag_move", "argument": index}
+    move_sheet = "bag_choose_move"
+    move_show = {"need_bind": move_sheet}
+    move_panel = [0, 168, canvas_width, canvas_height - 168]
     return [
+        {"type": "rect", "rect": [0, 0, canvas_width, canvas_height], "bg": "#560C1511",
+         "color": TRANSPARENT, "frame": 0, "on_tap": "bag_move_back", "input_block": True,
+         **move_show},
+        {"type": "image", "rect": move_panel, "src": "module:eevee-details:panel-selector",
+         "tint": "#263D34", **move_show},
+        tap_rect(move_panel, tap_block=True, **move_show),
+        {"type": "label", "rect": [36, 198, 1040, 0], "text_scale": 5, "color": TAB_TEXT,
+         "max_lines": 1, "fit_text": True, "wrap_width": 1040,
+         "bind_text": "bag_move_prompt", **move_show},
+        {"type": "button", "rect": [1143, 180, 60, 56], "pill": True, "border": 0,
+         "bg": "#425F50", "color": "#425F50", "on_tap": "bag_move_back", **move_show},
+        {"type": "image", "rect": [1160, 195, 26, 26], "src": "module:eevee-folder-close",
+         "tint": TAB_TEXT, **move_show},
+        *move_details({"rect": [32, 254, 576, 375], "columns": 2, "gap": 24, "slots": 4,
+                       "bind": "bag_move", "show_header": True, "action": "bag_move",
+                       "show_empty": False}),
         {"type": "rect", "rect": [0, 0, canvas_width, canvas_height], "bg": "#560C1511",
          "color": TRANSPARENT, "frame": 0, "on_tap": "bag_close", "input_block": True,
          "need_bind": visible, "anim": {"bind": visible, "from": "fade", "ms": 230}},

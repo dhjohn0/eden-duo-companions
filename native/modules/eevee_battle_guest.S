@@ -624,6 +624,8 @@ eevee_escape_transfer_result:
     // Medicine, Candy Jar, Power-Up Pocket, and General.
     cmp w10, #0xec
     b.ls .Lcheck_item_word
+    cmp w10, #0x29c
+    b.ls .Lcheck_item_word
     cmp w10, #0x2a0
     b.lo .Litem_failed
     cmp w10, #0x814
@@ -678,20 +680,34 @@ eevee_escape_transfer_result:
     mov w11, #4
     str w11, [x22, #396]
     ldr w8, [x22, #360]
+    sub w9, w8, #0xf0
+    cmp w9, #0x1ac
+    b.ls .Lteach_tm
     sub w8, w8, #0x2a0
     cmp w8, #0x31c
     b.ls .Luse_candy
+
+    ldr w8, [x22, #3684]
+    and w9, w8, #0xff
+    cmp w9, #3
+    b.hi .Litem_failed
+    str w9, [sp, #0xb0]
+    lsr w8, w8, #8
+    cbz w8, .Lapply_recovery_item
+    bl .Lcheck_item_move
+    cbz w0, .Litem_failed
+.Lapply_recovery_item:
     mov x0, sp
     mov w1, w21
     bl eevee_native_item_construct
     mov x0, x20
     mov x1, sp
-    mov w2, wzr
+    ldr w2, [sp, #0xb0]
     bl eevee_native_item_can_use
     tbz w0, #0, .Litem_failed
     mov x0, x20
     mov x1, sp
-    mov w2, wzr
+    ldr w2, [sp, #0xb0]
     mov w11, #5
     str w11, [x22, #396]
     mov w3, wzr
@@ -700,11 +716,71 @@ eevee_escape_transfer_result:
     mov w2, #1
     b .Lconsume_party_item
 
+// Check that the move in the chosen slot still matches the player's selection.
+.Lcheck_item_move:
+    str x30, [sp, #-16]!
+    str w8, [sp, #8]
+    ldr x0, [x20, #0x98]
+    mov w1, w9
+    bl eevee_native_move_at
+    ldr w8, [sp, #8]
+    cmp w0, w8
+    cset w0, eq
+    ldr x30, [sp], #16
+    ret
+
+.Lteach_tm:
+    sub w8, w21, #328
+    cmp w8, #59
+    b.hi .Litem_failed
+    mov w0, w21
+    bl eevee_native_tm_index
+    mov w1, w0
+    mov x0, x20
+    bl eevee_native_tm_compatible
+    tbz w0, #0, .Litem_failed
+    mov w0, w21
+    bl eevee_native_tm_move
+    cbz w0, .Litem_failed
+    str w0, [sp, #0xb4]
+    mov w1, w0
+    mov x0, x20
+    bl eevee_native_knows_move
+    tbnz w0, #0, .Litem_failed
+    ldr w8, [x22, #3684]
+    and w9, w8, #0xff
+    cmp w9, #3
+    b.hi .Litem_failed
+    str w9, [sp, #0xb0]
+    lsr w8, w8, #8
+    bl .Lcheck_item_move
+    cbz w0, .Litem_failed
+    ldr w8, [x22, #3684]
+    lsr w8, w8, #8
+    cbz w8, .Llearn_tm_move
+    mov x0, x20
+    bl eevee_native_move_count
+    cmp w0, #4
+    b.ne .Litem_failed
+    mov x0, x20
+    ldr w1, [sp, #0xb0]
+    bl eevee_native_clear_move
+.Llearn_tm_move:
+    mov x0, x20
+    ldr w1, [sp, #0xb4]
+    bl eevee_native_learn_move
+    str x20, [sp]
+    mov x0, sp
+    ldr w1, [sp, #0xb4]
+    bl eevee_native_tm_learned
+    str wzr, [x22, #448]
+    b .Lrefresh_party_item
+
 .Luse_candy:
     // The native candy routines only read these four table fields and
     // the packed inventory word. Recompute the cost with the live Pokémon.
     sub sp, sp, #0x190
-    add x8, x22, #456
+    add x8, x22, #512
     ldrh w9, [x8]
     ldrh w10, [x8, #2]
     str w9, [sp, #0x170]
@@ -747,6 +823,7 @@ eevee_escape_transfer_result:
     bl eevee_native_item_consume
     tbz w0, #0, .Litem_failed
 
+.Lrefresh_party_item:
     ldr w8, [x22, #380]
     mov w9, #1
     lsl w9, w9, w23
