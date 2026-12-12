@@ -16,8 +16,8 @@ inline constexpr std::array<BagPocket, GeneralBagPocket + 1> BagPockets{{
 }};
 
 inline constexpr bool IsGeneralBagItem(unsigned id) {
-    // The six pocket launchers already appear in the sidebar. Town Map has its own tab.
-    constexpr std::array excluded{122u, 123u, 124u, 125u, 127u, 128u, 442u};
+    // The six pocket launchers, Pokémon Box, and Town Map already have companion shortcuts.
+    constexpr std::array excluded{121u, 122u, 123u, 124u, 125u, 127u, 128u, 442u};
     return std::ranges::find(excluded, id) == excluded.end();
 }
 
