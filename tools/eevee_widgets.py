@@ -171,7 +171,7 @@ def move_details(component):
         dark = "#24342D"
         header_name_x = 54 if compact else 70
         pp_width = 82 if compact else 100
-        pp_left = width - pp_width + (8 if compact else 42)
+        pp_left = width - (39 if compact else 58)
         stat_width = (width - 40) // 3 if compact else 156
         stat_offsets = (0, stat_width, stat_width * 2) if compact else (0, 185, 362)
 
@@ -215,8 +215,9 @@ def move_details(component):
                         "bg": "#758A79", "color": "#758A79", "frame": 0,
                         "need_bind": visible, **animation})
         description = label([body_x, body_y + 127, body_width - 6, 0],
-                            4 if show_header else 5, bind_text=bind("description"), **animation)
-        description.update(max_lines=7 if compact else 5 if show_header else 6, fit_text=False)
+                            3 if compact else 4 if show_header else 5,
+                            bind_text=bind("description"), **animation)
+        description.update(max_lines=6 if compact or not show_header else 5, fit_text=False)
         widgets.append(description)
 
         if "action" in component:
@@ -225,8 +226,6 @@ def move_details(component):
         for widget in widgets[first_widget:]:
             if "anim" in component:
                 widget["anim"] = component["anim"]
-            if "hide_bind" in component:
-                widget["hide_bind"] = component["hide_bind"]
     return widgets
 
 
@@ -473,8 +472,8 @@ def bag_target_selector(actions, canvas_width, canvas_height):
          "bg": "#425F50", "color": "#425F50", "on_tap": "bag_move_back", **move_show},
         {"type": "image", "rect": [1160, 195, 26, 26], "src": "module:eevee-folder-close",
          "tint": TAB_TEXT, **move_show},
-        *move_details({**cards, "rect": [32, 254, 576, 375], "gap": 24, "hide_bind": "bag_move_tm"}),
-        *move_details({**cards, "rect": [32, 254, 376, 375], "gap": 20, "hide_bind": "bag_move_pp",
+        *move_details({**cards, "rect": [32, 254, 576, 375], "gap": 24}),
+        *move_details({**cards, "rect": [32, 254, 376, 375], "gap": 20, "bind": "bag_tm_current",
                        "id_prefix": "bag_tm_replace"}),
         {"type": "label", "rect": [824, 274, 378, 0], "text_scale": 5, "color": TAB_TEXT,
          "text": "New move", "need_bind": "bag_move_tm", "anim": move_anim},

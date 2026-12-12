@@ -750,9 +750,7 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     const auto tm_move = choose_move ? BagTmMove(bag) : 0;
     publish("bag_choose_move", choose_move);
     publish("bag_move_tm", tm_move != 0);
-    publish("bag_move_pp", choose_move && !tm_move);
     publish("bag_tm_teach", 0);
-    publish("bag_new_move_present", 0);
     if (choose_move) {
         const auto& pokemon = state.party[bag.target];
         const bool has_space = std::ranges::find(pokemon.moves, 0u) != pokemon.moves.end();
@@ -763,7 +761,8 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
             char suffix[8];
             std::snprintf(suffix, sizeof(suffix), "_%zu", i);
             PublishBagMoveCard(host, state.detail_text, pokemon.moves[i], pokemon.move_pp[i],
-                               pokemon.move_pp_ups[i], BagMoveAvailable(state, pokemon, i), "bag_move", suffix);
+                               pokemon.move_pp_ups[i], BagMoveAvailable(state, pokemon, i),
+                               tm_move ? "bag_tm_current" : "bag_move", suffix);
         }
         if (tm_move) {
             const auto incoming = eevee::MoveData(state.detail_text.move_data, tm_move);
