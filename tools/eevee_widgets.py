@@ -155,8 +155,10 @@ def move_details(component):
     gap = component.get("gap", 0)
     show_header = component.get("show_header", False)
     widgets = []
+    compact = show_header and width < 500
 
     for index in range(component.get("slots", 1)):
+        first_widget = len(widgets)
         x = left + (index % columns) * (width + gap)
         y = top + (index // columns) * (height + gap)
         prefix = component["bind"]
@@ -167,6 +169,11 @@ def move_details(component):
 
         visible = component.get("visible", bind("present"))
         dark = "#24342D"
+        header_name_x = 54 if compact else 70
+        pp_width = 82 if compact else 100
+        pp_left = width - pp_width + (8 if compact else 42)
+        stat_width = (width - 40) // 3 if compact else 156
+        stat_offsets = (0, stat_width, stat_width * 2) if compact else (0, 185, 362)
 
         def label(rect, scale, **fields):
             return {"type": "label", "rect": rect, "align": "left", "text_scale": scale,
@@ -181,9 +188,11 @@ def move_details(component):
                     "hide_bind": visible}] if component.get("show_empty", True) else []),
                 {"type": "image", "rect": rect, "src_bind": bind("card"), "src_hold": False,
                  "need_bind": visible},
-                *move_type_icons([x + 13, y + 13, 50, 50], bind("type_icon_{type}")),
-                label([x + 70, y + 22, width - 238, 0], 6, bind_text=bind("name")),
-                {**label([x + width - 58, y + 27, 100, 0], 4, bind_text=bind("pp")),
+                *move_type_icons([x + 10, y + 15, 38, 38] if compact else [x + 13, y + 13, 50, 50],
+                                 bind("type_icon_{type}")),
+                label([x + header_name_x, y + 22, width - (152 if compact else 238), 0],
+                      5 if compact else 6, bind_text=bind("name")),
+                {**label([x + pp_left, y + 27, pp_width, 0], 3 if compact else 4, bind_text=bind("pp")),
                  "align": "center", "color": "#F3F8EE"},
             ])
             body_x, body_y, body_width = x + 20, y + 91, width - 40
@@ -193,26 +202,31 @@ def move_details(component):
             animation = {"anim": {"bind": visible, "from": "fade", "ms": 280,
                                   "easing": "ease_out"}}
 
-        for offset, heading in zip((0, 185, 362), ("Category", "Power", "Accuracy")):
-            widgets.append(label([body_x + offset, body_y, 156, 0], 4, text=heading))
+        for offset, heading in zip(stat_offsets, ("Category", "Power", "Accuracy")):
+            widgets.append(label([body_x + offset, body_y, stat_width, 0], 4, text=heading))
         for category in range(3):
             widgets.append({"type": "image", "rect": [body_x + 9, body_y + 41, 44, 44],
                             "src": f"module:eevee-category:{category}",
                             "need_bind": bind(f"category_{category}"), **animation})
-        for offset, field in ((185, "power"), (362, "accuracy")):
-            widgets.append(label([body_x + offset, body_y + 43, 156, 0], 6,
+        for offset, field in zip(stat_offsets[1:], ("power", "accuracy")):
+            widgets.append(label([body_x + offset, body_y + 43, stat_width, 0], 6,
                                  bind_text=bind(field), **animation))
         widgets.append({"type": "rect", "rect": [body_x, body_y + 104, body_width, 2],
                         "bg": "#758A79", "color": "#758A79", "frame": 0,
                         "need_bind": visible, **animation})
         description = label([body_x, body_y + 127, body_width - 6, 0],
                             4 if show_header else 5, bind_text=bind("description"), **animation)
-        description.update(max_lines=5 if show_header else 6, fit_text=False)
+        description.update(max_lines=7 if compact else 5 if show_header else 6, fit_text=False)
         widgets.append(description)
 
         if "action" in component:
-            widgets.append(tap_rect(rect, id=f"{component['action']}{suffix}",
+            widgets.append(tap_rect(rect, id=f"{component.get('id_prefix', component['action'])}{suffix}",
                                     on_tap=f"{component['action']}{suffix}", need_bind=usable))
+        for widget in widgets[first_widget:]:
+            if "anim" in component:
+                widget["anim"] = component["anim"]
+            if "hide_bind" in component:
+                widget["hide_bind"] = component["hide_bind"]
     return widgets
 
 
@@ -431,17 +445,26 @@ def bag_target_selector(actions, canvas_width, canvas_height):
         actions[f"bag_target_{index}"] = {"kind": "module", "action": "bag_target", "argument": index}
 
     actions["bag_move_back"] = {"kind": "module", "action": "bag_move_back"}
+    actions["bag_teach"] = {"kind": "module", "action": "bag_teach"}
     for index in range(4):
         actions[f"bag_move_{index}"] = {"kind": "module", "action": "bag_move", "argument": index}
     move_sheet = "bag_choose_move"
-    move_show = {"need_bind": move_sheet}
-    move_panel = [0, 168, canvas_width, canvas_height - 168]
+    move_anim = {"bind": move_sheet, "group": "bag_move_sheet", "from": "bottom",
+                 "ms": 280, "easing": "ease_out"}
+    move_show = {"need_bind": move_sheet, "anim": move_anim}
+    move_top = 168
+    move_height = canvas_height - move_top + 2
+    move_panel = [0, move_top, canvas_width, move_height]
+    cards = {"columns": 2, "slots": 4, "bind": "bag_move", "show_header": True,
+             "action": "bag_move", "show_empty": False, "anim": move_anim}
     return [
         {"type": "rect", "rect": [0, 0, canvas_width, canvas_height], "bg": "#560C1511",
          "color": TRANSPARENT, "frame": 0, "on_tap": "bag_move_back", "input_block": True,
-         **move_show},
+         "need_bind": move_sheet, "anim": {"bind": move_sheet, "from": "fade", "ms": 230}},
         {"type": "image", "rect": move_panel, "src": "module:eevee-details:panel-selector",
-         "tint": "#263D34", **move_show},
+         "tint": "#91AC9C", **move_show},
+        {"type": "image", "rect": [3, move_top + 3, canvas_width - 6, move_height - 3],
+         "src": "module:eevee-details:panel-selector", "tint": "#263D34", **move_show},
         tap_rect(move_panel, tap_block=True, **move_show),
         {"type": "label", "rect": [36, 198, 1040, 0], "text_scale": 5, "color": TAB_TEXT,
          "max_lines": 1, "fit_text": True, "wrap_width": 1040,
@@ -450,9 +473,16 @@ def bag_target_selector(actions, canvas_width, canvas_height):
          "bg": "#425F50", "color": "#425F50", "on_tap": "bag_move_back", **move_show},
         {"type": "image", "rect": [1160, 195, 26, 26], "src": "module:eevee-folder-close",
          "tint": TAB_TEXT, **move_show},
-        *move_details({"rect": [32, 254, 576, 375], "columns": 2, "gap": 24, "slots": 4,
-                       "bind": "bag_move", "show_header": True, "action": "bag_move",
-                       "show_empty": False}),
+        *move_details({**cards, "rect": [32, 254, 576, 375], "gap": 24, "hide_bind": "bag_move_tm"}),
+        *move_details({**cards, "rect": [32, 254, 376, 375], "gap": 20, "hide_bind": "bag_move_pp",
+                       "id_prefix": "bag_tm_replace"}),
+        {"type": "label", "rect": [824, 274, 378, 0], "text_scale": 5, "color": TAB_TEXT,
+         "text": "New move", "need_bind": "bag_move_tm", "anim": move_anim},
+        *move_details({"rect": [824, 329, 384, 375], "bind": "bag_new_move", "show_header": True,
+                       "show_empty": False, "anim": move_anim}),
+        {"type": "button", "rect": [824, 730, 384, 75], "text": "Teach", "text_scale": 5,
+         "bg": "#425F50", "color": TAB_TEXT, "on_tap": "bag_teach",
+         "need_bind": "bag_tm_teach", "anim": move_anim},
         {"type": "rect", "rect": [0, 0, canvas_width, canvas_height], "bg": "#560C1511",
          "color": TRANSPARENT, "frame": 0, "on_tap": "bag_close", "input_block": True,
          "need_bind": visible, "anim": {"bind": visible, "from": "fade", "ms": 230}},

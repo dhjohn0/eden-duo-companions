@@ -500,7 +500,7 @@ unsigned BagTmMove(const eevee::LiveBag& bag) {
 
 bool BagMoveAvailable(const State& state, const Member& pokemon, size_t slot) {
     if (BagTmMove(state.bag))
-        return pokemon.moves[slot] != 0;
+        return std::ranges::find(pokemon.moves, 0u) == pokemon.moves.end();
     const auto move = eevee::MoveData(state.detail_text.move_data, pokemon.moves[slot]);
     if (move.empty())
         return false;
@@ -644,6 +644,16 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         bag.ClearTarget();
         return true;
     }
+    if (name == "bag_teach" && bag.ready && !state.in_battle && bag.target >= 0 &&
+        bag.move_slot < 0 && BagTmMove(bag) && BagTargetAvailable(state, bag.target)) {
+        const auto& pokemon = state.party[bag.target];
+        const auto empty = std::ranges::find(pokemon.moves, 0u);
+        if (pokemon.address != bag.target_address || pokemon.record_seed != bag.target_seed ||
+            empty == pokemon.moves.end())
+            return false;
+        bag.move_slot = static_cast<int>(empty - pokemon.moves.begin());
+        return true;
+    }
     if (name == "bag_move" && bag.ready && !state.in_battle && bag.target >= 0 &&
         bag.move_slot < 0 && slot >= 0 && slot < 4 && BagTargetAvailable(state, bag.target)) {
         const auto& pokemon = state.party[bag.target];
@@ -685,13 +695,8 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         bag.target_address = state.party[slot].address;
         const auto& pokemon = state.party[slot];
         bag.target_seed = pokemon.record_seed;
-        if (BagTmMove(bag)) {
-            const auto empty = std::ranges::find(pokemon.moves, 0u);
-            if (empty != pokemon.moves.end())
-                bag.move_slot = static_cast<int>(empty - pokemon.moves.begin());
-        } else if (eevee::MoveItemFor(bag.source.id) == eevee::MoveItem::None) {
+        if (!BagTmMove(bag) && eevee::MoveItemFor(bag.source.id) == eevee::MoveItem::None)
             bag.move_slot = 0;
-        }
         return true;
     }
     if (bag.action != eevee::BagAction::Menu)
@@ -708,47 +713,62 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
     return false;
 }
 
+void PublishBagMoveCard(const EdenDsmodHostApi& host, const eevee::DetailsText& names,
+                        unsigned id, unsigned pp, unsigned pp_ups, bool enabled,
+                        const char* prefix, const char* suffix) {
+    char key[56], value[64];
+    const auto field = [&](const char* name) {
+        std::snprintf(key, sizeof(key), "%s_%s%s", prefix, name, suffix);
+        return key;
+    };
+    const auto entry = eevee::MoveData(names.move_data, id);
+    const unsigned type = entry.empty() || entry[0] >= 18 ? 18 : entry[0];
+    host.publish_i64(host.userdata, field("present"), id != 0);
+    host.publish_i64(host.userdata, field("usable"), enabled);
+    PublishMoveDetails(host, names, id, entry, prefix, suffix);
+    for (unsigned icon = 0; icon < 18; ++icon) {
+        char binding[24];
+        std::snprintf(binding, sizeof(binding), "type_icon_%u", icon);
+        host.publish_i64(host.userdata, field(binding), id && icon == type);
+    }
+    if (!id)
+        return;
+    std::snprintf(value, sizeof(value), "%s%u,%u", eevee::MoveCardPrefix.data(), type, enabled ? 1u : 0u);
+    host.publish_text(host.userdata, field("card"), value);
+    host.publish_text(host.userdata, field("name"), eevee::NameAt(names.moves, id, "Move"));
+    const auto max_pp = entry.empty() ? 0 : entry[5] * (5 + std::min(pp_ups, 3u)) / 5;
+    std::snprintf(value, sizeof(value), "%u / %u PP", pp, max_pp);
+    host.publish_text(host.userdata, field("pp"), value);
+}
+
 void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     const auto& bag = state.bag;
     const auto publish = [&](const char* key, int64_t value) { host.publish_i64(host.userdata, key, value); };
     const bool menu = bag.action == eevee::BagAction::Menu;
     const bool use = bag.action == eevee::BagAction::Use;
     const bool choose_move = use && bag.target >= 0 && bag.move_slot < 0;
+    const auto tm_move = choose_move ? BagTmMove(bag) : 0;
     publish("bag_choose_move", choose_move);
+    publish("bag_move_tm", tm_move != 0);
+    publish("bag_move_pp", choose_move && !tm_move);
+    publish("bag_tm_teach", 0);
+    publish("bag_new_move_present", 0);
     if (choose_move) {
         const auto& pokemon = state.party[bag.target];
-        const auto tm_move = BagTmMove(bag);
-        const auto prompt = tm_move ? std::string("Replace a move with ") + eevee::NameAt(state.detail_text.moves, tm_move, "the new move") :
-                                      std::string("Choose a move");
-        host.publish_text(host.userdata, "bag_move_prompt", prompt.c_str());
+        const bool has_space = std::ranges::find(pokemon.moves, 0u) != pokemon.moves.end();
+        publish("bag_tm_teach", tm_move && has_space);
+        host.publish_text(host.userdata, "bag_move_prompt", tm_move ?
+            (has_space ? "Teach a new move" : "Choose a move to replace") : "Choose a move");
         for (size_t i = 0; i < pokemon.moves.size(); ++i) {
-            char key[40];
-            const auto id = pokemon.moves[i];
-            const auto move = eevee::MoveData(state.detail_text.move_data, id);
-            const auto type = move.empty() || move[0] >= 18 ? 0 : move[0];
-            char value[64], suffix[8];
+            char suffix[8];
             std::snprintf(suffix, sizeof(suffix), "_%zu", i);
-            std::snprintf(key, sizeof(key), "bag_move_present_%zu", i);
-            publish(key, id != 0);
-            if (!id)
-                continue;
-            const bool usable = BagMoveAvailable(state, pokemon, i);
-            std::snprintf(key, sizeof(key), "bag_move_usable_%zu", i);
-            publish(key, usable);
-            std::snprintf(key, sizeof(key), "bag_move_card_%zu", i);
-            std::snprintf(value, sizeof(value), "%s%u,%u", eevee::MoveCardPrefix.data(), type, usable ? 1u : 0u);
-            host.publish_text(host.userdata, key, value);
-            std::snprintf(key, sizeof(key), "bag_move_name_%zu", i);
-            host.publish_text(host.userdata, key, eevee::NameAt(state.detail_text.moves, id, "Move"));
-            std::snprintf(key, sizeof(key), "bag_move_pp_%zu", i);
-            const auto max_pp = move.empty() ? 0 : move[5] * (5 + std::min(pokemon.move_pp_ups[i], 3u)) / 5;
-            std::snprintf(value, sizeof(value), "%u / %u PP", pokemon.move_pp[i], max_pp);
-            host.publish_text(host.userdata, key, value);
-            PublishMoveDetails(host, state.detail_text, id, move, "bag_move", suffix);
-            for (unsigned icon = 0; icon < 18; ++icon) {
-                std::snprintf(key, sizeof(key), "bag_move_type_icon_%u_%zu", icon, i);
-                publish(key, icon == type);
-            }
+            PublishBagMoveCard(host, state.detail_text, pokemon.moves[i], pokemon.move_pp[i],
+                               pokemon.move_pp_ups[i], BagMoveAvailable(state, pokemon, i), "bag_move", suffix);
+        }
+        if (tm_move) {
+            const auto incoming = eevee::MoveData(state.detail_text.move_data, tm_move);
+            const auto pp = incoming.empty() ? 0 : incoming[5];
+            PublishBagMoveCard(host, state.detail_text, tm_move, pp, 0, true, "bag_new_move", "");
         }
     }
     const bool can_use = BagUseAvailable(state);
