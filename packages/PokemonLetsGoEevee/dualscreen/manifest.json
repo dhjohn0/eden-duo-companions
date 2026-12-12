@@ -26,7 +26,7 @@
   ],
   "catch_navigation_tabs": [
     {"page": "wild_catch", "label": "Main Menu", "style": "battle"},
-    {"page": "wild_catch_throw", "label": "Catch", "style": "battle_fight", "need_bind": "catch_throw_ready"},
+    {"page": "wild_catch_throw", "label": "Get Ready", "style": "battle_fight"},
     {"page": "wild_catch_bag", "label": "Bag", "style": "battle_item"}
   ],
   "composites": {
@@ -59,9 +59,10 @@
     "badge_volcano",
     "badge_earth"
   ],
+  "enforce": [{"action": "catch_back", "every_ms": 160}],
+  "enforce_gate": {"point": "catch_cancel_aim", "max": 1},
   "actions": {
-    "catch_use": {"kind": "module", "action": "catch_menu", "argument": 0, "enabled_bind": "catch_menu_ready"},
-    "catch_back": {"kind": "button", "button": "B", "frames": 4, "enabled_bind": "catch_throw_ready"},
+    "catch_back": {"kind": "button", "button": "B", "frames": 4, "enabled_bind": "catch_cancel_aim"},
     "catch_throw": {"kind": "button", "button": "A", "frames": 4, "enabled_bind": "catch_throw_ready"},
     "catch_run": {"kind": "module", "action": "catch_menu", "argument": 2, "enabled_bind": "catch_menu_ready"},
     "battle_choose_move_0": {"kind": "module", "action": "battle_choose_move", "argument": 0, "enabled_bind": "battle_fight_usable_0"},
@@ -317,7 +318,7 @@
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle"},
         {"component": "battle_button", "rect": [420, 276, 400, 400], "icon": "battle", "outline": "#81304C",
          "label": "Throw", "action": "catch_throw"},
-        {"component": "navigation", "group": "catch", "close_action": "catch_back"}
+        {"component": "navigation", "group": "catch"}
       ]
     },
     {

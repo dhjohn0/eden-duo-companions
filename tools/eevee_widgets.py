@@ -22,7 +22,6 @@ def tap_rect(rect, **fields):
 
 def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, page_binds):
     parent = component.get("parent")
-    close_action = component.get("close_action")
     selected = parent or page_id
     leave = component.get("leave")
     tab_actions = {}
@@ -56,14 +55,13 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
         height = 106 if front else 99 if target == parent else 92
         anchor = left + 1 if front else 0
         style = tab.get("style", target)
-        visibility = {"need_bind": tab["need_bind"]} if not front and "need_bind" in tab else {}
         widgets.extend([
             {"type": "image", "rect": [0 if front else left, top, canvas_width if front else tab_width, height],
-             "src": f"module:eevee-folder:{tab_width},{height},{style},{anchor}", **visibility},
+             "src": f"module:eevee-folder:{tab_width},{height},{style},{anchor}"},
             {"type": "label", "rect": [center, top + 36, hit_width, 0], "text": tab["label"],
-             "wrap_width": hit_width, **TAB_LABEL, **visibility},
+             "wrap_width": hit_width, **TAB_LABEL},
             tap_rect([center - hit_width // 2, top + 16, hit_width, 84],
-                     id=f"open_{target}", on_tap=action, **visibility),
+                     id=f"open_{target}", on_tap=action),
         ])
 
     if leave:
@@ -71,19 +69,17 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
             {"point": leave["destination_bind"], "equals": index, "when_equal": {"page": tab["page"]}}
             for index, tab in enumerate(tabs, 1)
         )
-    if parent or close_action:
-        close_x, close_y, close_w, close_h = 34, top + 22, 82, 84
+    if parent:
+        close_x, close_y, close_w, close_h = 34, top + 27, 82, 84
         icon_size = 38
-        if parent:
-            style = next(tab.get("style", parent) for tab in tabs if tab["page"] == parent)
-            widgets.append({"type": "image", "rect": [0, top, canvas_width, 106],
-                            "src": f"module:eevee-folder:150,106,{style}.light,1"})
         widgets.extend([
+            {"type": "image", "rect": [0, top, canvas_width, 106],
+             "src": f"module:eevee-folder:150,106,{parent}.light,1"},
             {"type": "image", "rect": [close_x + (close_w - icon_size) // 2,
                                        close_y + (close_h - icon_size) // 2, icon_size, icon_size],
              "src": "module:eevee-folder-close", "tint": TAB_TEXT},
             tap_rect([close_x, close_y, close_w, close_h],
-                     id=f"close_{page_id}", on_tap=close_action or tab_actions[parent]),
+                     id=f"close_{page_id}", on_tap=tab_actions[parent]),
         ])
     return widgets
 
@@ -382,7 +378,7 @@ def battle_main(component):
     catch = component.get("catch", False)
     buttons = [
         dict(rect=[420, 276, 400, 400], icon="battle", outline="#81304C",
-             action="catch_use" if catch else "open_battle_fight"),
+             action="open_wild_catch_throw" if catch else "open_battle_fight"),
         dict(rect=[219, 613, 200, 200], icon="run" if catch else "poke",
              outline="#225669" if catch else "#245522",
              action="catch_run" if catch else "open_battle_pokemon"),

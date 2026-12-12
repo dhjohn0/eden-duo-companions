@@ -84,6 +84,10 @@ struct State {
     bool in_catch{};
     bool catch_ready{};
     bool catch_aiming{};
+    bool catch_aim_page{};
+    bool catch_enter_pending{};
+    bool catch_leave_pending{};
+    bool catch_page_aimed{};
     uint32_t catch_tick{}, catch_item_tick{};
     Clock::time_point catch_last_tick{}, catch_item_expires{};
     bool battle_switch_ready{};
@@ -1376,6 +1380,10 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, in_catch ? "Eevee Catch: showing catch controls"
                                                            : "Eevee Catch: restoring field tabs");
         state.catch_last_tick = {};
+        state.catch_aim_page = false;
+        state.catch_enter_pending = false;
+        state.catch_leave_pending = false;
+        state.catch_page_aimed = false;
         state.bag.Close();
         state.popup = Popup::Closed;
         state.selected = 0;
@@ -1418,7 +1426,22 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const bool enter_aim = catch_aiming && !state.catch_aiming;
     state.catch_aiming = catch_aiming;
     state.catch_ready = catch_fresh && catch_ready == 1;
-    host.publish_i64(host.userdata, "catch_throw_ready", catch_aiming && !state.commands.Pending());
+    const bool aim_page = in_catch && page == "wild_catch_throw";
+    if (aim_page != state.catch_aim_page) {
+        state.catch_aim_page = aim_page;
+        state.catch_enter_pending = aim_page;
+        state.catch_leave_pending = !aim_page && in_catch && !state.catch_ready;
+        state.catch_page_aimed = false;
+    }
+    state.catch_page_aimed |= aim_page && catch_aiming;
+    if (catch_aiming || (catch_result == eevee::CommandResult::Accepted && catch_choice == 0))
+        state.catch_enter_pending = false;
+    if (state.catch_ready)
+        state.catch_leave_pending = false;
+    if (state.catch_enter_pending && state.catch_ready && !state.commands.Pending())
+        state.commands.Submit(mailbox, catch_command, catch_tick, 0);
+    host.publish_i64(host.userdata, "catch_cancel_aim", state.catch_leave_pending && catch_aiming);
+    host.publish_i64(host.userdata, "catch_throw_ready", aim_page && catch_aiming && !state.commands.Pending());
     host.publish_i64(host.userdata, "catch_menu_ready", state.catch_ready && !state.commands.Pending());
     if (in_battle != state.in_battle) {
         state.in_battle = in_battle;
@@ -1534,9 +1557,9 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     state.battle_skill_open = skill_open && !accepted;
     int destination = 0;
     const bool on_catch_page = page == "wild_catch" || page == "wild_catch_bag" || page == "wild_catch_throw";
-    if (in_catch && ((enter_aim && page == "wild_catch") || (catch_result == eevee::CommandResult::Accepted && catch_choice == 0)))
+    if (in_catch && enter_aim && page == "wild_catch" && !state.catch_leave_pending)
         destination = 3;
-    else if (in_catch && (!on_catch_page || (page == "wild_catch_throw" && state.catch_ready)))
+    else if (in_catch && (!on_catch_page || (aim_page && state.catch_page_aimed && state.catch_ready)))
         destination = 2;
     else if (in_battle && (!on_battle_page || (accepted && on_fight) || switched))
         destination = 1;
