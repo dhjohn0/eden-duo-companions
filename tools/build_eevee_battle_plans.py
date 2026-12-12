@@ -56,6 +56,17 @@ RESUME = {
 }
 
 
+ITEM_TARGETS = {
+    "eevee_native_item_construct": ((0x71C660, 0x71C530), "f44fbea9fd7b01a9fd430091f40300aa9f1e00f9"),
+    "eevee_native_item_can_use": ((0xB04230, 0xB04170), "fc6fbaa9fa6701a9f85f02a9f65703a9f44f04a9"),
+    "eevee_native_item_apply": ((0xB04860, 0xB047A0), "ffc301d1fc6f01a9fa6702a9f85f03a9f65704a9"),
+    "eevee_native_item_consume": ((0x1C9490, 0x1C9360), "f50f1df8f44f01a9fd7b02a9fd830091343c0012"),
+    "eevee_native_party_bind_card": ((0x95BED0, 0x95BE10), "f44fbea9fd7b01a9fd430091340040f9f30300aa"),
+    "eevee_native_summary_refresh": ((0x87E190, 0x87E060), "ff8305d1fc6f10a9fa6711a9f85f12a9f65713a9"),
+}
+GAME_STATE_GOT = 0x15FAD08
+
+
 def make_plan(main, code, symbols, externals):
     data = main.read_bytes()
     build = data[0x40:0x60].hex().upper()
@@ -109,6 +120,15 @@ def make_plan(main, code, symbols, externals):
             target, addend = "main", (0xACA930, 0xACA870)[variant]
             if text[addend:addend + 24] != bytes.fromhex("f50f1df8f44f01a9fd7b02a9fd830091f403012af30300aa"):
                 raise ValueError(f"{build}: unexpected native move handler")
+        elif symbol in ITEM_TARGETS:
+            offsets, signature = ITEM_TARGETS[symbol]
+            target, addend = "main", offsets[variant]
+            expected = bytes.fromhex(signature)
+            start = addend - location
+            if text[start:start + len(expected)] != expected:
+                raise ValueError(f"{build}: unexpected instructions for {symbol}")
+        elif symbol == "eevee_game_state_got":
+            target, addend = "main", GAME_STATE_GOT
         else:
             target, addend = "main", sites[RESUME[symbol]] + 4
         relocations.append({"offset": offset, "kind": kind, "target": target, "addend": addend})
@@ -142,7 +162,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 13:
+    if len(externals) != 3 * len(HOOKS) + 15 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

@@ -230,6 +230,11 @@ eevee_party_tick:
     str w10, [x22, #164]
     stlr w9, [x8]
     cbz w10, 9f
+    mov w0, w9
+    mov w1, #2
+    bl .Luse_item
+    bl .Lrefresh_party_cards
+    ldr w9, [x22, #160]
     add x8, x22, #8
     ldar x20, [x8]
     and w10, w20, #0xffffff00
@@ -314,6 +319,27 @@ eevee_summary_tick:
     add x8, x22, #168
     stlr w9, [x8]
     cbz w10, 9f
+    mov w0, w9
+    mov w1, #3
+    bl .Luse_item
+    cbz x0, .Lsummary_swap
+    mov x21, x0
+    ldr x8, [x19, #0x2e0]
+    cbz x8, .Lsummary_swap
+    ldr w9, [x8]
+    cbnz w9, .Lsummary_swap
+    ldr x0, [x8, #0x20]
+    cbz x0, .Lsummary_swap
+    ldr w1, [x8, #0x30]
+    ldr x8, [x0]
+    ldr x8, [x8, #0x50]
+    blr x8
+    cmp x0, x21
+    b.ne .Lsummary_swap
+    mov x0, x19
+    bl eevee_native_summary_refresh
+.Lsummary_swap:
+    ldr w9, [x22, #168]
     add x8, x22, #8
     ldar x20, [x8]
     and w10, w20, #0xffffff00
@@ -389,7 +415,194 @@ eevee_summary_tick:
 .endm
 
 scene_hook eevee_battle_enter, 1
-scene_hook eevee_field_update, 0
+.global eevee_field_update
+eevee_field_update:
+    // The original function takes two pointer arguments.
+    stp x0, x1, [sp, #-32]!
+    stp x22, x30, [sp, #16]
+    adrp x22, eevee_mailbox
+    add x22, x22, :lo12:eevee_mailbox
+    str wzr, [x22, #188]
+    str wzr, [x22, #280]
+    add x8, x22, #352
+    ldr w0, [x8]
+    add w0, w0, #1
+    stlr w0, [x8]
+    mov w1, #1
+    bl .Luse_item
+    ldp x22, x30, [sp, #16]
+    ldp x0, x1, [sp], #32
+    sub sp, sp, #0x60
+    b eevee_field_update_resume
+
+// The item command shares the swap request/acknowledgement. Validate the
+// mailbox's inventory and party observations on the game thread before use.
+.Luse_item:
+    add x8, x22, #8
+    ldar x9, [x8]
+    and w10, w9, #0xffffff00
+    cmp w10, #0x700
+    b.ne .Lno_item
+    ldr w10, [x22, #356]
+    cmp w10, w1
+    b.ne .Lno_item
+    lsr x10, x9, #32
+    sub w10, w0, w10
+    cmp w10, #4
+    b.hi .Lno_item
+
+    // Item is 0x80 bytes. Its non-deleting destructor is trivial.
+    sub sp, sp, #0xc0
+    stp x19, x20, [sp, #0x80]
+    stp x21, x23, [sp, #0x90]
+    stp x24, x30, [sp, #0xa0]
+    mov x24, x9
+    str xzr, [x8]
+    ldr w10, [x22, #188]
+    cbnz w10, .Litem_failed
+    and w23, w24, #0xff
+    cmp w23, #5
+    b.hi .Litem_failed
+
+    adrp x8, eevee_game_state_got
+    add x8, x8, :lo12:eevee_game_state_got
+    ldr x8, [x8]
+    cbz x8, .Litem_failed
+    ldr x8, [x8]
+    cbz x8, .Litem_failed
+    ldr x8, [x8, #0x98]
+    cbz x8, .Litem_failed
+    ldr x8, [x8, #0x58]
+    cbz x8, .Litem_failed
+    ldr x19, [x8, #0x68]
+    ldr x8, [x8, #0xb0]
+    cbz x19, .Litem_failed
+    cbz x8, .Litem_failed
+    ldr x9, [x19, #0xde8]
+    add x10, x19, #0x54
+    cmp x9, x10
+    b.ne .Litem_failed
+    ldr x10, [x22, #384]
+    cmp x9, x10
+    b.ne .Litem_failed
+    ldr w10, [x22, #360]
+    cmp w10, #236
+    b.hi .Litem_failed
+    tst w10, #3
+    b.ne .Litem_failed
+    ldr w10, [x9, w10, uxtw]
+    ldr w9, [x22, #364]
+    cmp w9, w10
+    b.ne .Litem_failed
+    ubfx w10, w9, #15, #15
+    cbz w10, .Litem_failed
+    and w21, w9, #0x7fff
+    cbz w21, .Litem_failed
+
+    add x8, x8, #0x3f, lsl #12
+    ldr x9, [x8, #0x7f8]
+    cbz x9, .Litem_failed
+    ldrh w10, [x9, #0x62]
+    cmp w10, #1000
+    b.hi .Litem_failed
+    add x9, x9, #0x54
+    ldrh w9, [x9, w23, uxtw #1]
+    cmp w9, w10
+    b.hs .Litem_failed
+    add x8, x8, #0x800
+    ldr x20, [x8, w9, uxtw #3]
+    cbz x20, .Litem_failed
+    ldr x9, [x22, #368]
+    cmp x20, x9
+    b.ne .Litem_failed
+    ldr x8, [x20, #0x98]
+    cbz x8, .Litem_failed
+    ldr x8, [x8, #0x10]
+    cbz x8, .Litem_failed
+    ldr w8, [x8]
+    ldr w9, [x22, #376]
+    cmp w8, w9
+    b.ne .Litem_failed
+
+    mov x0, sp
+    mov w1, w21
+    bl eevee_native_item_construct
+    mov x0, x20
+    mov x1, sp
+    mov w2, wzr
+    bl eevee_native_item_can_use
+    tbz w0, #0, .Litem_failed
+    mov x0, x20
+    mov x1, sp
+    mov w2, wzr
+    mov w3, wzr
+    bl eevee_native_item_apply
+    tbz w0, #0, .Litem_failed
+    mov x0, x19
+    mov w1, w21
+    mov w2, #1
+    bl eevee_native_item_consume
+    tbz w0, #0, .Litem_failed
+
+    ldr w8, [x22, #380]
+    mov w9, #1
+    lsl w9, w9, w23
+    orr w8, w8, w9
+    str w8, [x22, #380]
+    add x8, x22, #16
+    stlr x24, [x8]
+    mov x0, x20
+    b .Litem_done
+.Litem_failed:
+    mov x0, xzr
+.Litem_done:
+    ldp x19, x20, [sp, #0x80]
+    ldp x21, x23, [sp, #0x90]
+    ldp x24, x30, [sp, #0xa0]
+    add sp, sp, #0xc0
+    ret
+.Lno_item:
+    mov x0, xzr
+    ret
+
+// The native swap callback binds changed cards with this same row method.
+// Refresh deferred rows too, since the Party view can be paused under Summary.
+.Lrefresh_party_cards:
+    ldr w8, [x22, #380]
+    cbz w8, .Lcards_done
+    ldr x9, [x19, #0x298]
+    cbz x9, .Lcards_done
+    ldr x9, [x19, #0x2a8]
+    cbz x9, .Lcards_done
+    sub sp, sp, #48
+    stp x23, x24, [sp]
+    stp x25, x30, [sp, #16]
+    mov w23, w8
+    mov w24, wzr
+    str wzr, [x22, #380]
+.Lcard_next:
+    tbz w23, #0, .Lcard_skip
+    ldr x0, [x19, #0x298]
+    ldr x8, [x0]
+    ldr x8, [x8, #0x50]
+    mov w1, w24
+    blr x8
+    cbz x0, .Lcard_skip
+    str x0, [sp, #32]
+    add x1, sp, #32
+    ldr x8, [x19, #0x2a8]
+    mov w25, #0x210
+    madd x0, x24, x25, x8
+    bl eevee_native_party_bind_card
+.Lcard_skip:
+    add w24, w24, #1
+    lsr w23, w23, #1
+    cbnz w23, .Lcard_next
+    ldp x23, x24, [sp]
+    ldp x25, x30, [sp, #16]
+    add sp, sp, #48
+.Lcards_done:
+    ret
 
 // Resolve the player-side active battler through the command view's
 // battle interface, then publish its packed move records.

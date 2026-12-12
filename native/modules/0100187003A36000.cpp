@@ -108,6 +108,9 @@ struct State {
     uint32_t party_menu_tick{};
     Clock::time_point party_menu_last_tick{};
     Clock::time_point party_swap_observe_until{};
+    uint32_t bag_field_tick{};
+    Clock::time_point bag_field_last_tick{};
+    unsigned bag_consumer{};
     uint32_t summary_tick{};
     Clock::time_point summary_last_tick{};
     int64_t detail_move{-1};
@@ -485,11 +488,10 @@ bool BagUseAvailable(const State& state) {
     return false;
 }
 
-bool ApplyBagAction(State& state, const EdenDsmodHostApi& host) {
+bool SwapBagItems(State& state, const EdenDsmodHostApi& host) {
     auto& bag = state.bag;
-    const bool swapping = bag.action == eevee::BagAction::Swap;
-    if (!bag.ready || !bag.source.id || !state.writer.write_batch || state.in_battle ||
-        (swapping ? !bag.destination.id : bag.target < 0 || !BagTargetAvailable(state, bag.target)))
+    if (!bag.ready || !bag.source.id || !bag.destination.id || !state.writer.write_batch ||
+        state.in_battle || bag.source.offset == bag.destination.offset)
         return false;
 
     std::array<uint64_t, 10> pointers{};
@@ -511,65 +513,15 @@ bool ApplyBagAction(State& state, const EdenDsmodHostApi& host) {
         follow(item + eevee::BagFirstPocketOffset) != bag.inventory)
         return false;
     const auto row = [&](const eevee::BagItem& entry) { return bag.inventory + entry.offset; };
-    if (swapping) {
-        if (bag.source.offset == bag.destination.offset)
-            return false;
-        ops[count++] = {row(bag.source), sizeof(uint32_t), 0, &bag.source.packed, &bag.destination.packed};
-        ops[count++] = {row(bag.destination), sizeof(uint32_t), 0, &bag.destination.packed, &bag.source.packed};
-        return state.writer.write_batch(state.writer.userdata, ops.data(), count);
-    }
-
-    const auto storage = follow(owner + StorageOffset);
-    const auto header = follow(storage ? storage + StorageHeaderOffset : 0);
-    PartyIndices indices{};
-    if (!header || !host.read_memory(host.userdata, header + PartyIndicesOffset,
-                                     indices.data(), sizeof(indices)) ||
-        indices.back() > StorageCapacity || indices[bag.target] >= indices.back())
-        return false;
-    const auto& target = state.party[bag.target];
-    if (target.address != bag.target_address || target.record_seed != bag.target_seed ||
-        follow(storage + StorageMembersOffset + indices[bag.target] * sizeof(uint64_t)) != target.address)
-        return false;
-    const auto accessor = follow(target.address + MemberAccessorOffset);
-    constexpr size_t accessor_bytes = offsetof(AccessorData, encrypted) + 1;
-    AccessorData refs{};
-    Record raw{};
-    if (!accessor || !host.read_memory(host.userdata, accessor + 8, &refs, accessor_bytes) ||
-        !refs.core || !refs.calc || refs.encrypted > 1 ||
-        !host.read_memory(host.userdata, refs.core, raw.data(), StoredSize) ||
-        !host.read_memory(host.userdata, refs.calc, raw.data() + StoredSize, RecordSize - StoredSize))
-        return false;
-    auto record = DecodeRecord(raw, refs.encrypted);
-    if (RecordSeed(record) != target.record_seed || RecordChecksum(record) != Read16(record.data() + 6))
-        return false;
-    const auto& effect = bag.medicine[bag.source.id];
-    const unsigned hp = Read16(record.data() + 0xF0), max_hp = Read16(record.data() + 0xF2);
-    const auto status = eevee::ReadLittleEndian<uint32_t>(record, 0xE8);
-    if (hp > max_hp || !effect.CanUse(hp, max_hp, status))
-        return false;
-    const unsigned restored = effect.RestoredHp(hp, max_hp);
-    record[0xF0] = uint8_t(restored);
-    record[0xF1] = uint8_t(restored >> 8);
-    if (effect.CuresStatus(status))
-        std::fill_n(record.begin() + StoredSize, sizeof(uint32_t), uint8_t{0});
-    auto updated = std::span{record}.subspan(StoredSize);
-    if (refs.encrypted)
-        XorWords(updated, RecordSeed(record));
-    const auto remaining = bag.source.count > 1 ? bag.source.packed - (1u << 15) : 0u;
-    ops[count++] = {header + PartyIndicesOffset, sizeof(indices), 0, &indices, &indices};
-    ops[count++] = {accessor + 8, accessor_bytes, 0, &refs, &refs};
-    // The checked core header carries the Pokémon identity and core checksum.
-    ops[count++] = {refs.core, 8, 0, raw.data(), raw.data()};
-    ops[count++] = {refs.calc, RecordSize - StoredSize, 0, raw.data() + StoredSize, updated.data()};
-    ops[count++] = {row(bag.source), sizeof(uint32_t), 0, &bag.source.packed, &remaining};
+    ops[count++] = {row(bag.source), sizeof(uint32_t), 0, &bag.source.packed, &bag.destination.packed};
+    ops[count++] = {row(bag.destination), sizeof(uint32_t), 0, &bag.destination.packed, &bag.source.packed};
     return state.writer.write_batch(state.writer.userdata, ops.data(), count);
 }
 
-void FinishBagAction(State& state, const EdenDsmodHostApi& host) {
+void FinishBagAction(State& state, const EdenDsmodHostApi& host, bool applied) {
     auto& bag = state.bag;
     const bool use = bag.action == eevee::BagAction::Use;
     const auto previous = bag.source;
-    const bool applied = ApplyBagAction(state, host);
     const auto player = ResolvePlayer(host);
     const auto owner = player ? ReadPointer(host, player + PlayerStorageOwnerOffset) : 0;
     eevee::SampleLiveBag(bag, host, owner);
@@ -601,7 +553,8 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         bag.selected = static_cast<size_t>(slot);
         return true;
     }
-    if (!bag.ready || state.in_battle || !state.writer.write_batch || bag.destination.id || bag.target >= 0)
+    if (!bag.ready || state.in_battle || !state.writer.write_batch || bag.destination.id || bag.target >= 0 ||
+        state.commands.Pending(eevee::CommandKind::UseItem))
         return false;
     if (name == "bag_item") {
         const auto& items = bag.pockets[bag.selected];
@@ -1509,23 +1462,64 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             finish(applied);
         }
     }
+    // A native menu can tick alongside the field. Route the request to the
+    // active view so it can refresh its own display in the same game update.
+    uint32_t field_tick{};
+    const bool field_attached = mailbox.load_u32 &&
+        mailbox.load_u32(mailbox.userdata, 352, &field_tick);
+    if (field_attached && field_tick != state.bag_field_tick) {
+        state.bag_field_tick = field_tick;
+        state.bag_field_last_tick = now;
+    }
+    const bool field_open = field_attached && state.bag_field_last_tick != Clock::time_point{} &&
+        now - state.bag_field_last_tick < std::chrono::milliseconds(150);
+    constexpr unsigned Field = 1, Party = 2, Summary = 3;
+    const auto use_item = eevee::CommandKind::UseItem;
+    auto& bag = state.bag;
+    if (state.commands.Pending(use_item)) {
+        const auto route = state.bag_consumer;
+        const auto tick = route == Summary ? summary_tick : route == Party ? party_tick : field_tick;
+        const bool fresh = route == Summary ? summary_open : route == Party ? party_menu : field_open;
+        uint8_t ignored{};
+        const auto result = state.commands.Poll(mailbox, use_item, tick, fresh, ignored);
+        if (result != eevee::CommandResult::Waiting && bag.target >= 0)
+            FinishBagAction(state, *host, result == eevee::CommandResult::Accepted);
+    } else if (bag_open && bag.target >= 0 && !state.in_battle) {
+        const auto route = summary_open ? Summary : party_menu ? Party : Field;
+        const auto tick = route == Summary ? summary_tick : route == Party ? party_tick : field_tick;
+        const bool ready = route == Summary ? summary_available : route == Party ? party_available : field_open;
+        const auto* item = bag.ready ? bag.Find(bag.source.id) : nullptr;
+        if (!ready || state.commands.Pending() || !item || item->packed != bag.source.packed ||
+            item->offset != bag.source.offset || !BagTargetAvailable(state, bag.target) ||
+            !mailbox.store_u32 || !mailbox.store_u64 ||
+            !mailbox.store_u32(mailbox.userdata, 356, route) ||
+            !mailbox.store_u32(mailbox.userdata, 360, item->offset) ||
+            !mailbox.store_u32(mailbox.userdata, 364, item->packed) ||
+            !mailbox.store_u64(mailbox.userdata, 368, bag.target_address) ||
+            !mailbox.store_u32(mailbox.userdata, 376, bag.target_seed) ||
+            !mailbox.store_u64(mailbox.userdata, 384, bag.inventory) ||
+            !state.commands.Submit(mailbox, use_item, tick, static_cast<uint8_t>(bag.target))) {
+            FinishBagAction(state, *host, false);
+        } else {
+            state.bag_consumer = route;
+        }
+    }
     PublishBattleControls(state, *host, now);
     SampleBattlePartyStatus(state);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
     if (bag_open && !state.in_battle) {
-        auto& bag = state.bag;
-        if (bag.source.id) {
+        if (!state.commands.Pending(use_item) && bag.source.id) {
             const auto* source = bag.Find(bag.source.id);
             if (!bag.ready || !source || source->packed != bag.source.packed ||
                 source->offset != bag.source.offset)
                 bag.Close();
         }
-        if ((bag.action == eevee::BagAction::Menu && bag.pockets[bag.selected].size() < 2 &&
-             !BagUseAvailable(state)) || (bag.action == eevee::BagAction::Use && !BagUseAvailable(state)))
+        if (!state.commands.Pending(use_item) && ((bag.action == eevee::BagAction::Menu && bag.pockets[bag.selected].size() < 2 &&
+             !BagUseAvailable(state)) || (bag.action == eevee::BagAction::Use && !BagUseAvailable(state))))
             bag.Close();
-        if (bag.destination.id || bag.target >= 0)
-            FinishBagAction(state, *host);
+        if (bag.destination.id)
+            FinishBagAction(state, *host, SwapBagItems(state, *host));
         eevee::PublishLiveBag(bag, *host);
         PublishBagActions(state, *host);
     } else {
