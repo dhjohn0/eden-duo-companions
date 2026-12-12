@@ -592,6 +592,7 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
                 bag.destination = item;
         } else if (bag.action == eevee::BagAction::Closed) {
             bag.source = item;
+            bag.source_row = static_cast<size_t>(slot);
             if (items.size() < 2 && !BagUseAvailable(state)) {
                 bag.Close();
                 return false;
@@ -642,18 +643,29 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
         target_y += 75;
     }
     const bool can_swap = bag.pockets[bag.selected].size() > 1;
-    publish("bag_can_use", menu && can_use);
-    publish("bag_swap_only", menu && can_swap && !can_use);
-    publish("bag_both_actions", menu && can_swap && can_use);
-    publish("bag_menu_open", menu && (can_use || can_swap));
+    const auto popup = [&](const char* variant, bool visible) {
+        char key[32];
+        std::snprintf(key, sizeof(key), "bag_menu_%s_open", variant);
+        publish(key, visible);
+        std::snprintf(key, sizeof(key), "bag_menu_%s_anchor_0", variant);
+        publish(key, visible);
+    };
+    popup("use", menu && can_use && !can_swap);
+    popup("swap", menu && can_swap && !can_use);
+    popup("both", menu && can_use && can_swap);
+    if (menu) {
+        const int64_t scroll = host.get_i64 ? host.get_i64(host.userdata, "@scroll:bag_items", 0) : 0;
+        const int64_t center = 124 + static_cast<int64_t>(bag.source_row) * 94 - scroll;
+        const int64_t half_height = can_use && can_swap ? 102 : 53;
+        publish("bag_menu_y", std::clamp<int64_t>(center - half_height, 65, 900 - 2 * half_height));
+    }
     publish("bag_choose_target", use);
-    publish("bag_action_modal", menu || use);
     const bool swapping = bag.action == eevee::BagAction::Swap;
     publish("bag_notice_visible", swapping || bag.notice);
     if (swapping || bag.notice)
         host.publish_text(host.userdata, "bag_notice",
                           swapping ? "Tap another item to swap. Tap the same item to cancel." : bag.notice);
-    if (menu || use)
+    if (use)
         host.publish_text(host.userdata, "bag_action_item", eevee::NameAt(bag.names, bag.source.id, "Item"));
 }
 

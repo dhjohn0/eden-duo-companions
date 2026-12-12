@@ -73,7 +73,7 @@ struct LiveBag {
     std::array<bool, 1058> medicine_read{};
     uint64_t inventory{};
     BagItem source{}, destination{};
-    size_t selected{};
+    size_t selected{}, source_row{};
     BagAction action{};
     int target{-1};
     uint64_t target_address{};

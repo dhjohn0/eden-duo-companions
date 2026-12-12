@@ -98,6 +98,7 @@ def context_menu(component, anchor, canvas_width, canvas_height):
     widgets = [{"type": "rect", "rect": [0, 0, canvas_width, canvas_height],
                 "bg": "#240D1711", "color": TRANSPARENT, "frame": 0,
                 "need_bind": f"{menu_id}_open", "on_tap": component["dismiss"]}]
+    offset = {"y_bind": anchor["y_bind"]} if "y_bind" in anchor else {}
     left, top, anchor_width, anchor_height = anchor["rect"]
     cols = anchor.get("repeat_cols", 1)
     for index in range(anchor.get("repeat", 1)):
@@ -113,17 +114,17 @@ def context_menu(component, anchor, canvas_width, canvas_height):
         direction = "right" if points_right else "left"
         widgets.extend([
             {"type": "image", "rect": [x, y, width, body_height], "need_bind": visible,
-             "src": f"module:eevee-popup:{body_width},{body_height},{pointer},{direction}"},
-            tap_rect([body_x, y, body_width, body_height], tap_block=True, need_bind=visible),
+             "src": f"module:eevee-popup:{body_width},{body_height},{pointer},{direction}", **offset},
+            tap_rect([body_x, y, body_width, body_height], tap_block=True, need_bind=visible, **offset),
         ])
         row_y = y + inset_y
         for row, item in enumerate(items):
             if row:
                 widgets.append({"type": "rect", "rect": [body_x + 20, row_y - row_gap // 2 - 1, body_width - 40, 2],
-                                "bg": "#CBD9D2", "color": "#CBD9D2", "frame": 0, "need_bind": visible})
+                                "bg": "#CBD9D2", "color": "#CBD9D2", "frame": 0, "need_bind": visible, **offset})
             widgets.append({"type": "button", "rect": [body_x + 12, row_y, body_width - 24, row_height],
                             "id": f"{menu_id}_{index}_{row}", "text": item["text"],
-                            "on_tap": item["action"], "need_bind": visible, **MENU_ROW})
+                            "on_tap": item["action"], "need_bind": visible, **MENU_ROW, **offset})
             row_y += row_height + row_gap
     return widgets
 
@@ -261,7 +262,7 @@ def battle_button(component):
     return widgets
 
 
-def bag_inventory(actions):
+def bag_inventory(actions, canvas_width, canvas_height):
     pockets = (
         (122, "Medicine Pocket"), (123, "TM Case"), (125, "Power-Up Pocket"),
         (124, "Candy Jar"), (127, "Catching Pocket"), (128, "Battle Pocket"),
@@ -320,28 +321,22 @@ def bag_inventory(actions):
     widgets.append(label([510, 907, 673, 0], 3, color="#FFF2E3", bind_text="bag_notice",
                          need_bind="bag_notice_visible"))
 
+    use = {"text": "Use", "action": "bag_use"}
+    swap = {"text": "Swap", "action": "bag_swap"}
+    anchor = {"rect": [640, 0, 0, 80], "y_bind": "bag_menu_y"}
+    for name, items in (("use", [use]), ("swap", [swap]), ("both", [use, swap])):
+        widgets.extend(context_menu({"id": f"bag_menu_{name}", "items": items,
+                                     "dismiss": "bag_close"}, anchor, canvas_width, canvas_height))
+
     def panel(rect, bind):
         return {"type": "image", "rect": rect, "src": "module:eevee-details:panel-info",
                 "tint": "#253F35", "need_bind": bind}
 
-    def option(rect, bind, action, **fields):
-        widgets.append({"type": "button", "rect": rect, "need_bind": bind, "on_tap": action,
-                        "pill": True, "border": 0, "align": "center", "text_scale": 5,
-                        "color": "#203B31", "bg": "#F3F8EE", **fields})
-
     widgets.extend([
-        {"type": "rect", "rect": [0, 0, 1240, 950], "bg": "#630D1711",
+        {"type": "rect", "rect": [0, 0, 1240, 950], "bg": "#240D1711",
          "color": TRANSPARENT, "frame": 0, "on_tap": "bag_close", "input_block": True,
-         "need_bind": "bag_action_modal"},
-        panel([650, 265, 400, 214], "bag_menu_open"),
-        tap_rect([650, 265, 400, 214], tap_block=True, need_bind="bag_menu_open"),
-        label([674, 285, 352, 0], 5, color="#F3F8EE", bind_text="bag_action_item",
-              need_bind="bag_menu_open"),
+         "need_bind": "bag_choose_target"},
     ])
-    option([668, 331, 364, 60], "bag_can_use", "bag_use", text="Use")
-    option([668, 401, 364, 60], "bag_both_actions", "bag_swap", text="Swap")
-    option([668, 331, 364, 60], "bag_swap_only", "bag_swap", text="Swap")
-
     widgets.extend([
         panel([600, 140, 500, 604], "bag_choose_target"),
         tap_rect([600, 140, 500, 604], tap_block=True, need_bind="bag_choose_target"),
@@ -353,8 +348,12 @@ def bag_inventory(actions):
     for index in range(6):
         key = f"bag_target_{index}"
         actions[key] = {"kind": "module", "action": "bag_target", "argument": index}
-        option([621, 257, 458, 64], key, key, bind_text=f"bag_target_name_{index}",
-               y_bind=f"bag_target_y_{index}")
+        fields = {"need_bind": key, "y_bind": f"bag_target_y_{index}"}
+        widgets.extend([
+            {"type": "button", "rect": [621, 257, 458, 64], "on_tap": key,
+             "border": 0, "pill": True, "color": "#F3F8EE", "bg": "#F3F8EE", **fields},
+            label([850, 276, 410, 0], 5, align="center", bind_text=f"bag_target_name_{index}", **fields),
+        ])
     return widgets
 
 
@@ -388,7 +387,7 @@ def expand_widgets(source):
                 widgets.extend(navigation(page["id"], widget, groups[widget.get("group", "field")],
                                           *canvas, actions, page_binds))
             elif component == "bag_inventory":
-                widgets.extend(bag_inventory(actions))
+                widgets.extend(bag_inventory(actions, *canvas))
             elif component == "battle_button":
                 widgets.extend(battle_button(widget))
             elif component == "party_status_pills":
