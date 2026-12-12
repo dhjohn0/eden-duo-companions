@@ -1482,16 +1482,41 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         const bool fresh = route == Summary ? summary_open : route == Party ? party_menu : field_open;
         uint8_t ignored{};
         const auto result = state.commands.Poll(mailbox, use_item, tick, fresh, ignored);
-        if (result != eevee::CommandResult::Waiting && bag.target >= 0)
-            FinishBagAction(state, *host, result == eevee::CommandResult::Accepted);
+        if (result != eevee::CommandResult::Waiting) {
+            const bool applied = result == eevee::CommandResult::Accepted;
+            uint32_t phase{};
+            mailbox.load_u32(mailbox.userdata, 396, &phase);
+            constexpr const char* failures[] = {
+                "Eevee Bag: medicine request did not reach the selected view",
+                "Eevee Bag: medicine request lost its field session",
+                "Eevee Bag: medicine inventory changed before use",
+                "Eevee Bag: medicine target changed before use",
+                "Eevee Bag: native eligibility rejected the medicine",
+                "Eevee Bag: native medicine handler declined the request",
+                "Eevee Bag: native inventory did not consume the medicine",
+            };
+            host->log(host->userdata, applied ? EDEN_DSMOD_LOG_INFO : EDEN_DSMOD_LOG_WARNING,
+                applied ? "Eevee Bag: applied and consumed native medicine" :
+                failures[std::min<size_t>(phase, std::size(failures) - 1)]);
+            if (bag.target >= 0)
+                FinishBagAction(state, *host, applied);
+        }
     } else if (bag_open && bag.target >= 0 && !state.in_battle) {
         const auto route = summary_open ? Summary : party_menu ? Party : Field;
         const auto tick = route == Summary ? summary_tick : route == Party ? party_tick : field_tick;
-        const bool ready = route == Summary ? summary_available : route == Party ? party_available : field_open;
+        uint32_t summary_item_ready{};
+        const bool ready = route == Summary ?
+            mailbox.load_u32(mailbox.userdata, 392, &summary_item_ready) && summary_item_ready :
+            route == Party ? party_available : field_open;
         const auto* item = bag.ready ? bag.Find(bag.source.id) : nullptr;
+        if (!ready)
+            host->log(host->userdata, EDEN_DSMOD_LOG_WARNING,
+                route == Summary ? "Eevee Bag: native Summary is not ready for medicine" :
+                "Eevee Bag: native field or Party is not ready for medicine");
         if (!ready || state.commands.Pending() || !item || item->packed != bag.source.packed ||
             item->offset != bag.source.offset || !BagTargetAvailable(state, bag.target) ||
             !mailbox.store_u32 || !mailbox.store_u64 ||
+            !mailbox.store_u32(mailbox.userdata, 396, 0) ||
             !mailbox.store_u32(mailbox.userdata, 356, route) ||
             !mailbox.store_u32(mailbox.userdata, 360, item->offset) ||
             !mailbox.store_u32(mailbox.userdata, 364, item->packed) ||

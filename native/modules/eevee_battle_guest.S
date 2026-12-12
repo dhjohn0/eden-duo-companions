@@ -296,29 +296,41 @@ eevee_summary_tick:
     stp x22, x30, [sp, #32]
     adrp x22, eevee_mailbox
     add x22, x22, :lo12:eevee_mailbox
-    // The heartbeat also covers summary modes that forbid move reordering.
+    // Medicine works on the field summary's live party on every page.
+    // The move panel has separate readiness and can be absent there.
     ldr w9, [x22, #168]
     add w9, w9, #1
     mov w10, wzr
+    mov w12, wzr
     ldr w11, [x19, #0x24c]
     cmn w11, #1
     b.ne 1f
+    ldr x11, [x19, #0x2d0]
+    cbz x11, 1f
+    ldr x11, [x19, #0x2e0]
+    cbz x11, 1f
+    ldr w13, [x11]
+    cmp w13, #5
+    b.eq 1f
+    ldr x11, [x11, #0x20]
+    cbz x11, 1f
+    mov w12, #1
     ldr x11, [x19, #0x60]
     cbz x11, 1f
     ldrb w11, [x11, #0x48]
     cbz w11, 1f
     ldr x11, [x19, #0x2d0]
-    cbz x11, 1f
     ldr w11, [x11]
     cbnz w11, 1f
     ldr x11, [x19, #0x318]
     cmp x11, #0
     cset w10, ne
 1:
+    str w12, [x22, #392]
     str w10, [x22, #172]
     add x8, x22, #168
     stlr w9, [x8]
-    cbz w10, 9f
+    cbz w12, .Lsummary_swap
     mov w0, w9
     mov w1, #3
     bl .Luse_item
@@ -327,7 +339,8 @@ eevee_summary_tick:
     ldr x8, [x19, #0x2e0]
     cbz x8, .Lsummary_swap
     ldr w9, [x8]
-    cbnz w9, .Lsummary_swap
+    cmp w9, #5
+    b.eq .Lsummary_swap
     ldr x0, [x8, #0x20]
     cbz x0, .Lsummary_swap
     ldr w1, [x8, #0x30]
@@ -339,6 +352,8 @@ eevee_summary_tick:
     mov x0, x19
     bl eevee_native_summary_refresh
 .Lsummary_swap:
+    ldr w10, [x22, #172]
+    cbz w10, 9f
     ldr w9, [x22, #168]
     add x8, x22, #8
     ldar x20, [x8]
@@ -458,6 +473,8 @@ eevee_field_update:
     stp x24, x30, [sp, #0xa0]
     mov x24, x9
     str xzr, [x8]
+    mov w11, #1
+    str w11, [x22, #396]
     ldr w10, [x22, #188]
     cbnz w10, .Litem_failed
     and w23, w24, #0xff
@@ -478,6 +495,8 @@ eevee_field_update:
     ldr x8, [x8, #0xb0]
     cbz x19, .Litem_failed
     cbz x8, .Litem_failed
+    mov w11, #2
+    str w11, [x22, #396]
     ldr x9, [x19, #0xde8]
     add x10, x19, #0x54
     cmp x9, x10
@@ -499,6 +518,8 @@ eevee_field_update:
     and w21, w9, #0x7fff
     cbz w21, .Litem_failed
 
+    mov w11, #3
+    str w11, [x22, #396]
     add x8, x8, #0x3f, lsl #12
     ldr x9, [x8, #0x7f8]
     cbz x9, .Litem_failed
@@ -524,6 +545,8 @@ eevee_field_update:
     cmp w8, w9
     b.ne .Litem_failed
 
+    mov w11, #4
+    str w11, [x22, #396]
     mov x0, sp
     mov w1, w21
     bl eevee_native_item_construct
@@ -535,11 +558,15 @@ eevee_field_update:
     mov x0, x20
     mov x1, sp
     mov w2, wzr
+    mov w11, #5
+    str w11, [x22, #396]
     mov w3, wzr
     bl eevee_native_item_apply
     tbz w0, #0, .Litem_failed
     mov x0, x19
     mov w1, w21
+    mov w11, #6
+    str w11, [x22, #396]
     mov w2, #1
     bl eevee_native_item_consume
     tbz w0, #0, .Litem_failed
