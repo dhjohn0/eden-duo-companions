@@ -1536,6 +1536,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             !mailbox.store_u64(mailbox.userdata, 400, host->main_base + GameStateGot) ||
             !state.commands.Submit(mailbox, use_item, tick, static_cast<uint8_t>(bag.target))) {
             FinishBagAction(state, *host, false);
+            if (!ready)
+                bag.notice = "The game is not ready to use this item. Try again.";
         } else {
             state.bag_consumer = route;
         }

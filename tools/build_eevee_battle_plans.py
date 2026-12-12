@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_summary_stats_tick": (0x96ADD0, 0x96AD10, "082841f9094c42b9083140b93f01086b41000054c0035fd6", 0),
     "eevee_switch_setup": (0xAA5F3C, 0xAA5E7C, "e00313aa0d000094fd7b43a9f50b40f9", -4),
     "eevee_switch_commit": (0xAA6240, 0xAA6180, "601240f9b76a0094", 0),
     "eevee_skill_setup": (0xAA50C0, 0xAA5000, "ff8301d1f85f02a9f65703a9f44f04a9fd7b05a9fd430191", 0),
@@ -40,6 +41,7 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_summary_stats_tick_resume": "eevee_summary_stats_tick",
     "eevee_switch_setup_resume": "eevee_switch_setup",
     "eevee_switch_commit_resume": "eevee_switch_commit",
     "eevee_skill_setup_resume": "eevee_skill_setup",
@@ -57,6 +59,7 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_summary_stats_refresh": ((0x96ADF0, 0x96AD30), "ff8304d1fc7b00f9f44f10a9fd7b11a9fd430491f30300aa"),
     "eevee_native_profile_update": ((0x96DA70, 0x96D9B0), "f30f1ef8fd7b01a9fd430091f30300aa684e42b9"),
     "eevee_native_alt_profile_update": ((0x96EEC0, 0x96EE00), "f30f1ef8fd7b01a9fd430091f30300aa684e42b9"),
     "eevee_native_profile_refresh": ((0x96CD60, 0x96CCA0), "ff4306d1e89300fdfc6f13a9fa6714a9f85f15a9"),

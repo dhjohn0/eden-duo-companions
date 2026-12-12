@@ -461,6 +461,31 @@ eevee_summary_tick:
 .Lsummary_resume:
     b eevee_summary_tick_resume
 
+// More Details shows HP in a child panel that caches by party slot.
+// Drive its native refresh when medicine changes the member in that slot.
+.global eevee_summary_stats_tick
+eevee_summary_stats_tick:
+    ldr x8, [x0, #0x250]
+    ldr w10, [x8]
+    cmp w10, #5
+    b.eq .Lsummary_stats_resume
+    ldr w10, [x8, #0x30]
+    cmp w10, #5
+    b.hi .Lsummary_stats_resume
+    adrp x11, eevee_mailbox
+    add x11, x11, :lo12:eevee_mailbox
+    ldr w12, [x11, #420]
+    mov w13, #1
+    lsl w13, w13, w10
+    tst w12, w13
+    b.eq .Lsummary_stats_resume
+    bic w12, w12, w13
+    str w12, [x11, #420]
+    str w10, [x0, #0x24c]
+    b eevee_native_summary_stats_refresh
+.Lsummary_stats_resume:
+    b eevee_summary_stats_tick_resume
+
 // Battle setup and the overworld update bracket the battle independently
 // of its command view, which stops ticking during turns and submenus.
 .macro scene_hook name, battle
@@ -632,6 +657,9 @@ eevee_field_update:
     ldr w8, [x22, #416]
     orr w8, w8, w9
     str w8, [x22, #416]
+    ldr w8, [x22, #420]
+    orr w8, w8, w9
+    str w8, [x22, #420]
     add x8, x22, #16
     stlr x24, [x8]
     mov x0, x20
