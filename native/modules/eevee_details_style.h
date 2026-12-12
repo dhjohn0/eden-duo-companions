@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "eevee_bag.h"
 #include "pla_font.h"
 
 #include <algorithm>
@@ -393,7 +394,7 @@ inline constexpr std::string_view BagWellPrefix = "module:eevee-bag-well:";
 inline acnh::Image BagPocketWell(std::string_view source) {
     unsigned row{};
     const auto [end, error] = std::from_chars(source.data(), source.data() + source.size(), row);
-    if (error != std::errc{} || end != source.data() + source.size() || row >= 6)
+    if (error != std::errc{} || end != source.data() + source.size() || row >= BagPockets.size())
         return {};
 
     // Coordinates relative to the well image origin in eevee_widgets.py.

@@ -10,9 +10,16 @@ struct BagPocket {
 };
 
 // Offsets within MyItem's packed inventory. Keep the display order in eevee_widgets.py.
-inline constexpr std::array<BagPocket, 6> BagPockets{{
-    {0x000, 60}, {0x0f0, 108}, {0x5c0, 150}, {0x2a0, 200}, {0x818, 50}, {0x8e0, 150},
+inline constexpr size_t GeneralBagPocket = 6;
+inline constexpr std::array<BagPocket, GeneralBagPocket + 1> BagPockets{{
+    {0x000, 60}, {0x0f0, 108}, {0x5c0, 150}, {0x2a0, 200}, {0x818, 50}, {0x8e0, 150}, {0xb38, 150},
 }};
+
+inline constexpr bool IsGeneralBagItem(unsigned id) {
+    // The six pocket launchers already appear in the sidebar. Town Map has its own tab.
+    constexpr std::array excluded{122u, 123u, 124u, 125u, 127u, 128u, 442u};
+    return std::ranges::find(excluded, id) == excluded.end();
+}
 
 inline constexpr uint64_t BagOwnerOffset = 0x68;
 inline constexpr uint64_t BagInventoryOffset = 0x54;
@@ -104,7 +111,8 @@ struct LiveBag {
 
 inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t owner) {
     uint64_t item{}, check{}, medicine{};
-    std::array<uint8_t, 0xb38> bytes{};
+    constexpr auto last = BagPockets.back();
+    std::array<uint8_t, last.offset + last.capacity * sizeof(uint32_t)> bytes{};
     bag.ready = owner && host.read_memory(host.userdata, owner + BagOwnerOffset, &item, sizeof(item)) &&
                 item && host.read_memory(host.userdata, item + BagFirstPocketOffset, &medicine, sizeof(medicine)) &&
                 medicine == item + BagInventoryOffset &&
@@ -128,6 +136,8 @@ inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t o
             const unsigned id = packed & 0x7fff;
             const unsigned count = (packed >> 15) & 0x7fff;
             if (!id || id > 1057 || !count || count > 999)
+                continue;
+            if (pocket == GeneralBagPocket && !IsGeneralBagItem(id))
                 continue;
             items.push_back({id, count, address, packed});
             if (pocket == 0 && !bag.medicine_read[id]) {

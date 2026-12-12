@@ -353,6 +353,7 @@ def bag_inventory(actions, canvas_width, canvas_height):
     pockets = (
         (122, "Medicine Pocket"), (123, "TM Case"), (125, "Power-Up Pocket"),
         (124, "Candy Jar"), (127, "Catching Pocket"), (128, "Battle Pocket"),
+        (79, "General"),
     )
     icons = "module:eevee-ball:"
     move_row = "module:eevee-details:move-row:"
