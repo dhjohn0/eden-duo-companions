@@ -1195,7 +1195,7 @@ eevee_switch_commit:
     b 1b
 
 // The text renderer handles page breaks and some message endings. A field
-// message can also wait for confirmation in the script that closes it.
+// message can also wait for confirmation in the window that owns the text.
 .macro eevee_message_hook hook, owner, enabled, confirm, wait
 .global \hook
 \hook:
@@ -1216,14 +1216,16 @@ eevee_switch_commit:
     ldrb w2, [x1, #0x17b]
 .endm
 
-.macro eevee_field_message_enabled
-    // This branch is reached only during the field script's manual wait.
-    mov w2, #1
+.macro eevee_message_window_enabled
+    // Equal modes take the native automatic close path.
+    ldr w2, [x1, #0xc0]
+    ldr w30, [x1, #0x90]
+    eor w2, w2, w30
 .endm
 
 eevee_message_hook eevee_message_page_input, x20, eevee_renderer_message_enabled, eevee_message_page_confirm, eevee_message_page_wait
 eevee_message_hook eevee_message_end_input, x19, eevee_renderer_message_enabled, eevee_message_end_confirm, eevee_message_end_wait
-eevee_message_hook eevee_field_message_close, x20, eevee_field_message_enabled, eevee_field_message_confirm, eevee_field_message_wait
+eevee_message_hook eevee_message_window_close, x19, eevee_message_window_enabled, eevee_message_window_confirm, eevee_message_window_wait
 
 .Lmessage_input:
     stp x8, x9, [sp, #-32]!

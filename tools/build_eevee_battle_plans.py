@@ -15,7 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
-    "eevee_field_message_close": (0x1FEEC4, 0x1FED94, "4007003688ce4d39c8020034", 0),
+    "eevee_message_window_close": (0x36AD20, 0x36ABF0, "60000036e8071f32686200b968c240b9699240b9", 0),
     "eevee_message_page_input": (0x1B16F8, 0x1B1688, "20fe073688ee4539e8fdff34", 0),
     "eevee_message_end_input": (0x1B1858, 0x1B17E8, "00fe073668ee4539e8feff35", 0),
     "eevee_escape_transfer_result": (0x343804, 0x3436D4, "e03340f9a00000b4088c44f8080d40f9", 0),
@@ -45,8 +45,8 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
-    "eevee_field_message_confirm": "eevee_field_message_close",
-    "eevee_field_message_wait": "eevee_field_message_close",
+    "eevee_message_window_confirm": "eevee_message_window_close",
+    "eevee_message_window_wait": "eevee_message_window_close",
     "eevee_message_page_confirm": "eevee_message_page_input",
     "eevee_message_page_wait": "eevee_message_page_input",
     "eevee_message_end_confirm": "eevee_message_end_input",
@@ -161,7 +161,7 @@ def make_plan(main, code, symbols, externals):
                 raise ValueError(f"{build}: unexpected instructions for {symbol}")
         else:
             target, addend = "main", sites[RESUME[symbol]] + 4
-        if symbol in ("eevee_field_message_wait", "eevee_message_page_wait", "eevee_message_end_wait"):
+        if symbol in ("eevee_message_window_wait", "eevee_message_page_wait", "eevee_message_end_wait"):
             # Preserve the original TBZ destination for the no-input path.
             branch = addend - 4
             word, = struct.unpack_from("<I", text, branch - location)
