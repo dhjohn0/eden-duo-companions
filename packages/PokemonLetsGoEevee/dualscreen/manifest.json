@@ -489,9 +489,9 @@
       "id": "bag",
       "title": "Bag",
       "scrolls": [
-        {"id": "bag_items", "rect": [495, 82, 713, 806], "count_bind": "bag_count",
-         "row_h": 94, "reset_bind": "bag_pocket", "bar": "#BCCDB9",
-         "bar_track": "#392826", "bar_w": 7}
+        {"id": "bag_items", "rect": [508, 84, 675, 793], "count_bind": "bag_count",
+         "row_h": 94, "reset_bind": "bag_pocket", "bar": "#F3F8EE",
+         "bar_track": "#647178", "bar_w": 9}
       ],
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:bag"},

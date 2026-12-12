@@ -251,6 +251,13 @@ inline float MoveBoxDistance(float x, float y, float left, float top, float righ
            std::min(std::max(dx, dy), 0.0f);
 }
 
+inline float JoinMoveBoxes(float first, float second) {
+    // Round the concave join while preserving each box's straight edges.
+    constexpr float radius = 18.0f;
+    const float blend = std::max(radius - std::abs(first - second), 0.0f);
+    return std::max(first, second) + blend * blend / (4.0f * radius);
+}
+
 inline constexpr std::string_view MoveInfoPrefix = "module:eevee-move-info:";
 
 inline acnh::Image MoveInfoPanel(std::string_view source) {
@@ -267,7 +274,7 @@ inline acnh::Image MoveInfoPanel(std::string_view source) {
         return {};
 
     constexpr int width = 1152, height = 546;
-    constexpr float panel_left = 544.0f, join_radius = 18.0f;
+    constexpr float panel_left = 544.0f;
     const float row_top = 25.0f + row * 130.0f;
     const float row_center = row_top + 51.0f;
     const auto palette = MoveColors(type);
@@ -278,9 +285,7 @@ inline acnh::Image MoveInfoPanel(std::string_view source) {
             const float row_edge = MoveBoxDistance(u, v, 0.0f, row_top, panel_left + 28.0f,
                                                    row_top + 102.0f, 13.0f);
             const float panel_edge = MoveBoxDistance(u, v, panel_left, 0.0f, width, height, 24.0f);
-            // Smooth the concave joins without changing the straight top and bottom of the row.
-            const float blend = std::max(join_radius - std::abs(row_edge - panel_edge), 0.0f);
-            const float edge = std::max(row_edge, panel_edge) + blend * blend / (4.0f * join_radius);
+            const float edge = JoinMoveBoxes(row_edge, panel_edge);
             if (edge <= -0.5f)
                 continue;
 
@@ -340,7 +345,7 @@ inline constexpr std::string_view MoveRowPrefix = "module:eevee-details:move-row
 inline constexpr std::string_view MoveCardPrefix = "module:eevee-details:move-card:";
 
 inline acnh::Image RenderMoveCard(unsigned type, int width, int height, int header_height,
-                                  bool usable, bool empty = false) {
+                                  bool usable, bool empty = false, bool bevel_end = true) {
     const auto palette = MoveColors(type < 18 ? type : 0);
     const float header_center = header_height / 2.0f;
     const float radius = height == header_height ? 10.0f : 20.0f;
@@ -361,9 +366,9 @@ inline acnh::Image RenderMoveCard(unsigned type, int width, int height, int head
                 color = palette.border;
             else if (v >= header_height)
                 color = y < header_height + 2 ? palette.rim : palette.light;
-            else if (u >= width - 120.0f + bevel)
+            else if (bevel_end && u >= width - 120.0f + bevel)
                 color = palette.arrow;
-            else if (u >= width - 147.0f + bevel)
+            else if (bevel_end && u >= width - 147.0f + bevel)
                 color = palette.bevel;
             else
                 color = v < header_center ? palette.light : palette.shadow;
@@ -371,6 +376,41 @@ inline acnh::Image RenderMoveCard(unsigned type, int width, int height, int head
                 for (auto& channel : color)
                     channel = static_cast<uint8_t>(std::lerp(float(channel), 128.0f, 0.26f));
             }
+            auto* pixel = image.At(x, y);
+            std::copy(color.begin(), color.end(), pixel);
+            pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
+        }
+    }
+    return image;
+}
+
+inline constexpr std::string_view BagPocketImage = "module:eevee-bag-pocket";
+inline constexpr std::string_view BagWellPrefix = "module:eevee-bag-well:";
+
+inline acnh::Image BagPocketWell(std::string_view source) {
+    unsigned row{};
+    const auto [end, error] = std::from_chars(source.data(), source.data() + source.size(), row);
+    if (error != std::errc{} || end != source.data() + source.size() || row >= 6)
+        return {};
+
+    // Coordinates relative to the well image origin in eevee_widgets.py.
+    constexpr int width = 1176, height = 845;
+    constexpr float panel_left = 450.0f, pocket_height = 91.0f;
+    const float row_top = 24.0f + row * 112.0f;
+    const float center = row_top + pocket_height / 2;
+    const auto palette = MoveColors(0);
+    acnh::Image image(width, height);
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            const float u = x + 0.5f, v = y + 0.5f;
+            const float row_edge = MoveBoxDistance(u, v, 0, row_top, panel_left + 28,
+                                                   row_top + pocket_height, 10);
+            const float panel_edge = MoveBoxDistance(u, v, panel_left, 0, width, height, 24);
+            const float edge = JoinMoveBoxes(row_edge, panel_edge);
+            if (edge <= -0.5f)
+                continue;
+            const auto& color = edge < 2.5f ? palette.rim : edge < 5.0f ? palette.border
+                                             : v < center ? palette.light : palette.shadow;
             auto* pixel = image.At(x, y);
             std::copy(color.begin(), color.end(), pixel);
             pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);

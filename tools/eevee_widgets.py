@@ -275,32 +275,41 @@ def bag_inventory(actions):
                 "color": color, "wrap_width": rect[2], "max_lines": 1,
                 "fit_text": True, "text_min_scale": 2, **fields}
 
+    surfaces, wells, controls = [], [], []
     for index, (icon, name) in enumerate(pockets):
         action = f"bag_select_{index}"
         selected = f"bag_selected_{index}"
+        anchor = f"bag_pocket_row_{index}"
         actions[action] = {"kind": "module", "action": "bag_select", "argument": index}
         y = 82 + index * 112
         rect = [32, y, 433, 91]
-        widgets.extend([
-            {"type": "image", "rect": rect, "src": move_row + "0", "hide_bind": selected},
-            {"type": "image", "rect": rect, "src": move_row + "11", "need_bind": selected},
+        surfaces.append({"type": "image", "id": anchor, "rect": rect,
+                         "src": "module:eevee-bag-pocket", "hide_bind": selected})
+        wells.append({
+            "type": "image", "rect": [32, 58, 1176, 845],
+            "src": f"module:eevee-bag-well:{index}", "need_bind": selected,
+            "anim": {"bind": selected, "from": f"widget:{anchor}", "ms": 250,
+                     "easing": "ease_out", "box": True},
+        })
+        controls.extend([
             {"type": "image", "rect": [49, y + 18, 55, 55],
              "src": f"{icons}item_{icon:04d}^j"},
-            label([111, y + 32, 274, 0], 4, text=name),
+            label([111, y + 32, 337, 0], 4, text=name),
             tap_rect(rect, id=action, on_tap=action),
         ])
 
+    widgets.extend(surfaces + wells + controls)
     row = {"repeat": 200, "repeat_bind": "bag_count", "repeat_dy": 94, "scroll": "bag_items"}
     widgets.extend([
-        {"type": "image", "rect": [495, 82, 695, 80], "src": move_row + "11", **row},
-        {"type": "image", "rect": [512, 94, 56, 56], "src_bind": "bag_icon_{i}",
+        {"type": "rect", "rect": [1174, 84, 9, 793], "frame": 0, "bg": "#647178"},
+        {"type": "image", "rect": [508, 84, 649, 80], "src": move_row + "11", **row},
+        {"type": "image", "rect": [525, 96, 56, 56], "src_bind": "bag_icon_{i}",
          "src_hold": False, **row},
-        label([583, 109, 438, 0], 5, bind_text="bag_name_{i}", **row),
-        label([1103, 110, 130, 0], 4, color="#F3F8EE", align="center",
+        label([597, 111, 390, 0], 5, bind_text="bag_name_{i}", **row),
+        label([1078, 112, 130, 0], 4, color="#F3F8EE", align="center",
               bind_text="bag_quantity_{i}", **row),
-        label([521, 113, 635, 0], 4, color="#FFF2E3", text="This pocket is empty.",
-              need_bind="bag_empty"),
-        label([521, 113, 635, 0], 4, color="#FFF2E3", text="Waiting for the game's inventory…",
+        label([522, 111, 624, 0], 4, text="This pocket is empty.", need_bind="bag_empty"),
+        label([522, 111, 624, 0], 4, text="Waiting for the game's inventory…",
               need_bind="bag_unavailable"),
     ])
     return widgets

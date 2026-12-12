@@ -1462,6 +1462,15 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
+        if (source == eevee::BagPocketImage || source.starts_with(eevee::BagWellPrefix)) {
+            const auto image = source == eevee::BagPocketImage
+                                   ? eevee::RenderMoveCard(0, 433, 91, 91, true, false, false)
+                                   : eevee::BagPocketWell(source.substr(eevee::BagWellPrefix.size()));
+            if (image.Empty())
+                return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
         if (source.starts_with(eevee::MoveRowPrefix)) {
             const auto image = eevee::DetailsMoveRow(source.substr(eevee::MoveRowPrefix.size()));
             if (image.Empty())
