@@ -1341,7 +1341,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                                 std::ranges::find(battle_pages, page) != battle_pages.end();
     const bool in_battle = attached && scene == 1;
     uint32_t capture_active{};
-    const bool in_catch = attached && mailbox.load_u32(mailbox.userdata, 3728, &capture_active) &&
+    const bool in_catch = attached && mailbox.load_u32(mailbox.userdata, 3848, &capture_active) &&
                           capture_active;
     if (in_catch != state.in_catch) {
         state.in_catch = in_catch;
@@ -1358,8 +1358,8 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     }
     uint32_t catch_tick{}, catch_ready{};
     const bool catch_attached = in_catch &&
-        mailbox.load_u32(mailbox.userdata, 3720, &catch_tick) &&
-        mailbox.load_u32(mailbox.userdata, 3724, &catch_ready);
+        mailbox.load_u32(mailbox.userdata, 3840, &catch_tick) &&
+        mailbox.load_u32(mailbox.userdata, 3844, &catch_ready);
     if (catch_attached && catch_tick != state.catch_tick) {
         state.catch_tick = catch_tick;
         state.catch_last_tick = now;

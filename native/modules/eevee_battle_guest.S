@@ -542,8 +542,8 @@ scene_hook eevee_battle_enter, 1
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
     mov w10, #\active
-    str w10, [x9, #3728]
-    str wzr, [x9, #3724]
+    str w10, [x9, #3848]
+    str wzr, [x9, #3844]
     ldp x9, x10, [sp], #16
     str x19, [sp, #-0x20]!
     b \name\()_resume
@@ -552,26 +552,28 @@ scene_hook eevee_battle_enter, 1
 capture_hook eevee_catch_enter, 1
 capture_hook eevee_catch_exit, 0
 
-// The capture menu's event uses 0x40 for idle and zero for a native choice.
-// Continue through the game's normal choice dispatch, including Run confirmation.
+// Submit at the capture menu's update, using the same callback as its buttons.
 .global eevee_catch_menu
 eevee_catch_menu:
-    mov x20, x0
-    stp x9, x10, [sp, #-32]!
-    stp x11, x12, [sp, #16]
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
-    add x10, x9, #3720
+    ldr w10, [x9, #3848]
+    cbz w10, .Lcatch_menu_resume
+    add x10, x9, #3840
     ldar w11, [x10]
     add w11, w11, #1
+    str wzr, [x9, #3844]
     stlr w11, [x10]
-    ldr w10, [x20, #8]
+    // Mode zero with no transition pending is the four-button menu.
+    ldr x10, [x19, #0x40]
+    cbnz x10, .Lcatch_menu_resume
+    ldr x10, [x19, #0x18]
+    cbz x10, .Lcatch_menu_resume
+    ldr w10, [x10, #8]
     cmp w10, #0x40
-    cset w12, eq
-    str w12, [x9, #3724]
     b.ne .Lcatch_menu_resume
-    ldr w12, [x9, #3728]
-    cbz w12, .Lcatch_menu_resume
+    mov w10, #1
+    str w10, [x9, #3844]
     add x10, x9, #8
     ldar x12, [x10]
     and w8, w12, #0xffffff00
@@ -585,16 +587,16 @@ eevee_catch_menu:
     and w8, w12, #0xff
     cmp w8, #3
     b.hi .Lcatch_menu_resume
-    mov w21, w8
+    stp x9, x12, [sp, #-32]!
+    stp x19, x8, [sp, #16]
+    add x0, sp, #16
+    bl eevee_native_catch_choice
+    ldp x9, x12, [sp], #32
     add x10, x9, #16
     stlr x12, [x10]
-    str wzr, [x9, #3724]
-    ldp x11, x12, [sp, #16]
-    ldp x9, x10, [sp], #32
-    b eevee_catch_menu_dispatch
+    str wzr, [x9, #3844]
 .Lcatch_menu_resume:
-    ldp x11, x12, [sp, #16]
-    ldp x9, x10, [sp], #32
+    ldr w8, [x19, #0x44]
     b eevee_catch_menu_resume
 
 .global eevee_field_update
