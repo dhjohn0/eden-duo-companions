@@ -100,14 +100,14 @@ inline acnh::Image RenderStats(std::string_view stats) {
 }
 
 // Neutral rounded masks take their fill color from the Details widgets.
-inline acnh::Image RoundedDetailsMask(int width, int height, float radius) {
+inline acnh::Image RoundedDetailsMask(int width, int height, float radius, bool round_bottom = true) {
     acnh::Image image(width, height);
     for (int y = 0; y < image.h; ++y) {
         for (int x = 0; x < image.w; ++x) {
             const float u = x + 0.5f;
             const float dx = u - std::clamp(u, radius, image.w - radius);
             const float v = y + 0.5f;
-            const float dy = v - std::clamp(v, radius, image.h - radius);
+            const float dy = v - std::clamp(v, radius, round_bottom ? image.h - radius : float(image.h));
             auto* pixel = image.At(x, y);
             pixel[0] = pixel[1] = pixel[2] = 255;
             const auto coverage = std::clamp(radius + 0.5f - std::hypot(dx, dy), 0.0f, 1.0f);
@@ -184,7 +184,7 @@ inline acnh::Image DetailsPanel(std::string_view name) {
     if (name == "info")
         return RoundedDetailsMask(364, 278, 24.0f);
     if (name == "selector")
-        return RoundedDetailsMask(1208, 390, 26.0f);
+        return RoundedDetailsMask(1240, 428, 26.0f, false);
     return {};
 }
 

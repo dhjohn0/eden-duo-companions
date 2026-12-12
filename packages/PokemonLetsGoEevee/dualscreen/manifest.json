@@ -483,7 +483,8 @@
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:bag"},
         {"component": "bag_inventory"},
-        {"component": "navigation"}
+        {"component": "navigation"},
+        {"component": "bag_target_selector"}
       ]
     },
     {

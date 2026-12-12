@@ -81,13 +81,17 @@ struct LiveBag {
     const char* notice{};
     bool ready{};
 
+    void ClearTarget() {
+        target = -1;
+        target_address = 0;
+        target_seed = 0;
+    }
+
     void Close() {
         action = BagAction::Closed;
         source = {};
         destination = {};
-        target = -1;
-        target_address = 0;
-        target_seed = 0;
+        ClearTarget();
         notice = nullptr;
     }
 

@@ -415,38 +415,39 @@ def bag_inventory(actions, canvas_width, canvas_height):
         widgets.extend(context_menu({"id": f"bag_menu_{name}", "items": items,
                                      "dismiss": "bag_close"}, anchor, canvas_width, canvas_height))
 
-    widgets.extend(bag_target_selector(actions, canvas_width))
     return widgets
 
 
-def bag_target_selector(actions, canvas_width):
+def bag_target_selector(actions, canvas_width, canvas_height):
     visible = "bag_choose_target"
     animation = {"bind": visible, "group": "bag_target_sheet", "from": "bottom",
                  "ms": 280, "easing": "ease_out"}
     show = {"need_bind": visible, "anim": animation}
-    sheet = [16, 568, 1208, 390]
+    top = 654
+    height = canvas_height - top + 2
+    sheet = [0, top, canvas_width, height]
     for index in range(6):
         actions[f"bag_target_{index}"] = {"kind": "module", "action": "bag_target", "argument": index}
 
     return [
-        {"type": "rect", "rect": [0, 0, canvas_width, 950], "bg": "#560C1511",
+        {"type": "rect", "rect": [0, 0, canvas_width, canvas_height], "bg": "#560C1511",
          "color": TRANSPARENT, "frame": 0, "on_tap": "bag_close", "input_block": True,
          "need_bind": visible, "anim": {"bind": visible, "from": "fade", "ms": 230}},
         {"type": "image", "rect": sheet, "src": "module:eevee-details:panel-selector",
          "tint": "#91AC9C", **show},
-        {"type": "image", "rect": [19, 571, 1202, 387], "src": "module:eevee-details:panel-selector",
+        {"type": "image", "rect": [3, top + 3, canvas_width - 6, height - 3], "src": "module:eevee-details:panel-selector",
          "tint": "#263D34", **show},
         tap_rect(sheet, tap_block=True, **show),
-        {"type": "label", "rect": [35, 592, 485, 0], "text_scale": 5, "color": TAB_TEXT,
+        {"type": "label", "rect": [35, top + 24, 485, 0], "text_scale": 5, "color": TAB_TEXT,
          "text": "Choose a Pokémon", **show},
-        {"type": "label", "rect": [1120, 596, 500, 0], "text_scale": 4, "color": "#C1DAC8",
+        {"type": "label", "rect": [1120, top + 28, 500, 0], "text_scale": 4, "color": "#C1DAC8",
          "align": "right", "fit_text": True, "max_lines": 1, "wrap_width": 500,
          "text_min_scale": 2, "bind_text": "bag_action_item", **show},
-        {"type": "button", "rect": [1143, 578, 60, 56], "pill": True, "border": 0,
+        {"type": "button", "rect": [1143, top + 10, 60, 56], "pill": True, "border": 0,
          "bg": "#425F50", "color": "#425F50", "on_tap": "bag_close", **show},
-        {"type": "image", "rect": [1160, 593, 26, 26], "src": "module:eevee-folder-close",
+        {"type": "image", "rect": [1160, top + 25, 26, 26], "src": "module:eevee-folder-close",
          "tint": TAB_TEXT, **show},
-        *pokemon_cards({"origin": [32, 653], "layout": "vertical", "id": "bag_pokemon_{i}",
+        *pokemon_cards({"origin": [32, top + 85], "layout": "vertical", "id": "bag_pokemon_{i}",
                         "on_tap": "bag_target_{i}", "enabled_bind": "bag_target_{i}",
                         "disabled_bind": "bag_target_disabled_{i}",
                         "hide_bind": "bag_target_sheet_hidden", "anim": animation}),
@@ -482,6 +483,8 @@ def expand_widgets(source):
                                           *canvas, actions, page_binds))
             elif component == "bag_inventory":
                 widgets.extend(bag_inventory(actions, *canvas))
+            elif component == "bag_target_selector":
+                widgets.extend(bag_target_selector(actions, *canvas))
             elif component == "pokemon_cards":
                 widgets.extend(pokemon_cards(widget))
             elif component == "battle_button":

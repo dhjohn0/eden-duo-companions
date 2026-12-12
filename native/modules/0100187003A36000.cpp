@@ -565,6 +565,29 @@ bool ApplyBagAction(State& state, const EdenDsmodHostApi& host) {
     return state.writer.write_batch(state.writer.userdata, ops.data(), count);
 }
 
+void FinishBagAction(State& state, const EdenDsmodHostApi& host) {
+    auto& bag = state.bag;
+    const bool use = bag.action == eevee::BagAction::Use;
+    const auto previous = bag.source;
+    const bool applied = ApplyBagAction(state, host);
+    const auto player = ResolvePlayer(host);
+    const auto owner = player ? ReadPointer(host, player + PlayerStorageOwnerOffset) : 0;
+    eevee::SampleLiveBag(bag, host, owner);
+    if (applied && use) {
+        state.ready = ReadParty(state, host);
+        const auto* remaining = bag.ready ? bag.Find(previous.id) : nullptr;
+        if (remaining && remaining->offset == previous.offset &&
+            remaining->count + 1 == previous.count && BagUseAvailable(state)) {
+            bag.source = *remaining;
+            bag.ClearTarget();
+            return;
+        }
+    }
+    bag.Close();
+    if (!applied)
+        bag.notice = "The item or target changed. Try again.";
+}
+
 bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
     auto& bag = state.bag;
     if (name == "bag_close") {
@@ -660,8 +683,11 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     if (swapping || bag.notice)
         host.publish_text(host.userdata, "bag_notice",
                           swapping ? "Tap another item to swap. Tap the same item to cancel." : bag.notice);
-    if (use)
-        host.publish_text(host.userdata, "bag_action_item", eevee::NameAt(bag.names, bag.source.id, "Item"));
+    if (use) {
+        const std::string item = eevee::NameAt(bag.names, bag.source.id, "Item");
+        const auto label = item + " \xC3\x97" + std::to_string(bag.source.count);
+        host.publish_text(host.userdata, "bag_action_item", label.c_str());
+    }
 }
 
 EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
@@ -1498,18 +1524,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         if ((bag.action == eevee::BagAction::Menu && bag.pockets[bag.selected].size() < 2 &&
              !BagUseAvailable(state)) || (bag.action == eevee::BagAction::Use && !BagUseAvailable(state)))
             bag.Close();
-        if (bag.destination.id || bag.target >= 0) {
-            const bool swap = bag.destination.id != 0;
-            const bool applied = ApplyBagAction(state, *host);
-            bag.Close();
-            const auto player = ResolvePlayer(*host);
-            const auto owner = player ? ReadPointer(*host, player + PlayerStorageOwnerOffset) : 0;
-            eevee::SampleLiveBag(bag, *host, owner);
-            if (applied && !swap)
-                state.ready = ReadParty(state, *host);
-            if (!applied)
-                bag.notice = "The item or target changed. Try again.";
-        }
+        if (bag.destination.id || bag.target >= 0)
+            FinishBagAction(state, *host);
         eevee::PublishLiveBag(bag, *host);
         PublishBagActions(state, *host);
     } else {
