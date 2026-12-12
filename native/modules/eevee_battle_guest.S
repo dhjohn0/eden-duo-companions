@@ -1195,7 +1195,7 @@ eevee_switch_commit:
     b 1b
 
 // The text renderer handles page breaks and some message endings. A field
-// message can also wait for confirmation in the window that owns the text.
+// message can also wait in the field event that closes the window.
 .macro eevee_message_hook hook, owner, enabled, confirm, wait
 .global \hook
 \hook:
@@ -1216,16 +1216,73 @@ eevee_switch_commit:
     ldrb w2, [x1, #0x17b]
 .endm
 
-.macro eevee_message_window_enabled
-    // Equal modes take the native automatic close path.
-    ldr w2, [x1, #0xc0]
-    ldr w30, [x1, #0x90]
-    eor w2, w2, w30
+.macro eevee_field_message_enabled
+    // Defer to the field event's native A/B check only while a final page
+    // was observed in the field message window during the last few frames.
+    adrp x2, eevee_mailbox
+    add x2, x2, :lo12:eevee_mailbox
+    ldr w30, [x2, #492]
+    cbz w30, 2f
+    ldr w30, [x2, #500]
+    ldr w2, [x2, #352]
+    sub w2, w2, w30
+    lsr w2, w2, #2
+    cbnz w2, 2f
+    mov w2, #1
+    b 3f
+2:
+    mov w2, wzr
+3:
 .endm
 
 eevee_message_hook eevee_message_page_input, x20, eevee_renderer_message_enabled, eevee_message_page_confirm, eevee_message_page_wait
 eevee_message_hook eevee_message_end_input, x19, eevee_renderer_message_enabled, eevee_message_end_confirm, eevee_message_end_wait
-eevee_message_hook eevee_message_window_close, x19, eevee_message_window_enabled, eevee_message_window_confirm, eevee_message_window_wait
+eevee_message_hook eevee_field_message_close, x19, eevee_field_message_enabled, eevee_field_message_confirm, eevee_field_message_wait
+
+.global eevee_field_message_update
+eevee_field_message_update:
+    ldr x0, [x19, #0x68]
+    stp x8, x9, [sp, #-32]!
+    stp x10, x11, [sp, #16]
+    adrp x8, eevee_mailbox
+    add x8, x8, :lo12:eevee_mailbox
+    str wzr, [x8, #492]
+    cbz x0, .Lfield_message_resume
+    ldr w9, [x0, #0x60]
+    cbz w9, .Lfield_message_resume
+    cmp w9, #6
+    b.hi .Lfield_message_resume
+    ldr w10, [x8, #488]
+    add w10, w10, #1
+    str w10, [x8, #488]
+    b.ne .Lfield_message_resume
+    ldr w10, [x0, #0x90]
+    cbnz w10, .Lfield_message_resume
+    ldr w10, [x0, #0xbc]
+    cmp w10, #2
+    b.ne .Lfield_message_resume
+    ldr w10, [x8, #352]
+    str w10, [x8, #500]
+    mov w10, #1
+    str w10, [x8, #492]
+.Lfield_message_resume:
+    ldp x10, x11, [sp, #16]
+    ldp x8, x9, [sp], #32
+    b eevee_field_message_update_resume
+
+.global eevee_battle_message_update
+eevee_battle_message_update:
+    ldrb w8, [x19, #0x268]
+    cbz w8, .Lbattle_message_resume
+    stp x9, x10, [sp, #-16]!
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    ldr w10, [x9, #496]
+    add w10, w10, #1
+    str w10, [x9, #496]
+    ldp x9, x10, [sp], #16
+.Lbattle_message_resume:
+    b eevee_battle_message_update_resume
 
 .Lmessage_input:
     stp x8, x9, [sp, #-32]!

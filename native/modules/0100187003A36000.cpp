@@ -42,6 +42,7 @@ using Record = std::array<uint8_t, RecordSize>;
 using Clock = std::chrono::steady_clock;
 constexpr uint32_t MessageTokenMailbox = 468;
 constexpr uint32_t MessageRequestMailbox = 472;
+constexpr std::array<uint32_t, 2> MessageVisibleMailboxes{488, 496};
 constexpr auto MessageFreshness = std::chrono::milliseconds(100);
 
 struct Member {
@@ -72,6 +73,8 @@ struct State {
     EdenDsmodHostExtensions battle_mailbox{};
     uint32_t message_token{};
     Clock::time_point message_sampled{};
+    std::array<uint32_t, MessageVisibleMailboxes.size()> message_visible_ticks{};
+    std::array<Clock::time_point, MessageVisibleMailboxes.size()> message_visible_sampled{};
     bool in_battle{};
     bool battle_switch_ready{};
     const char* battle_switch_status{};
@@ -1399,9 +1402,19 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         state.message_token = message_token;
         state.message_sampled = now;
     }
-    host->publish_i64(host->userdata, "message_waiting",
-                      message_attached && message_token &&
-                          now - state.message_sampled < MessageFreshness);
+    bool message_modal = message_attached && message_token &&
+                         now - state.message_sampled < MessageFreshness;
+    for (size_t index = 0; message_attached && index < MessageVisibleMailboxes.size(); ++index) {
+        uint32_t tick{};
+        if (!mailbox.load_u32(mailbox.userdata, MessageVisibleMailboxes[index], &tick))
+            continue;
+        if (tick != state.message_visible_ticks[index]) {
+            state.message_visible_ticks[index] = tick;
+            state.message_visible_sampled[index] = now;
+        }
+        message_modal |= now - state.message_visible_sampled[index] < MessageFreshness;
+    }
+    host->publish_i64(host->userdata, "message_modal", message_modal);
     uint32_t party_tick{};
     const bool party_attached = mailbox.load_u32 && mailbox.load_u32(mailbox.userdata, 160, &party_tick);
     if (party_attached && party_tick != state.party_menu_tick) {
