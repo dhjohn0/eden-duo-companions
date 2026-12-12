@@ -80,8 +80,11 @@ eevee_command_probe:
     ldr w10, [x9, #84]
     cbz w10, 2f
     and w10, w11, #0xff
+    cmp w10, #0xff
+    b.eq .Ldispatch_battle_item
     cmp w10, #5
     b.hi 2f
+.Ldispatch_battle_item:
     str x11, [x9, #3696]
     mov x12, #3
 6:
@@ -1083,6 +1086,13 @@ eevee_party_status_snapshot:
     stp xzr, xzr, [x10]
     stp xzr, xzr, [x10, #16]
     stp xzr, xzr, [x10, #32]
+    add x1, x9, #(3712 - 280)
+    stp xzr, xzr, [x1]
+    stp xzr, xzr, [x1, #16]
+    stp xzr, xzr, [x1, #32]
+    stp xzr, xzr, [x1, #48]
+    stp xzr, xzr, [x1, #64]
+    stp xzr, xzr, [x1, #80]
     cbz x0, 4f
     ldrb w11, [x0, #0x30]
     cmp w11, #6
@@ -1114,6 +1124,18 @@ eevee_party_status_snapshot:
     orr x14, x14, x15, lsl #48
     orr x14, x14, x17, lsl #52
     str x14, [x10, w12, uxtw #3]
+    // Original moves and battle PP, including while the battler is transformed.
+    add x2, x1, w12, uxtw #4
+    add x3, x13, #0x28c
+    mov w15, #4
+6:
+    ldrh w16, [x3]
+    ldrb w17, [x3, #4]
+    orr w16, w16, w17, lsl #16
+    str w16, [x2], #4
+    add x3, x3, #20
+    subs w15, w15, #1
+    b.ne 6b
 3:
     add w12, w12, #1
     b 1b
@@ -1153,8 +1175,19 @@ eevee_battle_item_setup:
     cmp x10, x11
     b.ne .Lbattle_item_done
     ldr w8, [x9, #360]
+    ldr x11, [sp, #0x88]
+    and w11, w11, #0xff
+    cmp w11, #0xff
+    b.ne .Lbattle_medicine_slot
+    // Battle Pocket inventory spans 150 aligned entries.
+    sub w12, w8, #0x8e0
+    cmp w12, #596
+    b.hi .Lbattle_item_done
+    b .Lbattle_item_read
+.Lbattle_medicine_slot:
     cmp w8, #236
     b.hi .Lbattle_item_done
+.Lbattle_item_read:
     tst w8, #3
     b.ne .Lbattle_item_done
     ldr w10, [x10, w8, uxtw]
@@ -1166,7 +1199,19 @@ eevee_battle_item_setup:
     and w8, w11, #0x7fff
     cbz w8, .Lbattle_item_done
     str w8, [sp, #0x98]
+    ldr x11, [sp, #0x88]
+    and w11, w11, #0xff
+    cmp w11, #0xff
+    b.ne .Lbattle_medicine_target
+    // Guard Spec., Dire Hit and the X items target the player side implicitly.
+    sub w8, w8, #55
+    cmp w8, #7
+    b.hi .Lbattle_item_done
+    ldr w8, [x19, #0x20c]
+    tbnz w8, #0, .Lbattle_item_done
+    b .Lbattle_item_confirm
 
+.Lbattle_medicine_target:
     // Map the party selection to the engine's current roster order.
     ldr x0, [x19, #0x20]
     cbz x0, .Lbattle_item_done
@@ -1216,23 +1261,44 @@ eevee_battle_item_setup:
     blr x8
     cbz x0, .Lbattle_item_done
     str x0, [sp, #0xa0]
+    ldr x9, [sp, #0x80]
+    ldr w8, [x9, #3684]
+    str w8, [sp, #0xa8]
+    and w1, w8, #0xff
+    cmp w1, #0xff
+    b.eq .Lbattle_validate_medicine
+    cmp w1, #3
+    b.hi .Lbattle_item_done
+    ldr w8, [sp, #0x98]
+    sub w8, w8, #38
+    cmp w8, #1
+    b.hi .Lbattle_item_done
+    bl eevee_native_move_at
+    ldr w8, [sp, #0xa8]
+    cmp w0, w8, lsr #8
+    b.ne .Lbattle_item_done
+
+.Lbattle_validate_medicine:
     mov x0, sp
     ldr w1, [sp, #0x98]
     bl eevee_native_item_construct
     ldr x0, [sp, #0xa0]
     mov x1, sp
-    mov w2, wzr
+    ldrb w2, [sp, #0xa8]
+    cmp w2, #0xff
+    csel w2, wzr, w2, eq
     bl eevee_native_item_can_use
     tbz w0, #0, .Lbattle_item_done
+    ldrb w8, [sp, #0xa8]
+    strb w8, [x19, #0x2d6]
+    ldr w8, [sp, #0x9c]
+    str w8, [x19, #0x2dc]
 
+.Lbattle_item_confirm:
     // Fill the same fields as a native Bag confirmation. The battle script
     // reads them and performs the item effect and inventory consumption.
     ldr w8, [sp, #0x98]
     strh w8, [x19, #0x2d4]
-    mov w8, #0xff
-    strb w8, [x19, #0x2d6]
-    ldr w8, [sp, #0x9c]
-    str w8, [x19, #0x2dc]
     mov w8, #1
     str w8, [x19, #0x2e0]
     ldp x9, x10, [sp, #0x80]

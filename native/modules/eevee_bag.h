@@ -80,6 +80,9 @@ inline constexpr size_t CandyTableSize = 3172;
 inline constexpr unsigned CandyTableMailbox = 512;
 inline constexpr unsigned ItemMoveMailbox = 3684;
 inline constexpr unsigned BattleItemQueueMailbox = 3696;
+inline constexpr unsigned BattlePartyMovesMailbox = 3712;
+inline constexpr uint8_t BattleItemNoTarget = 0xff;
+inline constexpr unsigned BattleItemNoMove = 0xff;
 
 // The game's contiguous TM01–TM60 move table, at the same offset in both builds.
 inline constexpr uint64_t TmMovesOffset = 0xF834F4;
@@ -145,7 +148,7 @@ inline constexpr BagFieldUse FieldUseFor(unsigned id) {
     }
 }
 
-enum class BagAction { Closed, Menu, Swap, Use, UseField };
+enum class BagAction { Closed, Menu, Swap, Use, UseImmediate };
 
 struct LiveBag {
     std::array<std::vector<BagItem>, BagPockets.size()> pockets;
