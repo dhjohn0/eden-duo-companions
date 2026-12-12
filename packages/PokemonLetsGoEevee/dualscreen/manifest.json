@@ -151,21 +151,6 @@
     {"point": "party_details_open", "equals": 1, "when_equal": {"page": "party_details"}}
   ],
   "party_widgets": {
-    "cards": [
-        {"type": "image", "rect": [77, 124, 530, 232], "src": "module:eevee-party:card", "need_bind": "party_max_hp_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "image", "rect": [77, 124, 530, 232], "src": "module:eevee-party:empty", "tint": "#514D41", "need_bind": "party_empty_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "label", "rect": [342, 217, 430, 0], "text_scale": 5, "color": "#D2CABB", "align": "center", "wrap_width": 430, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "party_name_{i}", "need_bind": "party_empty_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "image", "rect": [92, 145, 208, 168], "src_bind": "party_icon_{i}", "need_bind": "party_max_hp_{i}", "src_hold": false, "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"component": "party_status_pills", "rect": [120, 307, 152, 29], "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "label", "rect": [299, 170, 237, 0], "text_scale": 6, "color": "#24372B", "align": "left", "wrap_width": 237, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "party_name_{i}", "need_bind": "party_max_hp_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "rect", "rect": [299, 217, 270, 2], "bg": "#5BA9A2", "color": "#5BA9A2", "frame": 0, "need_bind": "party_max_hp_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "label", "rect": [299, 235, 148, 0], "text_scale": 5, "color": "#236477", "align": "left", "wrap_width": 148, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "party_level_{i}", "need_bind": "party_max_hp_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "image", "rect": [545, 169, 24, 29], "src": "romfs:/bin/app/status/bin/status_info_00.arc#timg/__Combined.bntx#icon_osu_00^u", "need_bind": "party_gender_male_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "image", "rect": [545, 169, 24, 29], "src": "romfs:/bin/app/status/bin/status_info_00.arc#timg/__Combined.bntx#icon_mesu_00^u", "need_bind": "party_gender_female_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "image", "rect": [299, 286, 169, 22], "src_bind": "party_hp_bar_{i}", "src_hold": false, "need_bind": "party_max_hp_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "label", "rect": [569, 283, 93, 0], "text_scale": 4, "color": "#24372B", "align": "right", "wrap_width": 93, "max_lines": 1, "fit_text": true, "text_min_scale": 2, "bind_text": "party_hp_text_{i}", "need_bind": "party_max_hp_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264},
-        {"type": "rect", "id": "party_card_{i}", "rect": [77, 124, 530, 232], "bg": "#00000000", "color": "#00000000", "frame": 0, "need_bind": "party_max_hp_{i}", "on_tap": "party_open_menu_{i}", "repeat": 6, "repeat_cols": 2, "repeat_dx": 556, "repeat_row_dy": 264}
-    ],
     "details": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:party.light"},
         {"type": "image", "rect": [34, 32, 540, 546], "src": "module:eevee-details:panel-moves", "tint": "#254336"},
@@ -287,7 +272,8 @@
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:party"},
         {"type": "label", "text": "Party", "rect": [31, 40, 1124, 0], "text_scale": 5, "color": "#FFF2E3", "wrap_width": 1124, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
-        {"component": "party_cards"},
+        {"component": "pokemon_cards", "origin": [77, 124],
+         "id": "party_card_{i}", "on_tap": "party_open_menu_{i}"},
         {"component": "navigation"},
         {"type": "label", "rect": [1206, 43, 980, 0], "bind_text": "party_swap_status", "need_bind": "party_swap_status_visible", "color": "#FFF2E3", "align": "right", "text_scale": 4, "max_lines": 1, "fit_text": true, "wrap_width": 980, "text_min_scale": 3},
         {"component": "context_menu", "id": "party_menu", "anchor": "party_card_{i}", "dismiss": "party_close",
@@ -326,7 +312,8 @@
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle_pokemon"},
         {"type": "label", "rect": [52, 48, 1136, 0], "text": "Pokémon", "text_scale": 6, "color": "#FFF2E3"},
-        {"component": "party_cards"},
+        {"component": "pokemon_cards", "origin": [77, 124],
+         "id": "party_card_{i}", "on_tap": "party_open_menu_{i}"},
         {"component": "navigation", "group": "battle"},
         {"type": "label", "rect": [1206, 43, 930, 0], "bind_text": "battle_switch_status", "need_bind": "battle_switch_notice", "color": "#FFF2E3", "align": "right", "text_scale": 4, "wrap_width": 930},
         {"component": "context_menu", "id": "party_menu", "anchor": "party_card_{i}", "dismiss": "party_close",

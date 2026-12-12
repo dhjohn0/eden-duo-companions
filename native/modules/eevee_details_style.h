@@ -117,16 +117,17 @@ inline acnh::Image RoundedDetailsMask(int width, int height, float radius) {
     return image;
 }
 
-inline acnh::Image PartyCard() {
-    auto image = RoundedDetailsMask(530, 232, 32.0f);
+inline acnh::Image PartyCard(int width = 530, int height = 232, float radius = 32.0f) {
+    auto image = RoundedDetailsMask(width, height, radius);
     for (int y = 0; y < image.h; ++y) {
         for (int x = 0; x < image.w; ++x) {
             const float u = x + 0.5f, v = y + 0.5f;
-            const float dx = u - std::clamp(u, 32.0f, 498.0f);
-            const float dy = v - std::clamp(v, 32.0f, 200.0f);
-            const float edge = 32.0f - std::hypot(dx, dy);
-            const float glow = std::clamp(1.0f - std::hypot((u - 265.0f) / 430.0f,
-                                                          (v - 151.0f) / 167.0f), 0.0f, 1.0f);
+            const float dx = u - std::clamp(u, radius, width - radius);
+            const float dy = v - std::clamp(v, radius, height - radius);
+            const float edge = radius - std::hypot(dx, dy);
+            const float glow_x = (u * (530.0f / width) - 265.0f) / 430.0f;
+            const float glow_y = (v * (232.0f / height) - 151.0f) / 167.0f;
+            const float glow = std::clamp(1.0f - std::hypot(glow_x, glow_y), 0.0f, 1.0f);
             const std::array<float, 3> mint{142, 215, 165}, cream{252, 253, 226};
             const std::array<uint8_t, 3> rim{130, 208, 152}, border{248, 255, 232};
             auto* pixel = image.At(x, y);
@@ -182,6 +183,8 @@ inline acnh::Image DetailsPanel(std::string_view name) {
         return RoundedDetailsMask(608, 546, 24.0f);
     if (name == "info")
         return RoundedDetailsMask(364, 278, 24.0f);
+    if (name == "selector")
+        return RoundedDetailsMask(1208, 390, 26.0f);
     return {};
 }
 

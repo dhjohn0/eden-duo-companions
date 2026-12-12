@@ -628,19 +628,13 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     const bool menu = bag.action == eevee::BagAction::Menu;
     const bool use = bag.action == eevee::BagAction::Use;
     const bool can_use = BagUseAvailable(state);
-    int target_y = 0;
     for (size_t i = 0; i < state.party.size(); ++i) {
         const bool eligible = use && BagTargetAvailable(state, i);
-        char key[24];
+        char key[32];
         std::snprintf(key, sizeof(key), "bag_target_%zu", i);
         publish(key, eligible);
-        if (!eligible)
-            continue;
-        std::snprintf(key, sizeof(key), "bag_target_name_%zu", i);
-        host.publish_text(host.userdata, key, state.party[i].name.data());
-        std::snprintf(key, sizeof(key), "bag_target_y_%zu", i);
-        publish(key, target_y);
-        target_y += 75;
+        std::snprintf(key, sizeof(key), "bag_target_disabled_%zu", i);
+        publish(key, use && state.party[i].address && !eligible);
     }
     const bool can_swap = bag.pockets[bag.selected].size() > 1;
     const auto popup = [&](const char* variant, bool visible) {
@@ -660,6 +654,7 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
         publish("bag_menu_y", std::clamp<int64_t>(center - half_height, 65, 900 - 2 * half_height));
     }
     publish("bag_choose_target", use);
+    publish("bag_target_sheet_hidden", !use);
     const bool swapping = bag.action == eevee::BagAction::Swap;
     publish("bag_notice_visible", swapping || bag.notice);
     if (swapping || bag.notice)
@@ -1625,9 +1620,14 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
-        if (source == "module:eevee-party:card" || source == "module:eevee-party:empty") {
-            const auto image = source.ends_with(":card") ? eevee::PartyCard()
-                                                        : eevee::RoundedDetailsMask(530, 232, 32.0f);
+        if (source == "module:eevee-party:card" || source == "module:eevee-party:empty" ||
+            source == "module:eevee-party:card-vertical" || source == "module:eevee-party:empty-vertical") {
+            const bool vertical = source.ends_with("-vertical");
+            const bool filled = source.starts_with("module:eevee-party:card");
+            const int width = vertical ? 184 : 530, height = vertical ? 274 : 232;
+            const float radius = vertical ? 18.0f : 32.0f;
+            const auto image = filled ? eevee::PartyCard(width, height, radius)
+                                      : eevee::RoundedDetailsMask(width, height, radius);
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }

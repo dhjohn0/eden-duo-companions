@@ -242,6 +242,93 @@ def party_status_pills(component):
     return widgets
 
 
+# Pokémon card parts are relative to the first card's top-left corner.
+POKEMON_CARD_LAYOUTS = {
+    "horizontal": {
+        "size": (530, 232), "columns": 2, "pitch": (556, 264),
+        "sprite": (15, 21, 208, 168), "status": (43, 183, 152, 29),
+        "name": (222, 46, 237, 0), "level": (222, 111, 148, 0),
+        "divider": (222, 93, 270, 2), "gender": (468, 45, 24, 29),
+        "hp_bar": (222, 162, 169, 22), "hp_text": (492, 159, 93, 0),
+        "empty_name": (265, 93, 430, 0), "name_scale": 6, "level_scale": 5,
+        "name_align": "left", "hp_align": "right", "art_suffix": "",
+    },
+    "vertical": {
+        "size": (184, 274), "columns": 6, "pitch": (198, 0),
+        "sprite": (22, 13, 140, 114), "status": (23, 186, 138, 27),
+        "name": (92, 129, 159, 0), "level": (21, 158, 106, 0),
+        "divider": (18, 152, 148, 2), "gender": (143, 159, 16, 19),
+        "hp_bar": (18, 224, 148, 16), "hp_text": (92, 245, 146, 0),
+        "empty_name": (92, 118, 160, 0), "name_scale": 4, "level_scale": 4,
+        "name_align": "center", "hp_align": "center", "art_suffix": "-vertical",
+    },
+}
+
+
+def pokemon_cards(component):
+    layout = POKEMON_CARD_LAYOUTS[component.get("layout", "horizontal")]
+    left, top = component["origin"]
+    width, height = layout["size"]
+    pitch_x, pitch_y = layout["pitch"]
+    repeat = {"repeat": 6, "repeat_cols": layout["columns"], "repeat_dx": pitch_x,
+              "repeat_row_dy": pitch_y}
+    art = "module:eevee-party:"
+    suffix = layout["art_suffix"]
+    bindings = component.get("bind", "party")
+    gender_src = "romfs:/bin/app/status/bin/status_info_00.arc#timg/__Combined.bntx#"
+    dark = "#24372B"
+
+    def bind(field):
+        return f"{bindings}_{field}_{{i}}"
+
+    def rect(part):
+        x, y, w, h = layout[part]
+        return [left + x, top + y, w, h]
+
+    present = bind("max_hp")
+    empty = bind("empty")
+    bounds = [left, top, width, height]
+
+    def label(part, field, scale, color, align="left", visible=present):
+        return {"type": "label", "rect": rect(part), "text_scale": scale, "color": color,
+                "align": align, "wrap_width": layout[part][2], "max_lines": 1,
+                "fit_text": True, "text_min_scale": 2, "bind_text": bind(field),
+                "need_bind": visible, **repeat}
+
+    widgets = [
+        {"type": "image", "rect": bounds, "src": art + "card" + suffix,
+         "need_bind": present, **repeat},
+        {"type": "image", "rect": bounds, "src": art + "empty" + suffix,
+         "tint": "#514D41", "need_bind": empty, **repeat},
+        label("empty_name", "name", 5, "#D2CABB", "center", empty),
+        {"type": "image", "rect": rect("sprite"), "src_bind": bind("icon"),
+         "need_bind": present, "src_hold": False, **repeat},
+        *party_status_pills({"rect": rect("status"), "bind": bind("status_{status}"), **repeat}),
+        label("name", "name", layout["name_scale"], dark, layout["name_align"]),
+        {"type": "rect", "rect": rect("divider"), "bg": "#5BA9A2", "color": "#5BA9A2",
+         "frame": 0, "need_bind": present, **repeat},
+        label("level", "level", layout["level_scale"], "#236477"),
+        {"type": "image", "rect": rect("gender"), "src": gender_src + "icon_osu_00^u",
+         "need_bind": bind("gender_male"), **repeat},
+        {"type": "image", "rect": rect("gender"), "src": gender_src + "icon_mesu_00^u",
+         "need_bind": bind("gender_female"), **repeat},
+        {"type": "image", "rect": rect("hp_bar"), "src_bind": bind("hp_bar"),
+         "src_hold": False, "need_bind": present, **repeat},
+        label("hp_text", "hp_text", 4, dark, layout["hp_align"]),
+    ]
+    if "disabled_bind" in component:
+        widgets.append({"type": "image", "rect": bounds, "src": art + "empty" + suffix,
+                        "tint": "#90515E56", "need_bind": component["disabled_bind"], **repeat})
+    if "on_tap" in component:
+        widgets.append(tap_rect(bounds, id=component["id"], on_tap=component["on_tap"],
+                                need_bind=component.get("enabled_bind", present), **repeat))
+    for widget in widgets:
+        for field in ("anim", "hide_bind"):
+            if field in component:
+                widget[field] = component[field]
+    return widgets
+
+
 def battle_button(component):
     rect = component["rect"]
     x, y, size, _ = rect
@@ -328,33 +415,42 @@ def bag_inventory(actions, canvas_width, canvas_height):
         widgets.extend(context_menu({"id": f"bag_menu_{name}", "items": items,
                                      "dismiss": "bag_close"}, anchor, canvas_width, canvas_height))
 
-    def panel(rect, bind):
-        return {"type": "image", "rect": rect, "src": "module:eevee-details:panel-info",
-                "tint": "#253F35", "need_bind": bind}
-
-    widgets.extend([
-        {"type": "rect", "rect": [0, 0, 1240, 950], "bg": "#240D1711",
-         "color": TRANSPARENT, "frame": 0, "on_tap": "bag_close", "input_block": True,
-         "need_bind": "bag_choose_target"},
-    ])
-    widgets.extend([
-        panel([600, 140, 500, 604], "bag_choose_target"),
-        tap_rect([600, 140, 500, 604], tap_block=True, need_bind="bag_choose_target"),
-        label([625, 162, 450, 0], 5, color="#F3F8EE", bind_text="bag_action_item",
-              need_bind="bag_choose_target"),
-        label([625, 208, 450, 0], 4, color="#F3F8EE", text="Choose a Pokémon",
-              need_bind="bag_choose_target"),
-    ])
-    for index in range(6):
-        key = f"bag_target_{index}"
-        actions[key] = {"kind": "module", "action": "bag_target", "argument": index}
-        fields = {"need_bind": key, "y_bind": f"bag_target_y_{index}"}
-        widgets.extend([
-            {"type": "button", "rect": [621, 257, 458, 64], "on_tap": key,
-             "border": 0, "pill": True, "color": "#F3F8EE", "bg": "#F3F8EE", **fields},
-            label([850, 276, 410, 0], 5, align="center", bind_text=f"bag_target_name_{index}", **fields),
-        ])
+    widgets.extend(bag_target_selector(actions, canvas_width))
     return widgets
+
+
+def bag_target_selector(actions, canvas_width):
+    visible = "bag_choose_target"
+    animation = {"bind": visible, "group": "bag_target_sheet", "from": "bottom",
+                 "ms": 280, "easing": "ease_out"}
+    show = {"need_bind": visible, "anim": animation}
+    sheet = [16, 568, 1208, 390]
+    for index in range(6):
+        actions[f"bag_target_{index}"] = {"kind": "module", "action": "bag_target", "argument": index}
+
+    return [
+        {"type": "rect", "rect": [0, 0, canvas_width, 950], "bg": "#560C1511",
+         "color": TRANSPARENT, "frame": 0, "on_tap": "bag_close", "input_block": True,
+         "need_bind": visible, "anim": {"bind": visible, "from": "fade", "ms": 230}},
+        {"type": "image", "rect": sheet, "src": "module:eevee-details:panel-selector",
+         "tint": "#91AC9C", **show},
+        {"type": "image", "rect": [19, 571, 1202, 387], "src": "module:eevee-details:panel-selector",
+         "tint": "#263D34", **show},
+        tap_rect(sheet, tap_block=True, **show),
+        {"type": "label", "rect": [35, 592, 485, 0], "text_scale": 5, "color": TAB_TEXT,
+         "text": "Choose a Pokémon", **show},
+        {"type": "label", "rect": [1120, 596, 500, 0], "text_scale": 4, "color": "#C1DAC8",
+         "align": "right", "fit_text": True, "max_lines": 1, "wrap_width": 500,
+         "text_min_scale": 2, "bind_text": "bag_action_item", **show},
+        {"type": "button", "rect": [1143, 578, 60, 56], "pill": True, "border": 0,
+         "bg": "#425F50", "color": "#425F50", "on_tap": "bag_close", **show},
+        {"type": "image", "rect": [1160, 593, 26, 26], "src": "module:eevee-folder-close",
+         "tint": TAB_TEXT, **show},
+        *pokemon_cards({"origin": [32, 653], "layout": "vertical", "id": "bag_pokemon_{i}",
+                        "on_tap": "bag_target_{i}", "enabled_bind": "bag_target_{i}",
+                        "disabled_bind": "bag_target_disabled_{i}",
+                        "hide_bind": "bag_target_sheet_hidden", "anim": animation}),
+    ]
 
 
 def expand_widgets(source):
@@ -373,9 +469,7 @@ def expand_widgets(source):
         source_widgets = []
         for widget in page["widgets"]:
             component = widget.get("component")
-            if component == "party_cards":
-                source_widgets.extend(deepcopy(party["cards"]))
-            elif component == "party_details":
+            if component == "party_details":
                 for detail in deepcopy(party["details"]):
                     if not detail.pop("field_only", False) or not widget.get("battle"):
                         source_widgets.append(detail)
@@ -388,6 +482,8 @@ def expand_widgets(source):
                                           *canvas, actions, page_binds))
             elif component == "bag_inventory":
                 widgets.extend(bag_inventory(actions, *canvas))
+            elif component == "pokemon_cards":
+                widgets.extend(pokemon_cards(widget))
             elif component == "battle_button":
                 widgets.extend(battle_button(widget))
             elif component == "party_status_pills":
