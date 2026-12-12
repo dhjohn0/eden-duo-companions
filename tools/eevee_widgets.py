@@ -423,9 +423,6 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False):
         label([522, 111, 624, 0], 4, text="Waiting for the game's inventory…",
               need_bind="bag_unavailable"),
     ])
-    if battle:
-        return widgets
-
     for index in range(row["repeat"]):
         actions[f"bag_item_{index}"] = {"kind": "module", "action": "bag_item", "argument": index}
     for name in ("bag_close", "bag_use", "bag_swap"):
@@ -437,7 +434,8 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False):
     use = {"text": "Use", "action": "bag_use"}
     swap = {"text": "Swap", "action": "bag_swap"}
     anchor = {"rect": [640, 0, 0, 80], "y_bind": "bag_menu_y"}
-    for name, items in (("use", [use]), ("swap", [swap]), ("both", [use, swap])):
+    menus = (("use", [use]),) if battle else (("use", [use]), ("swap", [swap]), ("both", [use, swap]))
+    for name, items in menus:
         widgets.extend(context_menu({"id": f"bag_menu_{name}", "items": items,
                                      "dismiss": "bag_close"}, anchor, canvas_width, canvas_height))
 

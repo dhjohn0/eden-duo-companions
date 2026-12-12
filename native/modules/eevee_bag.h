@@ -79,6 +79,7 @@ inline constexpr size_t CandyRowSize = 16;
 inline constexpr size_t CandyTableSize = 3172;
 inline constexpr unsigned CandyTableMailbox = 512;
 inline constexpr unsigned ItemMoveMailbox = 3684;
+inline constexpr unsigned BattleItemQueueMailbox = 3696;
 
 // The game's contiguous TM01–TM60 move table, at the same offset in both builds.
 inline constexpr uint64_t TmMovesOffset = 0xF834F4;
@@ -257,6 +258,16 @@ inline bool IsBattleBagItem(const LiveBag& bag, size_t pocket, unsigned id) {
     // Guard Spec., Dire Hit and the six X items are the usable Bag commands
     // in the Battle Pocket. Mega Evolution has a separate Fight command.
     return pocket == BattleBagPocket && id >= 55 && id <= 62;
+}
+
+inline const BagItem* BattleBagRow(const LiveBag& bag, size_t row) {
+    for (const auto& item : bag.pockets[bag.battle_selected]) {
+        if (!IsBattleBagItem(bag, bag.battle_selected, item.id))
+            continue;
+        if (!row--)
+            return &item;
+    }
+    return nullptr;
 }
 
 inline void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, bool battle = false) {

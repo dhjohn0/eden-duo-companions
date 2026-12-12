@@ -336,7 +336,8 @@
       "widgets": [
         {"type": "image", "rect": [0, 0, 1240, 952], "src": "module:eevee-page:battle_item"},
         {"component": "bag_inventory", "battle": true},
-        {"component": "navigation", "group": "battle"}
+        {"component": "navigation", "group": "battle"},
+        {"component": "bag_target_selector"}
       ]
     },
     {

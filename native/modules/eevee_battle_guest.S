@@ -17,6 +17,8 @@ eevee_command_probe:
     cmp w12, #0x500
     b.eq 3f
     cmp w12, #0x600
+    b.eq 3f
+    cmp w12, #0x800
     b.ne 1f
 3:
     str xzr, [x10]
@@ -42,6 +44,8 @@ eevee_command_probe:
     b.eq 4f
     cmp w10, #0x600
     b.eq 5f
+    cmp w10, #0x800
+    b.eq .Lqueue_battle_item
     sub w10, w11, #0x101
     cmp w10, #2
     b.hi 2f
@@ -71,6 +75,15 @@ eevee_command_probe:
     b.hi 2f
     str x11, [x9, #240]
     mov x12, #2
+    b 6f
+.Lqueue_battle_item:
+    ldr w10, [x9, #84]
+    cbz w10, 2f
+    and w10, w11, #0xff
+    cmp w10, #5
+    b.hi 2f
+    str x11, [x9, #3696]
+    mov x12, #3
 6:
     mov w8, #1
     orr x12, x8, x12, lsl #32
@@ -1081,6 +1094,7 @@ eevee_party_status_snapshot:
     ldr x13, [x0, w12, uxtw #3]
     cbz x13, 3f
     ldrh w14, [x13, #0x7e]
+    mov w17, w14
     mov w15, #6
     cbz w14, 2f
     mov w15, #1
@@ -1098,6 +1112,7 @@ eevee_party_status_snapshot:
     ldrh w16, [x13, #0x78]
     orr x14, x14, x16, lsl #32
     orr x14, x14, x15, lsl #48
+    orr x14, x14, x17, lsl #52
     str x14, [x10, w12, uxtw #3]
 3:
     add w12, w12, #1
@@ -1109,6 +1124,130 @@ eevee_party_status_snapshot:
 
 // The native caller has prepared the output packet and controller state.
 // Populate the same result as a normal skill decision without creating its frame.
+.global eevee_battle_item_setup
+eevee_battle_item_setup:
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    ldr x10, [x9, #3696]
+    cbz x10, .Lopen_native_battle_bag
+    str xzr, [x9, #3696]
+    sub sp, sp, #0xb0
+    stp x9, x10, [sp, #0x80]
+    str x30, [sp, #0x90]
+
+    // Check the same packed live inventory slot the companion displayed.
+    ldr x8, [x9, #400]
+    cbz x8, .Lbattle_item_done
+    ldr x8, [x8]
+    cbz x8, .Lbattle_item_done
+    ldr x8, [x8]
+    cbz x8, .Lbattle_item_done
+    ldr x8, [x8, #0x98]
+    cbz x8, .Lbattle_item_done
+    ldr x8, [x8, #0x58]
+    cbz x8, .Lbattle_item_done
+    ldr x8, [x8, #0x68]
+    cbz x8, .Lbattle_item_done
+    ldr x10, [x9, #384]
+    add x11, x8, #0x54
+    cmp x10, x11
+    b.ne .Lbattle_item_done
+    ldr w8, [x9, #360]
+    cmp w8, #236
+    b.hi .Lbattle_item_done
+    tst w8, #3
+    b.ne .Lbattle_item_done
+    ldr w10, [x10, w8, uxtw]
+    ldr w11, [x9, #364]
+    cmp w10, w11
+    b.ne .Lbattle_item_done
+    ubfx w8, w11, #15, #15
+    cbz w8, .Lbattle_item_done
+    and w8, w11, #0x7fff
+    cbz w8, .Lbattle_item_done
+    str w8, [sp, #0x98]
+
+    // Map the party selection to the engine's current roster order.
+    ldr x0, [x19, #0x20]
+    cbz x0, .Lbattle_item_done
+    ldr x8, [x0, #0x58]
+    cbz x8, .Lbattle_item_done
+    bl eevee_native_battle_roster
+    cbz x0, .Lbattle_item_done
+    ldrb w12, [x0, #0x30]
+    cmp w12, #6
+    b.hi .Lbattle_item_done
+    ldr x9, [sp, #0x80]
+    ldr w13, [x9, #376]
+    ldr w14, [x9, #272]
+    mov w11, #-1
+    mov w15, wzr
+.Lfind_battle_item_target:
+    cmp w15, w12
+    b.hs .Lbattle_item_target_found
+    ldr x16, [x0, w15, uxtw #3]
+    cbz x16, .Lnext_battle_item_target
+    ldr w17, [x16, #0x70]
+    cmp w17, w13
+    b.ne .Lnext_battle_item_target
+    ldrh w17, [x16, #0x78]
+    cmp w17, w14
+    b.ne .Lnext_battle_item_target
+    cmn w11, #1
+    b.ne .Lbattle_item_done
+    mov w11, w15
+.Lnext_battle_item_target:
+    add w15, w15, #1
+    b .Lfind_battle_item_target
+.Lbattle_item_target_found:
+    cmp w11, #5
+    b.hi .Lbattle_item_done
+    str w11, [sp, #0x9c]
+    ldr w8, [x19, #0x20c]
+    lsr w8, w8, w11
+    tbnz w8, #0, .Lbattle_item_done
+
+    // Use the battle Bag's freshly built Pokémon copy for native eligibility.
+    ldr x0, [x19, #0x200]
+    cbz x0, .Lbattle_item_done
+    ldr x8, [x0]
+    ldr x8, [x8, #0x58]
+    mov w1, w11
+    blr x8
+    cbz x0, .Lbattle_item_done
+    str x0, [sp, #0xa0]
+    mov x0, sp
+    ldr w1, [sp, #0x98]
+    bl eevee_native_item_construct
+    ldr x0, [sp, #0xa0]
+    mov x1, sp
+    mov w2, wzr
+    bl eevee_native_item_can_use
+    tbz w0, #0, .Lbattle_item_done
+
+    // Fill the same fields as a native Bag confirmation. The battle script
+    // reads them and performs the item effect and inventory consumption.
+    ldr w8, [sp, #0x98]
+    strh w8, [x19, #0x2d4]
+    mov w8, #0xff
+    strb w8, [x19, #0x2d6]
+    ldr w8, [sp, #0x9c]
+    str w8, [x19, #0x2dc]
+    mov w8, #1
+    str w8, [x19, #0x2e0]
+    ldp x9, x10, [sp, #0x80]
+    add x9, x9, #16
+    stlr x10, [x9]
+
+.Lbattle_item_done:
+    ldr x30, [sp, #0x90]
+    add sp, sp, #0xb0
+    b eevee_battle_item_setup_done
+
+.Lopen_native_battle_bag:
+    ldr x0, [x19, #0x18]
+    b eevee_battle_item_setup_resume
+
 .global eevee_skill_setup
 eevee_skill_setup:
     adrp x9, eevee_mailbox
