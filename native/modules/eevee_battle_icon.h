@@ -4,20 +4,11 @@
 #include "eevee_party_details.h"
 #include "texture_blocks.h"
 
-#include <cmath>
+extern "C" bool EeveeScaleFightIcon(const uint8_t* source, uint8_t* target);
 
 namespace eevee {
 
 inline constexpr std::string_view FightIconKey = "module:eevee-battle:fight";
-
-inline float CubicTextureWeight(float distance) {
-    const float x = std::abs(distance);
-    if (x < 1)
-        return 1 + x * x * (-2.5f + 1.5f * x);
-    if (x < 2)
-        return 2 + x * (-4 + x * (2.5f - 0.5f * x));
-    return 0;
-}
 
 inline bool LoadFightIcon(const EdenDsmodHostApi& host, void* receiver, EdenDsmodImageSink sink) {
     const auto archive = ReadDetailsFile(host,
@@ -52,36 +43,9 @@ inline bool LoadFightIcon(const EdenDsmodHostApi& host, void* receiver, EdenDsmo
         }
     }
 
-    // Filter premultiplied RGB so the transparent edge cannot introduce a dark rim.
     std::vector<uint8_t> smooth(width * height * scale * scale * 4);
-    for (int y = 0; y < height * scale; ++y) {
-        const float sy = (y + 0.5f) / scale - 0.5f;
-        const int iy = static_cast<int>(std::floor(sy));
-        for (int x = 0; x < width * scale; ++x) {
-            const float sx = (x + 0.5f) / scale - 0.5f;
-            const int ix = static_cast<int>(std::floor(sx));
-            std::array<float, 3> rgb{};
-            float alpha = 0;
-            for (int v = iy - 1; v <= iy + 2; ++v) {
-                const int row = std::clamp(v, 0, height - 1);
-                const float wy = CubicTextureWeight(sy - v);
-                for (int u = ix - 1; u <= ix + 2; ++u) {
-                    const int col = std::clamp(u, 0, width - 1);
-                    const auto* pixel = pixels.data() + 4 * (row * width + col);
-                    const float a = wy * CubicTextureWeight(sx - u) * pixel[3];
-                    alpha += a;
-                    for (size_t c = 0; c < rgb.size(); ++c)
-                        rgb[c] += a * pixel[c];
-                }
-            }
-            auto* pixel = smooth.data() + 4 * (y * width * scale + x);
-            pixel[3] = static_cast<uint8_t>(std::lround(std::clamp(alpha, 0.f, 255.f)));
-            if (pixel[3]) {
-                for (size_t c = 0; c < rgb.size(); ++c)
-                    pixel[c] = static_cast<uint8_t>(std::lround(std::clamp(rgb[c] / alpha, 0.f, 255.f)));
-            }
-        }
-    }
+    if (!EeveeScaleFightIcon(pixels.data(), smooth.data()))
+        return false;
     sink(receiver, width * scale, height * scale, smooth.data(), smooth.size());
     return true;
 }

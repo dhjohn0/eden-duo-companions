@@ -279,6 +279,59 @@ def validate_staged_package(staged: Path, package_manifest: dict, expected_title
         read_json(path)
 
 
+def stage_eevee_source(package: Path, destination: Path, version: str, sdk: Path) -> None:
+    """Bundle corresponding source for the GPLv3 Eevee native module."""
+    root = Path(__file__).resolve().parents[1]
+    modules = root / "native" / "modules"
+    vendor = modules / "third_party" / "xbrz"
+    native = {modules / name for name in (
+        "0100187003A36000.cpp", "pla_font.cpp", "eevee_xbrz.c", "eevee_battle_guest.S"
+    )}
+    native.update(path for path in vendor.rglob("*") if path.is_file())
+    pending = list(native)
+    while pending:
+        path = pending.pop()
+        contents = path.read_bytes()
+        for include in re.findall(rb'^\s*#include\s+"([^"]+)"', contents, flags=re.MULTILINE):
+            dependency = (path.parent / include.decode("ascii")).resolve()
+            if dependency.is_relative_to(modules) and dependency.is_file() and dependency not in native:
+                native.add(dependency)
+                pending.append(dependency)
+
+    files = {path.relative_to(root).as_posix(): path.read_bytes() for path in native}
+    for name in ("LICENSE", "tools/build_dualscreen_package.py", "tools/build_eevee_native.py",
+                 "tools/build_eevee_battle_plans.py", "tools/eevee_widgets.py"):
+        files[name] = (root / name).read_bytes()
+    for name in ("dsmod_module_abi.h", "dsmod_module_extensions.h"):
+        relative = Path("core/mods") / name
+        header = sdk / relative
+        if not header.is_file():
+            raise PackageError(f"missing Eevee build SDK header: {header}")
+        files[f"sdk/{relative.as_posix()}"] = header.read_bytes()
+
+    package_root = "packages/PokemonLetsGoEevee"
+    for name in ("README.md", "THIRD_PARTY_NOTICES.md"):
+        files[f"{package_root}/{name}"] = (package / name).read_bytes()
+    metadata = read_json(package / "package.json")
+    metadata["version"] = version
+    files[f"{package_root}/package.json"] = (json.dumps(metadata, indent=2) + "\n").encode()
+    for path, relative in iter_source_files(package / "dualscreen"):
+        files[f"{package_root}/dualscreen/{relative.as_posix()}"] = path.read_bytes()
+    files["README.md"] = (
+        "Eevee companion corresponding source. The SDK headers used for this build are in sdk/.\n\n"
+        "Use the commands in packages/PokemonLetsGoEevee/README.md with --sdk sdk "
+        "and --eevee-sdk sdk to rebuild and package this release.\n"
+    ).encode()
+    destination.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(package / "THIRD_PARTY_NOTICES.md", destination / "THIRD_PARTY_NOTICES.md")
+    shutil.copyfile(root / "LICENSE", destination / "COPYING")
+    with zipfile.ZipFile(destination / "eevee-source.zip", "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, data in sorted(files.items()):
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, data)
+
+
 def build_package(
     package: Path,
     output: Path,
@@ -289,6 +342,7 @@ def build_package(
     module_abi: int = 1,
     module_build_ids: list[str] | None = None,
     min_runtime: int | None = None,
+    eevee_sdk: Path | None = None,
 ) -> Path:
     package = package.expanduser().resolve()
     if not package.is_dir():
@@ -401,6 +455,10 @@ def build_package(
         (staged / "package.json").write_text(
             json.dumps(package_manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
         )
+        if expected_title == "0100187003A36000" and parsed_modules and (package / "THIRD_PARTY_NOTICES.md").is_file():
+            if eevee_sdk is None:
+                raise PackageError("--eevee-sdk is required to bundle the SDK headers used to build Eevee")
+            stage_eevee_source(package, staged_dualscreen / "source", version, eevee_sdk)
         validate_staged_package(staged, package_manifest, expected_title)
 
         with zipfile.ZipFile(
@@ -440,6 +498,7 @@ def main(argv: list[str] | None = None) -> int:
         metavar="BUILDID",
         help="16- or 64-digit build ID supported by every native module (repeat as needed)",
     )
+    parser.add_argument("--eevee-sdk", type=Path, help="directory containing the SDK headers used to build Eevee")
     parser.add_argument("--min-runtime", type=int, help="minimum companion runtime in package metadata")
     args = parser.parse_args(argv)
     try:
@@ -453,6 +512,7 @@ def main(argv: list[str] | None = None) -> int:
             module_abi=args.abi,
             module_build_ids=args.build_id,
             min_runtime=args.min_runtime,
+            eevee_sdk=args.eevee_sdk,
         )
     except PackageError as exc:
         parser.error(str(exc))

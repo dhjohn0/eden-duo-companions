@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 cmake_minimum_required(VERSION 3.22)
-project(eden-dsmod-native-modules LANGUAGES CXX)
+project(eden-dsmod-native-modules LANGUAGES C CXX)
 
 if(ANDROID AND NOT ANDROID_STL STREQUAL "c++_static")
     message(FATAL_ERROR "Native DSMod modules must use -DANDROID_STL=c++_static")
@@ -98,8 +98,13 @@ endfunction()
 
 dsmod_add_module(dsmod-eevee EXCLUDE_FROM_ALL
     TITLE 0100187003A36000
-    SOURCES 0100187003A36000.cpp pla_font.cpp eevee_details_style.h eevee_party_details.h eevee_party_icons.h
+    SOURCES 0100187003A36000.cpp pla_font.cpp eevee_xbrz.c eevee_details_style.h eevee_party_details.h eevee_party_icons.h
+        third_party/xbrz/kayahr_xbrz.c third_party/xbrz/wabt/wasm-rt-impl.c
+        third_party/xbrz/wabt/wasm-rt-mem-impl.c
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/third_party/xbrz/wabt"
+    COMPILE_DEFINITIONS WASM_RT_MEMCHECK_BOUNDS_CHECK=1 WASM_RT_USE_MMAP=0 WASM_RT_ALLOW_SEGUE=0
     EXPORTS eden_dsmod_get_module eden_dsmod_get_extensions eden_dsmod_get_font_extensions)
+target_compile_options(dsmod-eevee PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=native/modules")
 
 option(BUILD_TESTING "Build companion test executables" OFF)
 include(CTest)
