@@ -118,7 +118,7 @@ struct State {
     bool catch_page_aimed{};
     uint32_t catch_tick{}, catch_item_tick{};
     Clock::time_point catch_last_tick{}, catch_item_expires{};
-    bool battle_switch_ready{}, battle_forced_switch{};
+    bool battle_switch_ready{}, battle_forced_switch{}, battle_forced_return{};
     uint32_t battle_forced_tick{}, battle_forced_mask{};
     Clock::time_point battle_forced_sampled{}, battle_forced_expires{};
     uint32_t battle_switch_actor{}, battle_reserved_switch_slot{};
@@ -1745,6 +1745,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     state.battle_forced_switch = in_battle && forced_mask &&
                                 now - state.battle_forced_sampled < MessageFreshness;
     state.battle_forced_mask = state.battle_forced_switch ? forced_mask : 0;
+    state.battle_forced_return = in_battle && (state.battle_forced_return || state.battle_forced_switch);
     uint8_t forced_slot{};
     const auto forced_result = state.commands.Poll(mailbox, eevee::CommandKind::ForcedSwitch,
         forced_tick, in_battle && now < state.battle_forced_expires, forced_slot);
@@ -1990,6 +1991,10 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         destination = 2;
     else if (state.battle_forced_switch && !on_battle_party)
         destination = 13;
+    else if (state.battle_forced_return && command_interactive) {
+        state.battle_forced_return = false;
+        destination = 1;
+    }
     else if (draft_finished || (!draft.token && target_result == eevee::CommandResult::Accepted))
         destination = 1;
     else if (in_battle && (!on_battle_page || (move_finished && on_fight && !fresh_skill) || switched))
