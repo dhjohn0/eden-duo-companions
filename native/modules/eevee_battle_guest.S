@@ -133,8 +133,8 @@ eevee_skill_snapshot:
     ldp x9, x10, [sp], #32
     b eevee_skill_snapshot_resume
 
-// The game's command setup hides Run for mode zero with no override.
-// Keep the move picker restricted to that trainer command path.
+// In trainer mode the command view's Back flag identifies the second
+// command in a solo double battle. Encode the active position plus one.
 .global eevee_trainer_mode
 eevee_trainer_mode:
     sub w8, w0, #2
@@ -142,9 +142,10 @@ eevee_trainer_mode:
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
     ldrb w10, [x22, #0xb]
-    orr w10, w10, w0
-    cmp w10, #0
-    cset w10, eq
+    cmp w10, #1
+    ccmp w0, #0, #0, ls
+    add w10, w10, #1
+    csel w10, w10, wzr, eq
     str w10, [x9, #84]
     ldp x9, x10, [sp], #16
     b eevee_trainer_mode_resume
@@ -1444,15 +1445,16 @@ eevee_command_moves:
     cbz x0, 1f
     ldr x0, [x0, #0x58]
     cbz x0, 1f
-    str x0, [sp, #64]
+    stp x0, x9, [sp, #64]
     ldr x8, [x0]
     ldr x8, [x8, #0x6b8]
     blr x8
     bl eevee_party_status_snapshot
-    ldr x0, [sp, #64]
+    ldp x0, x9, [sp, #64]
     ldr x8, [x0]
     ldr x8, [x8, #0x6b0]
-    mov w1, wzr
+    ldr w1, [x9, #84]
+    sub w1, w1, #1
     blr x8
 1:
     adrp x9, eevee_mailbox
@@ -1739,9 +1741,10 @@ eevee_skill_setup:
     ldr x10, [x9, #232]
     cbz x10, 1f
     str xzr, [x9, #232]
-    cbnz w2, 1f
     ldr w11, [x9, #84]
     cbz w11, 1f
+    cmp w2, #1
+    b.hi 1f
     cbz x1, 1f
     ldr x12, [x0, #0x320]
     cbz x12, 1f
@@ -1763,7 +1766,7 @@ eevee_skill_setup:
     cbz w13, 1f
     and w13, w3, #1
     str x1, [x0, #0xa8]
-    strb wzr, [x0, #0xb0]
+    strb w2, [x0, #0xb0]
     strb w13, [x0, #0xb1]
     str wzr, [x0, #0xbc]
     str w14, [x0, #0xc0]
