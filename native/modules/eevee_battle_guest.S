@@ -1614,8 +1614,20 @@ eevee_double_draft_snapshot:
     ldr x8, [x19]
     ldr x8, [x8, #0x6f8]
     blr x8
-    cmp w0, #3
+    // The game uses four-slot layouts for subtype 0, 3 and 4 of format 1.
+    // Format 3 is the separate three-slot layout.
+    cmp w0, #1
     b.ne .Ldraft_snapshot_done
+    ldr x8, [x19]
+    ldr x8, [x8, #0x720]
+    mov x0, x19
+    blr x8
+    and w0, w0, #255
+    cbz w0, .Ldraft_four_slots
+    sub w0, w0, #3
+    cmp w0, #1
+    b.hi .Ldraft_snapshot_done
+.Ldraft_four_slots:
     mov w21, wzr
 .Ldraft_battler:
     ldr x8, [x19]
@@ -1623,9 +1635,13 @@ eevee_double_draft_snapshot:
     mov x0, x19
     mov w1, w21
     blr x8
-    cbz x0, .Ldraft_snapshot_done
     add x8, x20, #3952
     add x8, x8, w21, uxtw #4
+    cbnz x0, .Ldraft_read_battler
+    tbz w21, #0, .Ldraft_snapshot_done
+    stp xzr, xzr, [x8]
+    b .Ldraft_next_battler
+.Ldraft_read_battler:
     ldrh w9, [x0, #0x78]
     ldr w10, [x0, #0x7c]
     orr x9, x9, x10, lsl #32
