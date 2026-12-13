@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_dex_registration": (0x8DB084, 0x8DAF54, "c0050036e00313aa9dcfff97086040f9480200b4", 0),
     "eevee_evolution_message": (0x1FEEC4, 0x1FED94, "4007003688ce4d39c8020034", 0),
     "eevee_catch_summary": (0x82A634, 0x82A504, "40010036682a41f9080940f91f0d00b9", 0),
     "eevee_catch_result_text": (0x830074, 0x82FF44, "40140036883e40f9e00313aa151500b9", 0),
@@ -73,6 +74,8 @@ RESUME = {
     "eevee_level_up_stats_wait": "eevee_level_up_stats",
     "eevee_catch_dex_confirm": "eevee_catch_dex",
     "eevee_catch_dex_wait": "eevee_catch_dex",
+    "eevee_dex_registration_pressed": "eevee_dex_registration",
+    "eevee_dex_registration_wait": "eevee_dex_registration",
     "eevee_evolution_message_pressed": "eevee_evolution_message",
     "eevee_evolution_message_wait": "eevee_evolution_message",
     "eevee_catch_bag_tick_resume": "eevee_catch_bag_tick",
@@ -162,6 +165,7 @@ NO_INPUT_BRANCH_BITS = {
     "eevee_catch_summary_wait": 14,
     "eevee_catch_result_text_wait": 14,
     "eevee_catch_dex_wait": 14,
+    "eevee_dex_registration_wait": 14,
     "eevee_evolution_message_wait": 14,
     "eevee_level_up_exp_wait": 19,
     "eevee_level_up_stats_wait": 19,
@@ -269,7 +273,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 19 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 18 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

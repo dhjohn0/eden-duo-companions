@@ -1856,6 +1856,10 @@ eevee_message_hook eevee_catch_summary, x19, eevee_result_message_enabled, eevee
 eevee_message_hook eevee_catch_result_text, x19, eevee_result_message_enabled, eevee_catch_result_text_confirm, eevee_catch_result_text_wait
 eevee_message_hook eevee_catch_dex, x19, eevee_catch_dex_enabled, eevee_catch_dex_confirm, eevee_catch_dex_wait
 
+
+// The new-entry sequence has a separate A/B wait after its opening animation.
+eevee_message_hook eevee_dex_registration, x19, eevee_result_message_enabled, eevee_dex_registration_pressed, eevee_dex_registration_wait
+
 // The demo sequence checks A/B again after its message window has finished.
 // Match the evolution message table so other sequences keep their own input.
 .macro eevee_evolution_message_enabled
