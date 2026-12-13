@@ -560,6 +560,32 @@ scene_hook eevee_battle_enter, 1
 capture_hook eevee_catch_enter, 1
 capture_hook eevee_catch_exit, 0
 
+// The field encounter task runs through registration and its return transition.
+// Keep its owner separately from the shorter capture controls lifecycle.
+.global eevee_encounter_update
+eevee_encounter_update:
+    stp x0, x30, [sp, #-16]!
+    adrp x8, eevee_mailbox
+    add x8, x8, :lo12:eevee_mailbox
+    ldr w9, [x8, #3848]
+    cbz w9, .Lencounter_run
+    str x0, [x8, #3904]
+.Lencounter_run:
+    str x8, [sp, #-16]!
+    bl .Lencounter_original
+    ldr x8, [sp], #16
+    ldp x9, x30, [sp], #16
+    tbz w0, #0, .Lencounter_done
+    ldr x10, [x8, #3904]
+    eor x10, x10, x9
+    cbnz x10, .Lencounter_done
+    str xzr, [x8, #3904]
+.Lencounter_done:
+    ret
+.Lencounter_original:
+    sub sp, sp, #0xc0
+    b eevee_encounter_update_resume
+
 // Submit at the capture menu's update, using the same callback as its buttons.
 .global eevee_catch_menu
 eevee_catch_menu:
