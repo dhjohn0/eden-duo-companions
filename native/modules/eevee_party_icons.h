@@ -49,16 +49,15 @@ inline int IconRank(std::string_view request, std::string_view name) {
     return (same_form ? 4 : 0) + gender_rank;
 }
 
-inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
-                       void* receiver, EdenDsmodImageSink sink, bool party_sprite = true) {
+inline uint64_t FindIconTexture(std::span<const uint8_t> data, std::string_view request, bool party_sprite) {
     if ((party_sprite && request.size() != 7) || !Contains(data, 0, 0x30) ||
         std::memcmp(data.data(), "BNTX", 4) != 0)
-        return false;
+        return 0;
 
     const auto count = ReadLittleEndian<uint32_t>(data, 0x24);
     const auto table = ReadLittleEndian<uint64_t>(data, 0x28);
     if (count > 4096 || !Contains(data, table, uint64_t(count) * 8))
-        return false;
+        return 0;
 
     uint64_t selected{};
     int best_rank = -1;
@@ -79,6 +78,12 @@ inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
             best_rank = rank;
         }
     }
+    return selected;
+}
+
+inline bool DecodeIcon(std::span<const uint8_t> data, std::string_view request,
+                       void* receiver, EdenDsmodImageSink sink, bool party_sprite = true) {
+    const auto selected = FindIconTexture(data, request, party_sprite);
     if (!selected)
         return false;
 

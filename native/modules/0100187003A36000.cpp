@@ -3,6 +3,7 @@
 #include "core/mods/dsmod_module_abi.h"
 
 #include "eevee_bag.h"
+#include "eevee_battle_icon.h"
 #include "eevee_commands.h"
 #include "eevee_party_details.h"
 #include "eevee_details_style.h"
@@ -2633,6 +2634,8 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
         return false;
     const std::string_view source(key);
     try {
+        if (source == eevee::FightIconKey)
+            return host && eevee::LoadFightIcon(*host, receiver, sink);
         if (source == "module:eevee-details:font") {
             auto& state = *static_cast<State*>(instance);
             std::lock_guard lock(state.font_mutex);

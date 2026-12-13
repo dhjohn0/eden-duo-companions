@@ -360,6 +360,8 @@ def battle_button(component):
     x, y, size, _ = rect
     archive = "romfs:/bin/app/battle/bin/battle_command_00"
     image = f"{archive}.arc#timg/__Combined.bntx#battle_command_{component['icon']}_off_00^q"
+    if component.get("smooth"):
+        image = "module:eevee-battle:fight"
     text = f"{archive}_eng.arc#timg/__Combined.bntx#grpfont_battle_{component['icon']}Button_text_01^s"
     text_width = round(size * 0.82)
     text_height = round(text_width * 0.8)
@@ -392,7 +394,7 @@ def battle_button(component):
 def battle_main(component):
     catch = component.get("catch", False)
     buttons = [
-        dict(rect=[420, 276, 400, 400], icon="battle", outline="#81304C",
+        dict(rect=[420, 276, 400, 400], icon="battle", outline="#81304C", smooth=not catch,
              action="open_wild_catch_throw" if catch else "open_battle_fight"),
         dict(rect=[219, 613, 200, 200], icon="run" if catch else "poke",
              outline="#225669" if catch else "#245522",
