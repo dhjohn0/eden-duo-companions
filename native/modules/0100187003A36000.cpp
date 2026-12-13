@@ -1581,6 +1581,26 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     uint32_t trainer_mode{};
     state.battle_switch_ready = command_ready && !fresh_skill &&
         mailbox.load_u32(mailbox.userdata, 84, &trainer_mode) && trainer_mode;
+    const bool show_active = page == "battle" && command_ready && trainer_mode && !target_ready;
+    host.publish_i64(host.userdata, "battle_second_choice", show_active && trainer_mode == 2);
+    uint64_t active{};
+    if (show_active && mailbox.load_u64(mailbox.userdata, 4016, &active) && (active >> 32)) {
+        const auto member = std::ranges::find_if(state.party, [&](const auto& candidate) {
+            return candidate.record_seed == static_cast<uint32_t>(active) && candidate.species == (active >> 32);
+        });
+        if (member != state.party.end()) {
+            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch());
+            const auto phase = elapsed.count() % 820;
+            const auto lift = (phase < 520) ? (112 * phase * (520 - phase) / (520 * 520)) : 0;
+            host.publish_i64(host.userdata, "battle_active_visible", 1);
+            host.publish_i64(host.userdata, "battle_active_bounce", -lift);
+            host.publish_text(host.userdata, "battle_active_icon", member->icon.data());
+        } else {
+            host.publish_i64(host.userdata, "battle_active_visible", 0);
+        }
+    } else {
+        host.publish_i64(host.userdata, "battle_active_visible", 0);
+    }
     bool switch_fresh = in_battle && switch_choice.slot >= 0 && now < switch_choice.expires;
     uint64_t rejected{};
     if (switch_choice.tick && mailbox.load_u64 && mailbox.load_u64(mailbox.userdata, 256, &rejected) &&

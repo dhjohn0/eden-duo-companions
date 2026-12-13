@@ -62,6 +62,7 @@
   "enforce": [{"action": "catch_back", "every_ms": 160}],
   "enforce_gate": {"point": "catch_cancel_aim", "max": 1},
   "actions": {
+    "battle_command_back": {"kind": "button", "button": "B", "frames": 4, "enabled_bind": "battle_second_choice"},
     "battle_target_back": {"kind": "button", "button": "B", "frames": 4, "enabled_bind": "battle_target_ready"},
     "catch_back": {"kind": "button", "button": "B", "frames": 4, "enabled_bind": "catch_cancel_aim"},
     "catch_throw": {"kind": "button", "button": "A", "frames": 4, "enabled_bind": "catch_throw_ready"},

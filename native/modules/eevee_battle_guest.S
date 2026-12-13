@@ -1557,6 +1557,13 @@ eevee_command_moves:
     add w12, w12, #1
     stlr w12, [x9]
     ldar w12, [x9]
+    mov x10, xzr
+    cbz x0, .Lactive_sprite_ready
+    ldr w10, [x0, #0x70]
+    ldrh w11, [x0, #0x78]
+    orr x10, x10, x11, lsl #32
+.Lactive_sprite_ready:
+    str x10, [x9, #(4016 - 192)]
     mov w11, wzr
     cbz x0, 3f
     ldrb w11, [x0, #0x2e0]

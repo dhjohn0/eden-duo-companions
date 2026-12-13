@@ -378,6 +378,9 @@ def battle_button(component):
                             "src": text, "tint": component["outline"]})
         widgets.append({"type": "image", "rect": [text_left, text_top, text_width, text_height], "src": text})
     widgets.append(tap_rect(rect, id=f"battle_main_{component['icon']}", on_tap=component["action"]))
+    if "need_bind" in component:
+        for widget in widgets:
+            widget["need_bind"] = component["need_bind"]
     return widgets
 
 
@@ -394,11 +397,19 @@ def battle_main(component):
     ]
     if catch:
         buttons[0]["label"] = "Get\nReady"
-    return [
+    else:
+        buttons.append(dict(rect=[94, 397, 160, 160], icon="back", outline="#613B79",
+                            action="battle_command_back", need_bind="battle_second_choice"))
+    widgets = [
         {"type": "label", "rect": [52, 45, 700, 0], "text": "Main Menu", "text_scale": 6,
          "color": "#FFF2E3"},
         *(widget for button in buttons for widget in battle_button(button)),
     ]
+    if not catch:
+        widgets.append({"type": "image", "rect": [488, 98, 264, 212],
+                        "src_bind": "battle_active_icon", "src_hold": False,
+                        "need_bind": "battle_active_visible", "y_bind": "battle_active_bounce"})
+    return widgets
 
 
 def bag_scroll():
@@ -560,7 +571,7 @@ def pokemon_selector(canvas_width, canvas_height, *, visible, close, title, card
          "tint": "#263D34", **show},
         tap_rect(sheet, tap_block=True, **show),
         {"type": "label", "rect": [35, top + 24, 485, 0], "text_scale": 5, "color": TAB_TEXT,
-         "text": "Choose a Pokémon", **show},
+         "text": title, **show},
         *([{"type": "label", "rect": [1120, top + 28, 500, 0], "text_scale": 4,
             "color": "#C1DAC8", "align": "right", "fit_text": True, "max_lines": 1,
             "wrap_width": 500, "text_min_scale": 2, "bind_text": subtitle, **show}]
