@@ -76,6 +76,9 @@ struct DoubleBattleDraft {
     Clock::time_point expires{};
 };
 
+constexpr int GroupTargetConfirmation = 1 << 4;
+constexpr unsigned NativeGroupTarget = 1;
+
 // Mirror the target view's move-range table. Zero means the move resolves
 // without a picker. Special cases such as Curse stay on the native path.
 int DoubleMoveTargets(std::span<const uint8_t> move, unsigned move_id, unsigned actor) {
@@ -87,6 +90,7 @@ int DoubleMoveTargets(std::span<const uint8_t> move, unsigned move_id, unsigned 
     switch (ranges[move[0x14]]) {
     case 0: case 1: return 10 | ally;
     case 3: return 10;
+    case 2: case 4: return GroupTargetConfirmation;
     case 5: return own | ally;
     case 6: return ally;
     case 9: case 10: case 14: return own;
@@ -1135,6 +1139,15 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         return true;
     }
     auto& draft = state.double_draft;
+    const auto submit_target = [&](int move_slot, uint32_t move, unsigned target) {
+        const auto expires = Clock::now() + std::chrono::seconds(3);
+        draft.token = ((target + 1) << 24) | (draft.actor << 16) | move;
+        draft.expires = expires;
+        draft.targets = 0;
+        state.battle_choice = {move_slot, move, 0, expires};
+        state.battle_choice_failed = false;
+        return true;
+    };
     if (name == "battle_draft_back") {
         if (!draft.targets || draft.token)
             return false;
@@ -1147,13 +1160,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             if (slot < 0 || slot >= 4 || !(draft.targets & (1u << slot)) ||
                 state.commands.Pending() || state.battle_choice.slot >= 0)
                 return false;
-            const auto now = Clock::now();
-            draft.token = (static_cast<uint32_t>(slot + 1) << 24) | (draft.actor << 16) | draft.move;
-            draft.expires = now + std::chrono::seconds(3);
-            draft.targets = 0;
-            state.battle_choice = {draft.move_slot, draft.move, 0, draft.expires};
-            state.battle_choice_failed = false;
-            return true;
+            return submit_target(draft.move_slot, draft.move, static_cast<unsigned>(slot));
         }
         return state.in_battle && slot >= 0 && slot < 4 &&
                (state.battle_targets & (1u << slot)) &&
@@ -1170,6 +1177,8 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             const int targets = DoubleMoveTargets(eevee::MoveData(state.detail_text.move_data, move), move, draft.actor);
             if (targets < 0 || draft.token)
                 return false;
+            if (targets == GroupTargetConfirmation)
+                return submit_target(static_cast<int>(slot), move, NativeGroupTarget);
             for (unsigned target = 0; target < draft.battlers.size(); ++target) {
                 if ((targets & (1u << target)) && (draft.battlers[target] >> 48))
                     draft.targets |= 1u << target;
