@@ -29,6 +29,11 @@ eevee_command_probe:
     ldr w12, [x12, #8]
     cmp w12, #0x40
     b.ne 2f
+    ldr w12, [x9, #84]
+    cmp w12, #1
+    b.ne .Lkeep_switch_reservation
+    str wzr, [x9, #4088]
+.Lkeep_switch_reservation:
     ldr w12, [x9]
     add w12, w12, #1
     stlr w12, [x9]
@@ -652,6 +657,7 @@ eevee_summary_stats_tick:
     str wzr, [x9, #508]
     str xzr, [x9, #4072]
     str wzr, [x9, #4080]
+    str wzr, [x9, #4088]
     ldp x9, x10, [sp]
     b \name\()_resume
 .endm
@@ -2074,6 +2080,10 @@ eevee_switch_setup:
     add w15, w15, #1
     cmp w14, w15
     b.hi 2f
+    ldr w15, [x9, #4088]
+    sub w15, w15, #1
+    cmp w11, w15
+    b.eq 2f
     add w13, w13, #1
     str w13, [x9, #276]
     mov x0, x19
@@ -2112,6 +2122,18 @@ eevee_switch_setup:
 eevee_switch_commit:
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
+    // Reserve the first accepted replacement, including native menu choices.
+    ldr w10, [x9, #84]
+    cmp w10, #1
+    b.ne .Lswitch_check_touch
+    ldr x11, [x19, #0x318]
+    ldrb w12, [x11, #0x19]
+    cmp w12, #1
+    b.ne .Lswitch_check_touch
+    ldrb w12, [x11]
+    add w12, w12, #1
+    str w12, [x9, #4088]
+.Lswitch_check_touch:
     ldr x10, [x9, #240]
     cbz x10, 1f
     ldr x11, [x9, #248]

@@ -119,7 +119,7 @@ struct State {
     uint32_t catch_tick{}, catch_item_tick{};
     Clock::time_point catch_last_tick{}, catch_item_expires{};
     bool battle_switch_ready{};
-    uint32_t battle_switch_actor{};
+    uint32_t battle_switch_actor{}, battle_reserved_switch_slot{};
     std::array<uint64_t, 2> battle_active_members{};
     const char* battle_switch_status{};
     struct SwitchChoice {
@@ -753,6 +753,9 @@ bool CanBattleSwitch(const State& state, const Member& member) {
         return false;
     const uint64_t identity = member.record_seed | (uint64_t{member.species} << 32);
     if (std::ranges::find(state.battle_active_members, identity) != state.battle_active_members.end())
+        return false;
+    const auto slot = BattlePartySlot(state, member);
+    if (state.battle_switch_actor == 2 && slot + 1 == state.battle_reserved_switch_slot)
         return false;
     const auto live = BattlePartyRecord(state, member);
     return live ? (live >> 52) != 0 : member.hp != 0;
@@ -1696,6 +1699,9 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     }
     auto& switch_choice = state.battle_switch;
     state.battle_switch_actor = trainer_mode;
+    state.battle_reserved_switch_slot = 0;
+    if (command_interactive && trainer_mode == 2)
+        mailbox.load_u32(mailbox.userdata, 4088, &state.battle_reserved_switch_slot);
     state.battle_switch_ready = command_interactive && !fresh_skill && trainer_mode && !draft.token && stable_battlers;
     host.publish_i64(host.userdata, "battle_second_choice",
                      page == "battle" && command_ready && trainer_mode == 2 && !target_ready);
