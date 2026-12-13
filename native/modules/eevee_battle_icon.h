@@ -4,7 +4,7 @@
 #include "eevee_party_details.h"
 #include "texture_blocks.h"
 
-extern "C" bool EeveeScaleFightIcon(const uint8_t* source, uint8_t* target);
+extern "C" bool EeveeScaleFightIcon(const uint8_t* source, uint8_t* target, unsigned scale);
 
 namespace eevee {
 
@@ -14,7 +14,7 @@ inline bool LoadFightIcon(const EdenDsmodHostApi& host, void* receiver, EdenDsmo
     const auto archive = ReadDetailsFile(host,
         "romfs:/bin/app/battle/bin/battle_command_00.arc#timg/__Combined.bntx", 4 * 1024 * 1024);
     const auto entry = FindIconTexture(archive, "battle_command_battle_off_00^q", false);
-    constexpr int width = 100, height = 100, scale = 4;
+    constexpr int width = 100, height = 100, scale = 6;
     if (!entry || ReadLittleEndian<uint16_t>(archive, entry + 0x12) != 0 ||
         ReadLittleEndian<uint32_t>(archive, entry + 0x1c) >> 8 != 0x1c ||
         ReadLittleEndian<uint32_t>(archive, entry + 0x24) != width ||
@@ -44,7 +44,7 @@ inline bool LoadFightIcon(const EdenDsmodHostApi& host, void* receiver, EdenDsmo
     }
 
     std::vector<uint8_t> smooth(width * height * scale * scale * 4);
-    if (!EeveeScaleFightIcon(pixels.data(), smooth.data()))
+    if (!EeveeScaleFightIcon(pixels.data(), smooth.data(), scale))
         return false;
     sink(receiver, width * scale, height * scale, smooth.data(), smooth.size());
     return true;

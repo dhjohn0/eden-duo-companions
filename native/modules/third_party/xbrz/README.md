@@ -2,7 +2,7 @@
 
 This is Klaus Reimer's AssemblyScript port of Zenju's xBRZ algorithm. The source under `upstream/` is from [xBRZ 1.1.2](https://github.com/kayahr/xbrz/tree/bab2980d2e7db4f292cbc48c459a7398fa4ea643), released under [GPL-3.0-only](upstream/LICENSE.md).
 
-On 2026-12-13 the Eevee companion adapted xBRZ for native asset loading by generating `kayahr_xbrz.c` and `.h` with [WABT 1.0.42](https://github.com/WebAssembly/wabt/tree/1.0.42). The AssemblyScript is unmodified. The companion calls the generated implementation with the default small lookup table at 4×. WABT runtime sources in `wabt/` retain their [Apache-2.0 license](wabt/LICENSE).
+On 2026-12-13 the Eevee companion adapted xBRZ for native asset loading by generating `kayahr_xbrz.c` and `.h` with [WABT 1.0.42](https://github.com/WebAssembly/wabt/tree/1.0.42). The AssemblyScript is unmodified. The companion calls the generated implementation with the default small lookup table at 6×. WABT runtime sources in `wabt/` retain their [Apache-2.0 license](wabt/LICENSE).
 
 To regenerate from this directory, use AssemblyScript 0.28.10 and WABT 1.0.42.
 
