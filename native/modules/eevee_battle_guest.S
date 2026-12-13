@@ -943,6 +943,8 @@ eevee_field_update:
     add x22, x22, :lo12:eevee_mailbox
     str wzr, [x22, #188]
     str wzr, [x22, #280]
+    bl .Lcontinue_evolution_item
+    cbnz w0, .Lfield_waiting_for_level_move
     add x8, x22, #352
     ldr w0, [x8]
     add w0, w0, #1
@@ -954,6 +956,12 @@ eevee_field_update:
     ldp x0, x1, [sp], #32
     sub sp, sp, #0x60
     b eevee_field_update_resume
+
+.Lfield_waiting_for_level_move:
+    ldp x22, x30, [sp, #16]
+    add sp, sp, #32
+    mov w0, #1
+    ret
 
 // Observe the native map transfer factory's result for our escape scene only.
 .global eevee_escape_transfer_result
@@ -1099,7 +1107,7 @@ eevee_escape_transfer_result:
     str w11, [x22, #396]
     ldr w8, [x22, #356]
     cmp w8, #4
-    b.eq .Lnative_rare_candy
+    b.eq .Luse_evolution_item
     cmp w21, #50
     b.eq .Litem_failed
     ldr w8, [x22, #360]
@@ -1268,40 +1276,291 @@ eevee_escape_transfer_result:
     mov x0, x20
     b .Litem_done
 
-.Lnative_rare_candy:
-    cmp w21, #50
-    b.ne .Litem_failed
-    ldr x0, [sp, #0xb8]
-    ldr x8, [x0, #0xc8]
-    cbz x8, .Litem_failed
-    bl eevee_native_field_bag_context
-    cbz x0, .Litem_failed
-    ldr x8, [x0, #0xd0]
-    cbz x8, .Litem_failed
-    ldr x9, [x8, #0x10]
-    cmp x9, x19
-    b.ne .Litem_failed
-    ldr x0, [x8, #0x28]
-    cbz x0, .Litem_failed
-    ldr x8, [x0]
-    ldr x8, [x8, #0x50]
-    mov w1, w23
-    blr x8
-    cmp x0, x20
-    b.ne .Litem_failed
+// Native evolution argument at mailbox + 4096. Its layout is the same in
+// both games. The continuation starts after the argument's last field.
+.set EvolutionPokemon, 0
+.set EvolutionSpecies, 8
+.set EvolutionRule, 12
+.set EvolutionMethod, 16
+.set EvolutionStoneFlag, 20
+.set EvolutionSceneStatus, 28
+.set LevelMoveIndex, 40
+.set EvolutionItemState, 48
+.set EvolutionItemResult, 52
+.set LevelMove, 56
+.set LevelMoveChoice, 60
+.set EvolutionItemId, 64
+.set EvolutionInventory, 72
 
-    // Set the selected party row as the native picker does. Its handler
-    // owns the level-up state machine, move prompts, evolution and item spend.
-    ldr x0, [sp, #0xb8]
-    strh w23, [x0, #0xfc]
+.Luse_evolution_item:
+    // The native scene keeps its argument across frames. The second mailbox
+    // page holds that argument and our continuation until the scene completes.
+    stp x25, x26, [sp, #-32]!
+    stp x27, x30, [sp, #16]
+    add x25, x22, #1, lsl #12
+    ldr w8, [x25, #EvolutionItemState]
+    cbnz w8, .Levolution_item_rejected
+    ldr x26, [x22, #400]
+    ldr x26, [x26]
+    ldr x26, [x26]
+    ldr x8, [x26, #0x68]
+    cbz x8, .Levolution_item_rejected
+    ldr x8, [x26, #0x70]
+    cbz x8, .Levolution_item_rejected
+    ldr x8, [x26, #0x98]
+    cbz x8, .Levolution_item_rejected
+    ldr x27, [x8, #0x60]
+    cbz x27, .Levolution_item_rejected
+
+    stp xzr, xzr, [x25, #8]
+    stp xzr, xzr, [x25, #24]
+    str wzr, [x25, #LevelMoveIndex]
+    str wzr, [x25, #EvolutionItemResult]
+    str wzr, [x25, #LevelMove]
+    str wzr, [x25, #LevelMoveChoice]
+    str w21, [x25, #EvolutionItemId]
+    cmp w21, #50
+    b.eq .Luse_level_up_candy
+
+    add x0, sp, #32
     mov w1, w21
-    mov w2, w23
+    bl eevee_native_item_construct
+    add x0, sp, #32
+    bl eevee_native_item_effect
+    cmp w0, #24
+    b.ne .Levolution_item_rejected
+    add x0, sp, #32
+    mov x1, x26
+    mov w2, wzr
+    bl eevee_native_evolution_context
+    mov x0, x20
+    add x1, sp, #32
+    mov w2, w21
+    add x3, x25, #EvolutionSpecies
+    add x4, x25, #EvolutionRule
+    bl eevee_native_item_evolution
+    tbz w0, #0, .Levolution_item_rejected
+    mov w8, #7
+    str w8, [x25, #EvolutionMethod]
+    mov w8, #1
+    strb w8, [x25, #EvolutionStoneFlag]
+    bl .Lretain_evolution_item
+    bl .Lstart_evolution_scene
+    b .Levolution_item_ack
+
+.Luse_level_up_candy:
+    // Run the same item and stat routines as the native Bag's candy branch.
+    add x0, sp, #32
+    mov w1, #50
+    bl eevee_native_item_construct
+    mov x0, x20
+    add x1, sp, #32
+    mov w2, wzr
+    bl eevee_native_item_can_use
+    tbz w0, #0, .Levolution_item_rejected
+    mov x0, x20
+    add x1, sp, #32
+    mov w2, wzr
     mov w3, wzr
-    mov w11, #5
-    str w11, [x22, #396]
-    bl eevee_native_field_bag_use
-    tbz w0, #0, .Litem_failed
-    b .Lack_field_item
+    bl eevee_native_item_apply
+    tbz w0, #0, .Levolution_item_rejected
+    mov x0, x20
+    mov w1, wzr
+    bl eevee_native_level_refresh
+    mov x0, x20
+    bl eevee_native_level_stats
+    mov x0, x19
+    mov w1, #50
+    mov w2, #1
+    bl eevee_native_item_consume
+    tbz w0, #0, .Levolution_item_rejected
+    bl .Lretain_evolution_item
+    bl .Llearn_level_moves
+
+.Levolution_item_ack:
+    ldp x27, x30, [sp, #16]
+    ldp x25, x26, [sp], #32
+    add x8, x22, #16
+    stlr x24, [x8]
+    mov w0, #1
+    b .Litem_done
+
+.Levolution_item_rejected:
+    ldp x27, x30, [sp, #16]
+    ldp x25, x26, [sp], #32
+    b .Litem_failed
+
+// x25 is the persistent request. x26 is the game context and x27 its live
+// party. Keep the Pokémon and inventory alive until the scene has closed.
+.Lretain_evolution_item:
+    str x30, [sp, #-16]!
+    str x20, [x25, #EvolutionPokemon]
+    str x19, [x25, #EvolutionInventory]
+    add x0, x20, #0x48
+    ldr x8, [x0]
+    ldr x8, [x8, #0x10]
+    blr x8
+    add x0, x19, #0x48
+    ldr x8, [x0]
+    ldr x8, [x8, #0x10]
+    blr x8
+    ldr x30, [sp], #16
+    ret
+
+.Llearn_level_moves:
+    stp x29, x30, [sp, #-64]!
+    mov x29, sp
+.Lnext_level_move:
+    mov x0, x20
+    add x1, x25, #LevelMoveIndex
+    add x2, x25, #LevelMove
+    mov x3, xzr
+    bl eevee_native_learn_level_move
+    cmp w0, #1
+    b.eq .Lwait_level_move
+    cmp w0, #3
+    b.ne .Lnext_level_move
+    str wzr, [x25, #LevelMove]
+    add x0, sp, #16
+    mov x1, x26
+    mov w2, wzr
+    bl eevee_native_evolution_context
+    mov x0, x20
+    add x1, sp, #16
+    mov x2, x27
+    add x3, x25, #EvolutionSpecies
+    add x4, x25, #EvolutionRule
+    bl eevee_native_level_evolution
+    tbz w0, #0, .Lfinish_level_up
+    mov w8, #6
+    str w8, [x25, #EvolutionMethod]
+    ldp x29, x30, [sp], #64
+    b .Lstart_evolution_scene
+
+.Lwait_level_move:
+    mov w8, #1
+    add x9, x25, #EvolutionItemState
+    stlr w8, [x9]
+    ldp x29, x30, [sp], #64
+    ret
+
+.Lfinish_level_up:
+    mov w0, #1
+    ldp x29, x30, [sp], #64
+    b .Lfinish_evolution_item
+
+.Lstart_evolution_scene:
+    str wzr, [x25, #LevelMove]
+    mov w8, #2
+    add x9, x25, #EvolutionItemState
+    stlr w8, [x9]
+    mov x0, x26
+    mov x1, x25
+    b eevee_native_start_evolution
+
+.Lfinish_evolution_item:
+    str x30, [sp, #-16]!
+    str w0, [x25, #EvolutionItemResult]
+    ldr x0, [x25, #EvolutionPokemon]
+    add x0, x0, #0x48
+    ldr x8, [x0]
+    ldr x8, [x8, #0x18]
+    blr x8
+    ldr x0, [x25, #EvolutionInventory]
+    add x0, x0, #0x48
+    ldr x8, [x0]
+    ldr x8, [x8, #0x18]
+    blr x8
+    str xzr, [x25, #EvolutionPokemon]
+    str xzr, [x25, #EvolutionInventory]
+    add x9, x25, #EvolutionItemState
+    stlr wzr, [x9]
+    ldr x30, [sp], #16
+    ret
+
+// While the move picker is active, consume the choice on the game thread
+// before field controls can start another action. The scene itself owns input.
+.Lcontinue_evolution_item:
+    stp x19, x20, [sp, #-64]!
+    stp x25, x26, [sp, #16]
+    stp x27, x28, [sp, #32]
+    stp x29, x30, [sp, #48]
+    add x25, x22, #1, lsl #12
+    ldr w8, [x25, #EvolutionItemState]
+    cbz w8, .Levolution_item_allow_field
+    ldr x20, [x25, #EvolutionPokemon]
+    cmp w8, #2
+    b.eq .Levolution_scene_result
+    add x9, x25, #LevelMoveChoice
+    ldar w28, [x9]
+    cbz w28, .Levolution_item_block_field
+    cmn w28, #1
+    b.eq .Lresume_level_moves
+    lsr w8, w28, #8
+    and w19, w28, #0xff
+    cmp w19, #3
+    b.hi .Lretry_level_move
+    mov w9, w19
+    bl .Lcheck_item_move
+    cbz w0, .Lretry_level_move
+    mov x0, x20
+    mov w1, w19
+    bl eevee_native_clear_move
+    mov x0, x20
+    ldr w1, [x25, #LevelMove]
+    bl eevee_native_learn_move
+
+.Lresume_level_moves:
+    ldr x26, [x22, #400]
+    ldr x26, [x26]
+    ldr x26, [x26]
+    ldr x8, [x26, #0x98]
+    ldr x27, [x8, #0x60]
+    bl .Llearn_level_moves
+.Lretry_level_move:
+    add x9, x25, #LevelMoveChoice
+    stlr wzr, [x9]
+    b .Levolution_item_block_field
+
+.Levolution_scene_result:
+    // 1 and 2 are in progress, 3 and above are terminal. Only spend a
+    // stone if the live Pokémon reached the species chosen by the game.
+    ldr w8, [x25, #EvolutionSceneStatus]
+    cmp w8, #3
+    b.lo .Levolution_item_allow_field
+    mov x0, x20
+    bl eevee_native_species
+    ldr w8, [x25, #EvolutionSpecies]
+    cmp w0, w8
+    b.ne .Levolution_scene_cancelled
+    ldr w1, [x25, #EvolutionItemId]
+    cmp w1, #50
+    b.eq .Levolution_scene_completed
+    ldr x0, [x25, #EvolutionInventory]
+    mov w2, #1
+    bl eevee_native_item_consume
+    tbz w0, #0, .Levolution_scene_spend_failed
+.Levolution_scene_completed:
+    mov w0, #2
+    b .Levolution_scene_cleanup
+.Levolution_scene_cancelled:
+    mov w0, #3
+    b .Levolution_scene_cleanup
+.Levolution_scene_spend_failed:
+    mov w0, #4
+.Levolution_scene_cleanup:
+    bl .Lfinish_evolution_item
+.Levolution_item_allow_field:
+    mov w0, wzr
+    b .Levolution_item_return
+.Levolution_item_block_field:
+    mov w0, #1
+.Levolution_item_return:
+    ldp x29, x30, [sp, #48]
+    ldp x27, x28, [sp, #32]
+    ldp x25, x26, [sp, #16]
+    ldp x19, x20, [sp], #64
+    ret
 
 .Lapply_field_item:
     // x8 is the live save owner. x20 holds the field input's context wrapper.
@@ -1410,113 +1669,34 @@ eevee_escape_transfer_result:
     mov x0, xzr
     ret
 
-// Take the native pause-menu input branch once. The original field update
-// has already checked that it can accept menu input at this point.
-.global eevee_open_field_bag
-eevee_open_field_bag:
-    stp x9, x10, [sp, #-32]!
-    stp x11, x12, [sp, #16]
-    adrp x9, eevee_mailbox
-    add x9, x9, :lo12:eevee_mailbox
-    add x10, x9, #8
-    ldar x11, [x10]
-    cmp w11, #0xb00
-    b.ne .Lfield_bag_replay
-    ldr x10, [x9, #3920]
-    cmp x11, x10
-    b.eq .Lfield_bag_replay
-    ldr w12, [x9, #352]
-    lsr x10, x11, #32
-    sub w12, w12, w10
-    cmp w12, #4
-    b.hi .Lfield_bag_replay
-    str x11, [x9, #3920]
-    ldp x11, x12, [sp, #16]
-    ldp x9, x10, [sp], #32
-    b eevee_open_field_bag_pressed
-
-.Lfield_bag_replay:
-    ldp x11, x12, [sp, #16]
-    ldp x9, x10, [sp], #32
-    tbnz w8, #1, .Lfield_bag_native_press
-    b eevee_open_field_bag_resume
-.Lfield_bag_native_press:
-    b eevee_open_field_bag_pressed
-
-// Supply the Bag option to the main menu's regular submenu dispatcher.
-.global eevee_field_bag_menu
-eevee_field_bag_menu:
-    ldr w8, [x19, #0xb0]
-    cbnz w8, .Lfield_bag_menu_resume
-    stp x9, x10, [sp, #-32]!
-    stp x11, x12, [sp, #16]
-    adrp x9, eevee_mailbox
-    add x9, x9, :lo12:eevee_mailbox
-    add x10, x9, #8
-    ldar x11, [x10]
-    cmp w11, #0xb00
-    b.ne .Lfield_bag_menu_done
-    ldr x12, [x9, #3920]
-    cmp x11, x12
-    b.ne .Lfield_bag_menu_done
-    ldr x10, [x19, #0x98]
-    cbz x10, .Lfield_bag_menu_done
-    ldr w12, [x10, #0x54]
-    cbz w12, .Lfield_bag_menu_done
-    mov w12, #4
-    str w12, [x19, #0xa0]
-    mov w8, #1
-    str w8, [x19, #0xb0]
-.Lfield_bag_menu_done:
-    ldp x11, x12, [sp, #16]
-    ldp x9, x10, [sp], #32
-.Lfield_bag_menu_resume:
-    b eevee_field_bag_menu_resume
-
-// The item view has finished initialization and is waiting on the list.
-.global eevee_native_bag_item_tick
-eevee_native_bag_item_tick:
-    ldr w8, [x19, #0xb8]
-    cbnz w8, .Lnative_bag_resume
-    ldr x8, [x0, #0xd0]
-    cbz x8, .Lnative_bag_replay
-    ldr w8, [x8]
-    cbnz w8, .Lnative_bag_replay
-    ldr x8, [x0, #0xb8]
-    cbz x8, .Lnative_bag_replay
-    ldr x8, [x8, #0x60]
-    cbz x8, .Lnative_bag_replay
-    stp x0, x1, [sp, #-48]!
+// Use evolution items only after the native field loop allows menu input.
+.global eevee_field_evolution_tick
+eevee_field_evolution_tick:
+    stp x0, x1, [sp, #-64]!
     stp x2, x3, [sp, #16]
-    stp x22, x30, [sp, #32]
+    stp x8, x22, [sp, #32]
+    str x30, [sp, #48]
     adrp x22, eevee_mailbox
     add x22, x22, :lo12:eevee_mailbox
     add x8, x22, #3912
     ldr w0, [x8]
     add w0, w0, #1
     stlr w0, [x8]
-    add x8, x22, #8
-    ldar x9, [x8]
-    cmp w9, #0xb00
-    b.ne .Lnative_bag_use_item
-    ldr x10, [x22, #3920]
-    cmp x9, x10
-    b.ne .Lnative_bag_use_item
-    str xzr, [x22, #3920]
-    str xzr, [x8]
-    add x8, x22, #16
-    stlr x9, [x8]
-.Lnative_bag_use_item:
     mov w1, #4
     mov x2, x19
     bl .Luse_item
-    ldp x22, x30, [sp, #32]
+    mov w23, w0
+    ldr x30, [sp, #48]
+    ldp x8, x22, [sp, #32]
     ldp x2, x3, [sp, #16]
-    ldp x0, x1, [sp], #48
-.Lnative_bag_replay:
-    ldr w8, [x19, #0xb8]
-.Lnative_bag_resume:
-    b eevee_native_bag_item_tick_resume
+    ldp x0, x1, [sp], #64
+    cbnz w23, .Lfield_evolution_handled
+    tbnz w8, #1, .Lfield_evolution_native_press
+    b eevee_field_evolution_resume
+.Lfield_evolution_native_press:
+    b eevee_field_evolution_pressed
+.Lfield_evolution_handled:
+    b eevee_field_evolution_handled
 
 // The native swap callback binds changed cards with this same row method.
 // Refresh deferred rows too, since the Party view can be paused under Summary.

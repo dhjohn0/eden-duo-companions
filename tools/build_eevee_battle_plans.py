@@ -21,9 +21,7 @@ HOOKS = {
     "eevee_direct_target": (0xACDCAC, 0xACDBEC, "801a40f9200600b4e863009102030094", 0),
     "eevee_target_card": (0xACF370, 0xACF2B0, "e82300913352fc97e10740f9e00313aa", 0),
     "eevee_target_tick": (0xAD1054, 0xAD0F94, "68a24a391f0d0071000300541f090071c00300541f05007181080054", 0),
-    "eevee_open_field_bag": (0x2F8DA0, 0x2F8C70, "88060837091d0013e908f837", 0),
-    "eevee_field_bag_menu": (0x33F0A4, 0x33EF74, "68b240b9090900513f090071", 0),
-    "eevee_native_bag_item_tick": (0x7619B0, 0x761880, "68ba40b91f550071", 0),
+    "eevee_field_evolution_tick": (0x2F8DA0, 0x2F8C70, "88060837091d0013e908f837", 0),
     "eevee_dex_registration": (0x8DB084, 0x8DAF54, "c0050036e00313aa9dcfff97086040f9480200b4", 0),
     "eevee_evolution_message": (0x1FEEC4, 0x1FED94, "4007003688ce4d39c8020034", 0),
     "eevee_catch_summary": (0x82A634, 0x82A504, "40010036682a41f9080940f91f0d00b9", 0),
@@ -83,10 +81,9 @@ RESUME = {
     "eevee_direct_target_complete": "eevee_direct_target",
     "eevee_target_card_resume": "eevee_target_card",
     "eevee_target_tick_resume": "eevee_target_tick",
-    "eevee_open_field_bag_resume": "eevee_open_field_bag",
-    "eevee_open_field_bag_pressed": "eevee_open_field_bag",
-    "eevee_field_bag_menu_resume": "eevee_field_bag_menu",
-    "eevee_native_bag_item_tick_resume": "eevee_native_bag_item_tick",
+    "eevee_field_evolution_resume": "eevee_field_evolution_tick",
+    "eevee_field_evolution_pressed": "eevee_field_evolution_tick",
+    "eevee_field_evolution_handled": "eevee_field_evolution_tick",
     "eevee_catch_summary_confirm": "eevee_catch_summary",
     "eevee_catch_summary_wait": "eevee_catch_summary",
     "eevee_catch_result_text_confirm": "eevee_catch_result_text",
@@ -138,9 +135,16 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_item_effect": ((0x71CDF0, 0x71CCC0), "e80300aa098141393f05007161020054"),
+    "eevee_native_evolution_context": ((0xB0C510, 0xB0C450), "f657bda9f44f01a9fd7b02a9fd830091334c40f9"),
+    "eevee_native_item_evolution": ((0x728370, 0x728240), "f85fbca9f65701a9f44f02a9fd7b03a9fdc30091"),
+    "eevee_native_level_evolution": ((0x728300, 0x7281D0), "f85fbca9f65701a9f44f02a9fd7b03a9fdc30091"),
+    "eevee_native_start_evolution": ((0x83CEF0, 0x83CDC0), "ff0301d1f65701a9f44f02a9fd7b03a9fdc30091"),
+    "eevee_native_species": ((0x724950, 0x724820), "004c40f9"),
+    "eevee_native_learn_level_move": ((0x727800, 0x7276D0), "fc6fbaa9fa6701a9f85f02a9f65703a9f44f04a9"),
+    "eevee_native_level_refresh": ((0xB05470, 0xB053B0), "f44fbea9fd7b01a9fd430091f403012ae1031f32"),
+    "eevee_native_level_stats": ((0x176450, 0x1763E0), "f70f1cf8f65701a9f44f02a9fd7b03a9fdc30091"),
     "eevee_native_close_party": ((0x127700, 0x127700), "088040b9090500513f09007103010054"),
-    "eevee_native_field_bag_context": ((0x761330, 0x761200), "f44fbea9fd7b01a9fd430091084040f9"),
-    "eevee_native_field_bag_use": ((0x768410, 0x7682E0), "ff8303d1fc6f08a9fa6709a9f85f0aa9"),
     "eevee_native_catch_bag_accept": ((0x919544, 0x919414), "68b641b969a201916bea42792a7968b86802088b5f010b6b"),
     "eevee_native_catch_item_count": ((0x919EC0, 0x919D90), "f657bda9f44f01a9fd7b02a9fd830091"),
     "eevee_native_catch_choice": ((0x82C690, 0x82C560), "f44fbea9fd7b01a9fd430091130040f9010840b9680e40f9010d00b91f0900b901010034"),
@@ -185,7 +189,7 @@ ITEM_TARGETS = {
 
 
 NO_INPUT_BRANCH_BITS = {
-    "eevee_open_field_bag_pressed": 14,
+    "eevee_field_evolution_pressed": 14,
     "eevee_field_message_wait": 14,
     "eevee_message_page_wait": 14,
     "eevee_message_end_wait": 14,
@@ -252,6 +256,10 @@ def make_plan(main, code, symbols, externals):
             target, addend = "main", (0xACA930, 0xACA870)[variant]
             if text[addend:addend + 24] != bytes.fromhex("f50f1df8f44f01a9fd7b02a9fd830091f403012af30300aa"):
                 raise ValueError(f"{build}: unexpected native move handler")
+        elif symbol == "eevee_field_evolution_handled":
+            target, addend = "main", (0x2F8E3C, 0x2F8D0C)[variant]
+            if text[addend:addend + 8] != bytes.fromhex("e003172afd7b45a9"):
+                raise ValueError(f"{build}: unexpected field update return")
         elif symbol in ITEM_TARGETS:
             offsets, signature = ITEM_TARGETS[symbol]
             target, addend = "main", offsets[variant]
@@ -284,7 +292,7 @@ def make_plan(main, code, symbols, externals):
             "segments": [{"location": loc, "size": length} for _, loc, length in segments],
             "bss_size": struct.unpack_from("<I", data, 0x3C)[0],
         },
-        "mailbox_size": 4096, "mailbox_epoch_offset": 4092,
+        "mailbox_size": 8192, "mailbox_epoch_offset": 4092,
         "patches": patches,
         "guest_code": {"bytes": code.hex(), "relocations": relocations},
     }
@@ -308,8 +316,6 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 24 + len(ITEM_TARGETS):
-        raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 
 

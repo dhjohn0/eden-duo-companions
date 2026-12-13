@@ -84,8 +84,29 @@ inline PartyItemEffect ReadPartyItemEffect(std::span<const uint8_t> data) {
 }
 
 inline constexpr unsigned RareCandyId = 50;
-inline constexpr unsigned NativeBagTickMailbox = 3912;
-inline constexpr unsigned NativeBagItemRoute = 4;
+inline constexpr unsigned EvolutionItemTickMailbox = 3912;
+inline constexpr unsigned EvolutionItemRoute = 4;
+inline constexpr unsigned EvolutionItemStateMailbox = 4096 + 48;
+inline constexpr unsigned EvolutionItemResultMailbox = 4096 + 52;
+inline constexpr unsigned EvolutionItemMoveMailbox = 4096 + 56;
+inline constexpr unsigned EvolutionItemChoiceMailbox = 4096 + 60;
+inline constexpr uint32_t SkipLevelMove = UINT32_MAX;
+
+inline constexpr bool IsEvolutionStone(unsigned item) {
+    return (item >= 81 && item <= 85) || item == 849;
+}
+
+inline constexpr bool CanUseEvolutionStone(unsigned item, unsigned species, unsigned form) {
+    switch (item) {
+    case 81: return species == 30 || species == 33 || species == 35 || species == 39;
+    case 82: return (species == 37 && form == 0) || species == 58 || (species == 133 && form == 0);
+    case 83: return (species == 25 && form != 8) || (species == 133 && form == 0);
+    case 84: return species == 61 || species == 90 || species == 120 || (species == 133 && form == 0);
+    case 85: return species == 44 || species == 70 || species == 102;
+    case 849: return (species == 27 || species == 37) && form == 1;
+    default: return false;
+    }
+}
 inline constexpr size_t TmBagPocket = 1;
 inline constexpr size_t CandyBagPocket = 3;
 inline constexpr size_t CandyRowSize = 16;
