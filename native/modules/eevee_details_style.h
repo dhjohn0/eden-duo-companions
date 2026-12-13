@@ -118,7 +118,7 @@ inline acnh::Image RoundedDetailsMask(int width, int height, float radius, bool 
     return image;
 }
 
-inline acnh::Image PartyCard(int width = 530, int height = 232, float radius = 32.0f) {
+inline acnh::Image PartyCard(int width = 530, int height = 232, float radius = 32.0f, bool fainted = false) {
     auto image = RoundedDetailsMask(width, height, radius);
     for (int y = 0; y < image.h; ++y) {
         for (int x = 0; x < image.w; ++x) {
@@ -129,12 +129,14 @@ inline acnh::Image PartyCard(int width = 530, int height = 232, float radius = 3
             const float glow_x = (u * (530.0f / width) - 265.0f) / 430.0f;
             const float glow_y = (v * (232.0f / height) - 151.0f) / 167.0f;
             const float glow = std::clamp(1.0f - std::hypot(glow_x, glow_y), 0.0f, 1.0f);
-            const std::array<float, 3> mint{142, 215, 165}, cream{252, 253, 226};
-            const std::array<uint8_t, 3> rim{130, 208, 152}, border{248, 255, 232};
+            const auto base = fainted ? std::array<float, 3>{219, 139, 172} : std::array<float, 3>{142, 215, 165};
+            const auto light = fainted ? std::array<float, 3>{255, 228, 238} : std::array<float, 3>{252, 253, 226};
+            const auto rim = fainted ? std::array<uint8_t, 3>{194, 117, 155} : std::array<uint8_t, 3>{130, 208, 152};
+            const auto border = fainted ? std::array<uint8_t, 3>{255, 235, 246} : std::array<uint8_t, 3>{248, 255, 232};
             auto* pixel = image.At(x, y);
-            for (size_t c = 0; c < mint.size(); ++c) {
+            for (size_t c = 0; c < base.size(); ++c) {
                 pixel[c] = edge < 2.5f ? rim[c] : edge < 6.0f ? border[c] :
-                    static_cast<uint8_t>(std::lerp(mint[c], cream[c], glow));
+                    static_cast<uint8_t>(std::lerp(base[c], light[c], glow));
             }
         }
     }

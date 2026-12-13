@@ -1750,9 +1750,12 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         forced_tick, in_battle && now < state.battle_forced_expires, forced_slot);
     if (forced_result == eevee::CommandResult::Accepted)
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Pokemon: submitted forced replacement");
-    if (forced_result == eevee::CommandResult::Expired)
+    if (forced_result == eevee::CommandResult::Expired) {
+        mailbox.store_u64(mailbox.userdata, 4064, 0);
         state.battle_switch_status = "Use the game picker to choose a replacement.";
-    host.publish_i64(host.userdata, "battle_forced_switch", state.battle_forced_switch);
+    }
+    const bool forced_locked = state.battle_forced_switch || state.commands.Pending(eevee::CommandKind::ForcedSwitch);
+    host.publish_i64(host.userdata, "battle_forced_switch", forced_locked);
 
     uint32_t command_open{}, trainer_mode{};
     const bool command_interactive = command_ready &&
@@ -2657,12 +2660,13 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             return true;
         }
         if (source == "module:eevee-party:card" || source == "module:eevee-party:empty" ||
-            source == "module:eevee-party:card-vertical" || source == "module:eevee-party:empty-vertical") {
+            source == "module:eevee-party:card-vertical" || source == "module:eevee-party:empty-vertical" ||
+            source == "module:eevee-party:card-fainted" || source == "module:eevee-party:card-fainted-vertical") {
             const bool vertical = source.ends_with("-vertical");
             const bool filled = source.starts_with("module:eevee-party:card");
             const int width = vertical ? 184 : 530, height = vertical ? 274 : 232;
             const float radius = vertical ? 18.0f : 32.0f;
-            const auto image = filled ? eevee::PartyCard(width, height, radius)
+            const auto image = filled ? eevee::PartyCard(width, height, radius, source.find("-fainted") != std::string_view::npos)
                                       : eevee::RoundedDetailsMask(width, height, radius);
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;

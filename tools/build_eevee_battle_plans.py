@@ -15,6 +15,8 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_forced_close_list": (0x86935C, 0x86922C, "a87242b908140035b4a20991b6c20991", 0),
+    "eevee_forced_close_alt": (0x867E88, 0x867D58, "c83e40f9001140f9e00f00f9a00000b4", 0),
     "eevee_forced_switch_tick": (0xAA69D0, 0xAA6910, "68f2cc391f11007188020054892700d0", 0),
     "eevee_direct_target": (0xACDCAC, 0xACDBEC, "801a40f9200600b4e863009102030094", 0),
     "eevee_target_card": (0xACF370, 0xACF2B0, "e82300913352fc97e10740f9e00313aa", 0),
@@ -71,6 +73,8 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_forced_close_list_resume": "eevee_forced_close_list",
+    "eevee_forced_close_alt_resume": "eevee_forced_close_alt",
     "eevee_forced_switch_resume": "eevee_forced_switch_tick",
     "eevee_forced_switch_accept": "eevee_forced_switch_tick",
     "eevee_direct_target_resume": "eevee_direct_target",
@@ -298,7 +302,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 24 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 22 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

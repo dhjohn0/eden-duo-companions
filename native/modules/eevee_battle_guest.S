@@ -2275,24 +2275,11 @@ eevee_forced_switch_tick:
     add w9, w9, #1
     b .Lforced_match
 .Lforced_request:
-    ldr x0, [x21, #0x60]
-    cbz x0, .Lforced_resume
-    // The party task stores its own frame reference, unlike the target
-    // picker interface, which points into a view object.
-    ldr w10, [x0, #0x80]
-    cmp w10, #4
-    b.hi .Lforced_reject
     str w9, [x20, #4056]
     str x19, [x20, #4048]
     str x22, [x20, #4064]
     str xzr, [x20, #8]
     str wzr, [x20, #4044]
-    bl eevee_native_close_party
-    ldr w8, [x21, #0x54]
-    cbz w8, .Lforced_apply
-    b .Lforced_resume
-.Lforced_reject:
-    str w10, [x20, #4060]
 .Lforced_resume:
     ldp x22, x23, [sp, #80]
     ldp x20, x21, [sp, #64]
@@ -2301,6 +2288,49 @@ eevee_forced_switch_tick:
     add sp, sp, #112
     ldrsb w8, [x19, #0x33c]
     b eevee_forced_switch_resume
+
+// These two picker variants each resolve their own live frame before
+// consuming input. Close only when their result belongs to the forced task.
+.global eevee_forced_close_list
+eevee_forced_close_list:
+    stp x0, x1, [sp, #-32]!
+    str x30, [sp, #16]
+    mov x0, x21
+    mov x1, x23
+    bl .Lforced_close_frame
+    ldr x30, [sp, #16]
+    ldp x0, x1, [sp], #32
+    ldr w8, [x21, #0x270]
+    b eevee_forced_close_list_resume
+
+.global eevee_forced_close_alt
+eevee_forced_close_alt:
+    stp x0, x1, [sp, #-32]!
+    str x30, [sp, #16]
+    mov x0, x20
+    ldr x1, [x22, #0x78]
+    bl .Lforced_close_frame
+    ldr x30, [sp, #16]
+    ldp x0, x1, [sp], #32
+    ldr x8, [x22, #0x78]
+    b eevee_forced_close_alt_resume
+
+.Lforced_close_frame:
+    cbz x0, .Lforced_close_frame_done
+    adrp x8, eevee_mailbox
+    add x8, x8, :lo12:eevee_mailbox
+    ldr x9, [x8, #4064]
+    cbz x9, .Lforced_close_frame_done
+    ldr x10, [x8, #4048]
+    add x10, x10, #0x100
+    cmp x10, x1
+    b.ne .Lforced_close_frame_done
+    ldr w9, [x8, #4056]
+    str w9, [x1, #0x18]
+    str wzr, [x1, #0x1c]
+    b eevee_native_close_party
+.Lforced_close_frame_done:
+    ret
 
 // Acknowledge only after the native result writer recorded the chosen slot.
 .global eevee_switch_commit

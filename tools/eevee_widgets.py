@@ -321,11 +321,14 @@ def pokemon_cards(component):
     widgets = [
         {"type": "image", "rect": bounds, "src": art + "card" + suffix,
          "need_bind": present, **repeat},
+        {"type": "image", "rect": bounds, "src": art + "card-fainted" + suffix,
+         "need_bind": bind("status_6"), **repeat},
         {"type": "image", "rect": bounds, "src": art + "empty" + suffix,
          "tint": "#514D41", "need_bind": empty, **repeat},
         label("empty_name", "name", 5, "#D2CABB", "center", empty),
         {"type": "image", "rect": rect("sprite"), "src_bind": bind("icon"),
-         "need_bind": present, "src_hold": False, **repeat},
+         "need_bind": present, "src_hold": False,
+         "tint_bind": bind("status_6"), "tint_colors": ["#FFFFFFFF", "#FF777777"], **repeat},
         *party_status_pills({"rect": rect("status"), "bind": bind("status_{status}"), **repeat}),
         label("name", "name", layout["name_scale"], dark, layout["name_align"]),
         {"type": "rect", "rect": rect("divider"), "bg": "#5BA9A2", "color": "#5BA9A2",
@@ -682,6 +685,9 @@ def expand_widgets(source):
             widgets.append({"type": "button", "rect": [962, 40, 226, 58], "text": "Back",
                             "need_bind": "battle_can_revert", "on_tap": "battle_command_back",
                             "bg": "#65455E", "color": TAB_TEXT, "text_scale": 4, "pill": True})
+        if page["id"] == "battle_pokemon":
+            widgets.append(tap_rect([0, canvas[1] - 130, canvas[0], 130],
+                                    tap_block=True, need_bind="battle_forced_switch", input_block=True))
         if page["id"] == "battle" or page["id"].startswith("battle_"):
             widgets.extend(battle_target_selector(actions, *canvas))
         widgets.append(tap_rect([0, 0, *canvas], tap_block=True,
