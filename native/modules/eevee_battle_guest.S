@@ -2300,20 +2300,26 @@ eevee_forced_close_list:
     bl .Lforced_close_frame
     ldr x30, [sp, #16]
     ldp x0, x1, [sp], #32
+    cbnz w8, .Lforced_list_complete
     ldr w8, [x21, #0x270]
     b eevee_forced_close_list_resume
+.Lforced_list_complete:
+    b eevee_forced_close_list_done
 
 .global eevee_forced_close_alt
 eevee_forced_close_alt:
     stp x0, x1, [sp, #-32]!
     str x30, [sp, #16]
     mov x0, x20
-    ldr x1, [x22, #0x78]
+    ldr x23, [x22, #0x78]
+    mov x1, x23
     bl .Lforced_close_frame
     ldr x30, [sp, #16]
     ldp x0, x1, [sp], #32
-    ldr x8, [x22, #0x78]
+    cbnz w8, .Lforced_alt_complete
     b eevee_forced_close_alt_resume
+.Lforced_alt_complete:
+    b eevee_forced_close_alt_done
 
 .Lforced_close_frame:
     cbz x0, .Lforced_close_frame_done
@@ -2328,8 +2334,13 @@ eevee_forced_close_alt:
     ldr w9, [x8, #4056]
     str w9, [x1, #0x18]
     str wzr, [x1, #0x1c]
-    b eevee_native_close_party
+    str x30, [sp, #-16]!
+    bl eevee_native_close_party
+    ldr x30, [sp], #16
+    mov w8, #1
+    ret
 .Lforced_close_frame_done:
+    mov w8, wzr
     ret
 
 // Acknowledge only after the native result writer recorded the chosen slot.
