@@ -1750,6 +1750,8 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         forced_tick, in_battle && now < state.battle_forced_expires, forced_slot);
     if (forced_result == eevee::CommandResult::Accepted)
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Pokemon: submitted forced replacement");
+    if (forced_result == eevee::CommandResult::Expired)
+        state.battle_switch_status = "Use the game picker to choose a replacement.";
     host.publish_i64(host.userdata, "battle_forced_switch", state.battle_forced_switch);
 
     uint32_t command_open{}, trainer_mode{};

@@ -2277,10 +2277,11 @@ eevee_forced_switch_tick:
 .Lforced_request:
     ldr x0, [x21, #0x60]
     cbz x0, .Lforced_resume
-    sub x0, x0, #0x50
+    // The party task stores its own frame reference, unlike the target
+    // picker interface, which points into a view object.
     ldr w10, [x0, #0x80]
     cmp w10, #4
-    b.hi .Lforced_resume
+    b.hi .Lforced_reject
     str w9, [x20, #4056]
     str x19, [x20, #4048]
     str x22, [x20, #4064]
@@ -2289,6 +2290,9 @@ eevee_forced_switch_tick:
     bl eevee_native_close_party
     ldr w8, [x21, #0x54]
     cbz w8, .Lforced_apply
+    b .Lforced_resume
+.Lforced_reject:
+    str w10, [x20, #4060]
 .Lforced_resume:
     ldp x22, x23, [sp, #80]
     ldp x20, x21, [sp, #64]
