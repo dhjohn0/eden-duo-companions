@@ -875,6 +875,7 @@ eevee_escape_transfer_result:
     cmp w23, #5
     b.hi .Litem_failed
 .Lload_item_owner:
+    str x2, [sp, #0xb8]
     mov x20, x2
     ldr x8, [x22, #400]
     cbz x8, .Litem_failed
@@ -964,6 +965,11 @@ eevee_escape_transfer_result:
 
     mov w11, #4
     str w11, [x22, #396]
+    ldr w8, [x22, #356]
+    cmp w8, #4
+    b.eq .Lnative_rare_candy
+    cmp w21, #50
+    b.eq .Litem_failed
     ldr w8, [x22, #360]
     sub w9, w8, #0xf0
     cmp w9, #0x1ac
@@ -1130,6 +1136,41 @@ eevee_escape_transfer_result:
     mov x0, x20
     b .Litem_done
 
+.Lnative_rare_candy:
+    cmp w21, #50
+    b.ne .Litem_failed
+    ldr x0, [sp, #0xb8]
+    ldr x8, [x0, #0xc8]
+    cbz x8, .Litem_failed
+    bl eevee_native_field_bag_context
+    cbz x0, .Litem_failed
+    ldr x8, [x0, #0xd0]
+    cbz x8, .Litem_failed
+    ldr x9, [x8, #0x10]
+    cmp x9, x19
+    b.ne .Litem_failed
+    ldr x0, [x8, #0x28]
+    cbz x0, .Litem_failed
+    ldr x8, [x0]
+    ldr x8, [x8, #0x50]
+    mov w1, w23
+    blr x8
+    cmp x0, x20
+    b.ne .Litem_failed
+
+    // Set the selected party row as the native picker does. Its handler
+    // owns the level-up state machine, move prompts, evolution and item spend.
+    ldr x0, [sp, #0xb8]
+    strh w23, [x0, #0xfc]
+    mov w1, w21
+    mov w2, w23
+    mov w3, wzr
+    mov w11, #5
+    str w11, [x22, #396]
+    bl eevee_native_field_bag_use
+    tbz w0, #0, .Litem_failed
+    b .Lack_field_item
+
 .Lapply_field_item:
     // x8 is the live save owner. x20 holds the field input's context wrapper.
     cmp w21, #216
@@ -1236,6 +1277,39 @@ eevee_escape_transfer_result:
 .Lno_item:
     mov x0, xzr
     ret
+
+// The item view has finished initialization and is waiting on the list.
+.global eevee_native_bag_item_tick
+eevee_native_bag_item_tick:
+    ldr w8, [x19, #0xb8]
+    cbnz w8, .Lnative_bag_resume
+    ldr x8, [x0, #0xd0]
+    cbz x8, .Lnative_bag_replay
+    ldr w8, [x8]
+    cbnz w8, .Lnative_bag_replay
+    ldr x8, [x0, #0xb8]
+    cbz x8, .Lnative_bag_replay
+    ldr x8, [x8, #0x60]
+    cbz x8, .Lnative_bag_replay
+    stp x0, x1, [sp, #-48]!
+    stp x2, x3, [sp, #16]
+    stp x22, x30, [sp, #32]
+    adrp x22, eevee_mailbox
+    add x22, x22, :lo12:eevee_mailbox
+    add x8, x22, #3880
+    ldr w0, [x8]
+    add w0, w0, #1
+    stlr w0, [x8]
+    mov w1, #4
+    mov x2, x19
+    bl .Luse_item
+    ldp x22, x30, [sp, #32]
+    ldp x2, x3, [sp, #16]
+    ldp x0, x1, [sp], #48
+.Lnative_bag_replay:
+    ldr w8, [x19, #0xb8]
+.Lnative_bag_resume:
+    b eevee_native_bag_item_tick_resume
 
 // The native swap callback binds changed cards with this same row method.
 // Refresh deferred rows too, since the Party view can be paused under Summary.

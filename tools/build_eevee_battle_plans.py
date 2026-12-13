@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_native_bag_item_tick": (0x7619B0, 0x761880, "68ba40b91f550071", 0),
     "eevee_dex_registration": (0x8DB084, 0x8DAF54, "c0050036e00313aa9dcfff97086040f9480200b4", 0),
     "eevee_evolution_message": (0x1FEEC4, 0x1FED94, "4007003688ce4d39c8020034", 0),
     "eevee_catch_summary": (0x82A634, 0x82A504, "40010036682a41f9080940f91f0d00b9", 0),
@@ -64,6 +65,7 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_native_bag_item_tick_resume": "eevee_native_bag_item_tick",
     "eevee_catch_summary_confirm": "eevee_catch_summary",
     "eevee_catch_summary_wait": "eevee_catch_summary",
     "eevee_catch_result_text_confirm": "eevee_catch_result_text",
@@ -115,6 +117,8 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_field_bag_context": ((0x761330, 0x761200), "f44fbea9fd7b01a9fd430091084040f9"),
+    "eevee_native_field_bag_use": ((0x768410, 0x7682E0), "ff8303d1fc6f08a9fa6709a9f85f0aa9"),
     "eevee_native_catch_bag_accept": ((0x919544, 0x919414), "68b641b969a201916bea42792a7968b86802088b5f010b6b"),
     "eevee_native_catch_item_count": ((0x919EC0, 0x919D90), "f657bda9f44f01a9fd7b02a9fd830091"),
     "eevee_native_catch_choice": ((0x82C690, 0x82C560), "f44fbea9fd7b01a9fd430091130040f9010840b9680e40f9010d00b91f0900b901010034"),

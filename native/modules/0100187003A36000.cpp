@@ -133,7 +133,8 @@ struct State {
     uint32_t party_menu_tick{};
     Clock::time_point party_menu_last_tick{};
     Clock::time_point party_swap_observe_until{};
-    uint32_t bag_field_tick{};
+    uint32_t bag_field_tick{}, native_bag_tick{};
+    Clock::time_point native_bag_last_tick{};
     Clock::time_point bag_field_last_tick{};
     unsigned bag_consumer{};
     uint32_t summary_tick{};
@@ -583,6 +584,8 @@ bool BagTargetAvailable(const State& state, size_t slot, const eevee::BagItem& i
         return std::ranges::find(pokemon.moves, move) == pokemon.moves.end() &&
                eevee::CanLearnTm(state.detail_text.personal, pokemon.species, pokemon.form, item.id - 328);
     }
+    if (!state.in_battle && item.id == eevee::RareCandyId)
+        return pokemon.level > 0 && pokemon.level < 100;
     const auto move_item = eevee::MoveItemFor(item.id);
     if (move_item != eevee::MoveItem::None) {
         if (state.in_battle && !hp)
@@ -618,7 +621,7 @@ bool BagItemDimmed(const State& state, const eevee::BagItem& item) {
     const auto& bag = state.bag;
     const auto& effect = bag.party_items[item.id];
     const bool needs_target = state.in_battle ? bag.battle_selected == eevee::MedicineBagPocket :
-        BagTmMove(bag, item.id) || bag.selected == eevee::CandyBagPocket ||
+        item.id == eevee::RareCandyId || BagTmMove(bag, item.id) || bag.selected == eevee::CandyBagPocket ||
         eevee::MoveItemFor(item.id) != eevee::MoveItem::None ||
         effect.heal || effect.cures || effect.revive || effect.restore_all_pp;
     if (!needs_target)
@@ -1951,15 +1954,26 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     }
     const bool field_open = field_attached && state.bag_field_last_tick != Clock::time_point{} &&
         now - state.bag_field_last_tick < std::chrono::milliseconds(150);
-    constexpr unsigned Field = 1, Party = 2, Summary = 3;
+    uint32_t native_bag_tick{};
+    const bool native_bag_attached = mailbox.load_u32 &&
+        mailbox.load_u32(mailbox.userdata, eevee::NativeBagTickMailbox, &native_bag_tick);
+    if (native_bag_attached && native_bag_tick != state.native_bag_tick) {
+        state.native_bag_tick = native_bag_tick;
+        state.native_bag_last_tick = now;
+    }
+    const bool native_bag_open = native_bag_attached && native_bag_tick &&
+        now - state.native_bag_last_tick < std::chrono::milliseconds(150);
+    constexpr unsigned Field = 1, Party = 2, Summary = 3, NativeBag = eevee::NativeBagItemRoute;
     const auto use_item = eevee::CommandKind::UseItem;
     auto& bag = state.bag;
     constexpr uint8_t NoPartyTarget = 0xff;
     const bool field_item = bag.action == eevee::BagAction::UseImmediate;
     if (state.commands.Pending(use_item)) {
         const auto route = state.bag_consumer;
-        const auto tick = route == Summary ? summary_tick : route == Party ? party_tick : field_tick;
-        const bool fresh = route == Summary ? summary_open : route == Party ? party_menu : field_open;
+        const auto tick = route == NativeBag ? native_bag_tick :
+            route == Summary ? summary_tick : route == Party ? party_tick : field_tick;
+        const bool fresh = route == NativeBag ? native_bag_open :
+            route == Summary ? summary_open : route == Party ? party_menu : field_open;
         uint8_t argument{};
         const auto result = state.commands.Poll(mailbox, use_item, tick, fresh, argument);
         if (result != eevee::CommandResult::Waiting) {
@@ -1980,10 +1994,14 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                 "Eevee Bag: the native map transfer could not start",
             };
             host->log(host->userdata, applied ? EDEN_DSMOD_LOG_INFO : EDEN_DSMOD_LOG_WARNING,
-                applied ? (argument == NoPartyTarget ? "Eevee Bag: applied native field item" :
+                applied ? (route == NativeBag ? "Eevee Bag: started native Rare Candy sequence" :
+                           argument == NoPartyTarget ? "Eevee Bag: applied native field item" :
                                               "Eevee Bag: applied and consumed native party item") :
                 failures[std::min<size_t>(phase, std::size(failures) - 1)]);
-            if (bag.target >= 0 || field_item) {
+            if (route == NativeBag) {
+                bag.Close();
+                bag.notice = applied ? "Continue on the game screen." : "The game could not use that Rare Candy.";
+            } else if (bag.target >= 0 || field_item) {
                 const auto field_use = eevee::FieldUseFor(bag.source.id);
                 uint32_t spent{};
                 if (applied && !field_item)
@@ -2014,14 +2032,16 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             }
         }
     } else if (bag_open && ((bag.target >= 0 && bag.move_slot >= 0) || field_item) && !state.in_battle) {
-        const auto route = field_item ? Field : summary_open ? Summary : party_menu ? Party : Field;
-        const auto tick = route == Summary ? summary_tick : route == Party ? party_tick : field_tick;
+        const auto route = bag.source.id == eevee::RareCandyId ? NativeBag :
+            field_item ? Field : summary_open ? Summary : party_menu ? Party : Field;
+        const auto tick = route == NativeBag ? native_bag_tick :
+            route == Summary ? summary_tick : route == Party ? party_tick : field_tick;
         uint32_t summary_item_ready{};
-        const bool ready = route == Summary ?
+        const bool ready = route == NativeBag ? native_bag_open : route == Summary ?
             mailbox.load_u32(mailbox.userdata, 392, &summary_item_ready) && summary_item_ready :
             route == Party ? party_available : field_open && (!field_item || (!party_menu && !summary_open));
         const auto* item = bag.ready ? bag.Find(bag.source.id) : nullptr;
-        if (!ready) {
+        if (!ready && route != NativeBag) {
             const bool updated_game = host->build_id[0] == 0x58;
             const std::array<uint64_t, 3> offsets = updated_game ?
                 std::array<uint64_t, 3>{0x2F8A80, 0x86EA44, 0x127104} :
@@ -2039,7 +2059,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             item->offset != bag.source.offset ||
             (field_item ? !BagUseAvailable(state) : !BagTargetAvailable(state, bag.target)) ||
             !mailbox.store_u32 || !mailbox.store_u64 ||
-            (bag.selected == eevee::CandyBagPocket && !SendCandyTable(state)) ||
+            (route != NativeBag && bag.selected == eevee::CandyBagPocket && !SendCandyTable(state)) ||
             !mailbox.store_u32(mailbox.userdata, eevee::ItemMoveMailbox,
                 field_item ? 0 : (bag.expected_move << 8) | static_cast<unsigned>(bag.move_slot)) ||
             !mailbox.store_u32(mailbox.userdata, 396, 0) ||
@@ -2054,7 +2074,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                                    field_item ? NoPartyTarget : static_cast<uint8_t>(bag.target))) {
             FinishBagAction(state, *host, false);
             if (!ready)
-                bag.notice = field_item ? "Return to the field to use this item." :
+                bag.notice = route == NativeBag ? "Open the game's Bag first to use Rare Candy." :
+                             field_item ? "Return to the field to use this item." :
                                           "The game is not ready to use this item. Try again.";
         } else {
             state.bag_consumer = route;
