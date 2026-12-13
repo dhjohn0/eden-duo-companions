@@ -406,7 +406,7 @@ def battle_main(component):
         *(widget for button in buttons for widget in battle_button(button)),
     ]
     if not catch:
-        widgets.append({"type": "image", "rect": [488, 98, 264, 212],
+        widgets.append({"type": "image", "rect": [488, 285, 264, 212],
                         "src_bind": "battle_active_icon", "src_hold": False,
                         "need_bind": "battle_active_visible", "y_bind": "battle_active_bounce"})
     return widgets

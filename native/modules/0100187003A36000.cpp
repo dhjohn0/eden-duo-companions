@@ -106,6 +106,7 @@ struct State {
     eevee::CommandChannel commands;
     bool battle_mailbox_logged{};
     uint32_t battle_target_tick{}, battle_targets{};
+    std::array<char, 40> battle_active_icon{};
     Clock::time_point battle_target_sampled{};
     uint32_t battle_move_snapshot{};
     Clock::time_point battle_move_last_snapshot{};
@@ -1561,8 +1562,6 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             char value[48];
             std::snprintf(value, sizeof(value), "module:eevee:%03u_00m", species);
             text("icon", member != state.party.end() ? member->icon.data() : value);
-            number("gender_male", member != state.party.end() && member->gender == 0);
-            number("gender_female", member != state.party.end() && member->gender == 1);
             if (max_hp) {
                 std::snprintf(value, sizeof(value), "%u/%u", hp, max_hp);
                 text("hp_text", value);
@@ -1581,25 +1580,26 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     uint32_t trainer_mode{};
     state.battle_switch_ready = command_ready && !fresh_skill &&
         mailbox.load_u32(mailbox.userdata, 84, &trainer_mode) && trainer_mode;
-    const bool show_active = page == "battle" && command_ready && trainer_mode && !target_ready;
-    host.publish_i64(host.userdata, "battle_second_choice", show_active && trainer_mode == 2);
+    host.publish_i64(host.userdata, "battle_second_choice",
+                     page == "battle" && command_ready && trainer_mode == 2 && !target_ready);
     uint64_t active{};
-    if (show_active && mailbox.load_u64(mailbox.userdata, 4016, &active) && (active >> 32)) {
+    if (!in_battle)
+        state.battle_active_icon.fill(0);
+    else if (command_ready && trainer_mode && mailbox.load_u64(mailbox.userdata, 4016, &active) && (active >> 32)) {
         const auto member = std::ranges::find_if(state.party, [&](const auto& candidate) {
             return candidate.record_seed == static_cast<uint32_t>(active) && candidate.species == (active >> 32);
         });
-        if (member != state.party.end()) {
-            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch());
-            const auto phase = elapsed.count() % 820;
-            const auto lift = (phase < 520) ? (112 * phase * (520 - phase) / (520 * 520)) : 0;
-            host.publish_i64(host.userdata, "battle_active_visible", 1);
-            host.publish_i64(host.userdata, "battle_active_bounce", -lift);
-            host.publish_text(host.userdata, "battle_active_icon", member->icon.data());
-        } else {
-            host.publish_i64(host.userdata, "battle_active_visible", 0);
-        }
-    } else {
-        host.publish_i64(host.userdata, "battle_active_visible", 0);
+        if (member != state.party.end())
+            std::snprintf(state.battle_active_icon.data(), state.battle_active_icon.size(), "%s", member->icon.data());
+    }
+    const bool show_active = page == "battle" && state.battle_active_icon[0];
+    host.publish_i64(host.userdata, "battle_active_visible", show_active);
+    if (show_active) {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch());
+        const auto phase = elapsed.count() % 820;
+        const auto lift = (phase < 520) ? (112 * phase * (520 - phase) / (520 * 520)) : 0;
+        host.publish_i64(host.userdata, "battle_active_bounce", -lift);
+        host.publish_text(host.userdata, "battle_active_icon", state.battle_active_icon.data());
     }
     bool switch_fresh = in_battle && switch_choice.slot >= 0 && now < switch_choice.expires;
     uint64_t rejected{};
