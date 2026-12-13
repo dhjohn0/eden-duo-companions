@@ -1606,7 +1606,9 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         destination = 2;
     else if (target_ready && !on_target)
         destination = 4;
-    else if (on_target && target_result != eevee::CommandResult::Accepted && fresh_skill)
+    else if (on_target && target_result == eevee::CommandResult::Accepted)
+        destination = 1;
+    else if (on_target && !target_ready && fresh_skill)
         destination = 12;
     else if (in_battle && (!on_battle_page || (accepted && on_fight) || switched ||
                           (on_target && !target_ready && command_ready)))
