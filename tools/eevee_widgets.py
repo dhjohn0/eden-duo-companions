@@ -105,6 +105,8 @@ def context_menu(component, anchor, canvas_width, canvas_height):
     widgets = [{"type": "rect", "rect": [0, 0, canvas_width, canvas_height],
                 "bg": "#240D1711", "color": TRANSPARENT, "frame": 0,
                 "need_bind": f"{menu_id}_open", "on_tap": component["dismiss"]}]
+    if component.get("shared_backdrop"):
+        widgets = []
     offset = {"y_bind": anchor["y_bind"]} if "y_bind" in anchor else {}
     left, top, anchor_width, anchor_height = anchor["rect"]
     cols = anchor.get("repeat_cols", 1)

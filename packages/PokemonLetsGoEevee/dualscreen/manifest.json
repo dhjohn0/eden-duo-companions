@@ -349,7 +349,10 @@
         {"type": "label", "rect": [1206, 43, 930, 0], "bind_text": "battle_switch_status", "need_bind": "battle_switch_notice", "color": "#FFF2E3", "align": "right", "text_scale": 4, "wrap_width": 930},
         {"component": "context_menu", "id": "party_menu", "anchor": "party_card_{i}", "dismiss": "party_close",
          "items": [{"text": "Switch", "action": "battle_switch_pokemon"},
-                   {"text": "Details", "action": "party_show_details"}]}
+                   {"text": "Details", "action": "party_show_details"}]},
+        {"component": "context_menu", "id": "party_details_menu", "anchor": "party_card_{i}",
+         "shared_backdrop": true, "dismiss": "party_close",
+         "items": [{"text": "Details", "action": "party_show_details"}]}
       ]
     },
     {

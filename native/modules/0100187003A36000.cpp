@@ -23,8 +23,8 @@
 #include <string_view>
 
 namespace {
-// Eevee's virtual Party::GetMember looks up the slot in the game's live PokÃ©mon
-// storage. The base Party object contains allocated placeholder PokÃ©mon.
+// Eevee's virtual Party::GetMember looks up the slot in the game's live PokÃƒÆ’Ã‚Â©mon
+// storage. The base Party object contains allocated placeholder PokÃƒÆ’Ã‚Â©mon.
 constexpr uint64_t GameStateGot = 0x15FAD08;
 constexpr uint64_t PlayerDataOffset = 0x98;
 constexpr uint64_t PlayerStorageOwnerOffset = 0x58;
@@ -119,12 +119,14 @@ struct State {
     uint32_t catch_tick{}, catch_item_tick{};
     Clock::time_point catch_last_tick{}, catch_item_expires{};
     bool battle_switch_ready{};
+    uint32_t battle_switch_actor{};
+    std::array<uint64_t, 2> battle_active_members{};
     const char* battle_switch_status{};
     struct SwitchChoice {
         int slot{-1};
         uint64_t address{};
         uint32_t seed{};
-        uint32_t tick{};
+        uint32_t actor{}, tick{};
         Clock::time_point expires{};
     } battle_switch;
     int field_return_page{5};
@@ -302,7 +304,7 @@ uint64_t ResolveStorage(const EdenDsmodHostApi& host) {
     return owner ? ReadPointer(host, owner + StorageOffset) : 0;
 }
 
-// Six party slots, the partner's storage index, then the number of stored PokÃ©mon.
+// Six party slots, the partner's storage index, then the number of stored PokÃƒÆ’Ã‚Â©mon.
 using PartyIndices = std::array<uint16_t, 8>;
 
 struct AccessorData {
@@ -423,7 +425,7 @@ bool SwapLiveMoves(const State& state, const EdenDsmodHostApi& host, const Membe
         return false;
 
     // Compare the live pointer chain and complete core inside the suspended guest
-    // batch. No write is applied if the PokÃ©mon moved, changed, or was replaced.
+    // batch. No write is applied if the PokÃƒÆ’Ã‚Â©mon moved, changed, or was replaced.
     std::array<EdenDsmodWriteOp, 16> ops{};
     size_t count = 0;
     const auto add_op = [&](uint64_t address, uint32_t size, const void* expected, const void* value) {
@@ -744,6 +746,16 @@ void FinishBagAction(State& state, const EdenDsmodHostApi& host, bool applied, u
     bag.Close();
     if (!applied)
         bag.notice = "The item or target changed. Try again.";
+}
+
+bool CanBattleSwitch(const State& state, const Member& member) {
+    if (!state.battle_switch_ready || !member.address)
+        return false;
+    const uint64_t identity = member.record_seed | (uint64_t{member.species} << 32);
+    if (std::ranges::find(state.battle_active_members, identity) != state.battle_active_members.end())
+        return false;
+    const auto live = BattlePartyRecord(state, member);
+    return live ? (live >> 52) != 0 : member.hp != 0;
 }
 
 bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
@@ -1108,7 +1120,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     }
     if (name == "battle_switch_pokemon" && state.in_battle && state.popup == Popup::Menu) {
         const auto* member = SelectedMember(state);
-        if (!member || state.battle_switch.slot >= 0)
+        if (!member || !CanBattleSwitch(state, *member) || state.battle_switch.slot >= 0)
             return false;
         state.popup = Popup::Closed;
         state.selected = 0;
@@ -1118,7 +1130,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             return true;
         }
         state.battle_switch = {static_cast<int>(member - state.party.data()), member->address,
-                               member->record_seed, 0, Clock::now() + std::chrono::seconds(3)};
+                               member->record_seed, state.battle_switch_actor, 0, Clock::now() + std::chrono::seconds(3)};
         state.battle_switch_status = "Sending switch choice";
         return true;
     }
@@ -1243,7 +1255,8 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     };
     if (state.popup == Popup::Menu) {
         char anchor[32];
-        std::snprintf(anchor, sizeof(anchor), "party_menu_anchor_%td", member - state.party.data());
+        const char* menu = state.in_battle && !CanBattleSwitch(state, *member) ? "party_details_menu" : "party_menu";
+        std::snprintf(anchor, sizeof(anchor), "%s_anchor_%td", menu, member - state.party.data());
         host.publish_i64(host.userdata, "party_menu_open", 1);
         host.publish_i64(host.userdata, anchor, 1);
         return;
@@ -1596,26 +1609,32 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         mailbox.load_u32(mailbox.userdata, BattleCommandOpenMailbox, &command_open) && command_open;
     if (command_ready)
         mailbox.load_u32(mailbox.userdata, 84, &trainer_mode);
+    uint32_t snapshot_before{}, snapshot_after{}, double_format{};
+    std::array<uint64_t, 4> battlers{};
+    std::array<uint32_t, 2> active_seeds{};
+    bool stable_battlers = command_interactive &&
+        mailbox.load_u32(mailbox.userdata, 4032, &snapshot_before) && !(snapshot_before & 1) &&
+        mailbox.load_u32(mailbox.userdata, 4036, &double_format);
+    if (stable_battlers && double_format) {
+        for (unsigned i = 0; stable_battlers && i < battlers.size(); ++i)
+            stable_battlers = mailbox.load_u64(mailbox.userdata, 3952 + i * 16, &battlers[i]);
+        for (unsigned i = 0; stable_battlers && i < active_seeds.size(); ++i)
+            stable_battlers = mailbox.load_u32(mailbox.userdata, 3960 + i * 32, &active_seeds[i]);
+    }
+    stable_battlers = stable_battlers && mailbox.load_u32(mailbox.userdata, 4032, &snapshot_after) &&
+                      snapshot_before == snapshot_after;
     auto& draft = state.double_draft;
     if (!draft.token) {
         if (!on_fight || !command_interactive || !trainer_mode || fresh_skill || target_ready) {
             draft = {};
-        } else {
-            uint32_t before{}, after{}, valid{};
-            std::array<uint64_t, 4> battlers{};
-            bool read = mailbox.load_u32(mailbox.userdata, 4032, &before) && !(before & 1) &&
-                        mailbox.load_u32(mailbox.userdata, 4036, &valid) && valid;
-            for (unsigned i = 0; read && i < battlers.size(); ++i)
-                read = mailbox.load_u64(mailbox.userdata, 3952 + i * 16, &battlers[i]);
-            if (read && mailbox.load_u32(mailbox.userdata, 4032, &after) && before == after) {
-                if (draft.available && (draft.battlers != battlers || draft.actor != trainer_mode - 1))
-                    draft = {};
-                draft.actor = trainer_mode - 1;
-                draft.available = (battlers[2 * draft.actor] >> 48) != 0;
-                draft.battlers = battlers;
-            } else if (!valid && !(before & 1)) {
+        } else if (stable_battlers && double_format) {
+            if (draft.available && (draft.battlers != battlers || draft.actor != trainer_mode - 1))
                 draft = {};
-            }
+            draft.actor = trainer_mode - 1;
+            draft.available = (battlers[2 * draft.actor] >> 48) != 0;
+            draft.battlers = battlers;
+        } else if (stable_battlers) {
+            draft = {};
         }
     }
     const bool draft_target = draft.available && draft.targets && !draft.token;
@@ -1676,7 +1695,8 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         }
     }
     auto& switch_choice = state.battle_switch;
-    state.battle_switch_ready = command_ready && !fresh_skill && trainer_mode && !draft.token;
+    state.battle_switch_actor = trainer_mode;
+    state.battle_switch_ready = command_interactive && !fresh_skill && trainer_mode && !draft.token && stable_battlers;
     host.publish_i64(host.userdata, "battle_second_choice",
                      page == "battle" && command_ready && trainer_mode == 2 && !target_ready);
     uint64_t active{};
@@ -1688,6 +1708,16 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         });
         if (member != state.party.end())
             std::snprintf(state.battle_active_icon.data(), state.battle_active_icon.size(), "%s", member->icon.data());
+    }
+    if (!in_battle) {
+        state.battle_active_members = {};
+    } else if (stable_battlers && double_format) {
+        for (unsigned slot = 0; slot < state.battle_active_members.size(); ++slot)
+            state.battle_active_members[slot] = ((battlers[2 * slot] & 0xffff) << 32) | active_seeds[slot];
+    } else if (stable_battlers && active) {
+        state.battle_active_members = {active, 0};
+    } else {
+        state.battle_switch_ready = false;
     }
     const bool show_active = page == "battle" && state.battle_active_icon[0];
     host.publish_i64(host.userdata, "battle_active_visible", show_active);
@@ -1722,13 +1752,15 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         } else if (!switch_choice.tick && on_battle_party && state.battle_switch_ready) {
             const auto& member = state.party[static_cast<size_t>(switch_choice.slot)];
             if (!state.ready || member.address != switch_choice.address ||
-                member.record_seed != switch_choice.seed) {
+                member.record_seed != switch_choice.seed || switch_choice.actor != trainer_mode ||
+                !CanBattleSwitch(state, member)) {
                 switch_choice = {};
                 state.battle_switch_status = "That party member cannot switch in now.";
             } else if (mailbox.store_u64 && mailbox.store_u32 &&
                        mailbox.store_u64(mailbox.userdata, 256, 0) &&
                        mailbox.store_u32(mailbox.userdata, 264, switch_choice.seed) &&
                        mailbox.store_u32(mailbox.userdata, 272, member.species) &&
+                       mailbox.store_u32(mailbox.userdata, 4084, switch_choice.actor) &&
                        state.commands.Submit(mailbox, eevee::CommandKind::BattleSwitch, command_tick,
                                              static_cast<uint8_t>(switch_choice.slot + 1))) {
                 switch_choice.tick = command_tick;

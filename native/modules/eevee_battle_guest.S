@@ -2013,12 +2013,18 @@ eevee_switch_setup:
     cmp w11, #5
     b.hi 2f
     ldr w12, [x9, #84]
-    cbz w12, 2f
-    ldrb w12, [x19, #0x345]
-    cmp w12, #1
+    ldr w13, [x9, #4084]
+    cmp w12, w13
     b.ne 2f
+    cbz w12, 2f
+    ldr w13, [x9, #4036]
+    ldrb w12, [x19, #0x345]
+    sub w12, w12, #1
+    cmp w12, w13
+    b.hi 2f
     ldr w12, [x19, #0x340]
-    cbnz w12, 2f
+    cmp w12, w13
+    b.hi 2f
     ldr x12, [x19, #0x20]
     cbz x12, 2f
     ldr x0, [x12, #0x58]
@@ -2061,10 +2067,15 @@ eevee_switch_setup:
     ldr x12, [x19, #0x318]
     cbz x12, 2f
     ldrb w13, [x12, #0x19]
-    cbnz w13, 2f
-    ldrb w13, [x12, #0x1a]
-    cmp w13, #1
-    b.ne 2f
+    ldrb w14, [x12, #0x1a]
+    cmp w13, w14
+    b.hs 2f
+    ldr w15, [x9, #4036]
+    add w15, w15, #1
+    cmp w14, w15
+    b.hi 2f
+    add w13, w13, #1
+    str w13, [x9, #276]
     mov x0, x19
     mov x1, sp
     bl eevee_native_party_eligibility
@@ -2110,9 +2121,13 @@ eevee_switch_commit:
     str xzr, [x9, #248]
     ldr x11, [x19, #0x318]
     ldrb w12, [x11, #0x19]
-    cmp w12, #1
+    ldr w13, [x9, #276]
+    cmp w12, w13
     b.ne 2f
-    ldrb w12, [x11]
+    sub w12, w12, #1
+    cmp w12, #1
+    b.hi 2f
+    ldrb w12, [x11, w12, uxtw]
     ldr w11, [x9, #268]
     cmp w11, w12
     b.ne 2f
