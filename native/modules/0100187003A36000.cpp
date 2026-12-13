@@ -108,6 +108,9 @@ struct State {
     uint32_t battle_target_tick{}, battle_targets{};
     std::array<char, 40> battle_active_icon{};
     Clock::time_point battle_target_sampled{};
+    Clock::time_point battle_move_target_deadline{};
+    bool battle_move_target_seen{};
+    std::array<uint64_t, 4> battle_last_moves{};
     uint32_t battle_move_snapshot{};
     Clock::time_point battle_move_last_snapshot{};
     uint32_t battle_skill_tick{};
@@ -1659,6 +1662,30 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             ? "Eevee Fight: submitted move without opening the menu"
             : "Eevee Fight: submitted native move choice");
     }
+    // A move acknowledgment precedes the native target picker. Keep the move
+    // page in place while the game decides whether to open it.
+    if (!in_battle || !on_fight) {
+        state.battle_move_target_deadline = {};
+        state.battle_move_target_seen = false;
+        state.battle_last_moves = {};
+    } else if (accepted) {
+        state.battle_move_target_deadline = now + std::chrono::milliseconds(1500);
+        state.battle_move_target_seen = false;
+    }
+    if (target_ready && on_fight)
+        state.battle_move_target_seen = true;
+    const bool target_closed = state.battle_move_target_seen && !target_ready &&
+                               now - state.battle_target_sampled >= MessageFreshness;
+    const bool move_finished = !target_ready && (
+        (target_closed && (command_ready || fresh_skill)) ||
+        (!state.battle_move_target_seen && state.battle_move_target_deadline != Clock::time_point{} &&
+         now >= state.battle_move_target_deadline));
+    if (move_finished || target_result == eevee::CommandResult::Accepted) {
+        state.battle_move_target_deadline = {};
+        state.battle_move_target_seen = false;
+    }
+    const bool choosing_target = target_ready || state.battle_move_target_seen ||
+                                state.battle_move_target_deadline != Clock::time_point{};
     state.battle_skill_open = skill_open && !accepted;
     int destination = 0;
     const bool on_catch_page = page == "wild_catch" || page == "wild_catch_bag" || page == "wild_catch_throw";
@@ -1669,7 +1696,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         destination = 2;
     else if (target_result == eevee::CommandResult::Accepted)
         destination = 1;
-    else if (in_battle && (!on_battle_page || (accepted && on_fight) || switched))
+    else if (in_battle && (!on_battle_page || (move_finished && on_fight && !fresh_skill) || switched))
         destination = 1;
     else if (!in_battle && !encounter_visible && (on_battle_page || on_catch_page))
         destination = state.field_return_page;
@@ -1746,6 +1773,14 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             count = 0;
         }
     }
+    if (on_fight) {
+        if (choosing_target) {
+            moves = state.battle_last_moves;
+            count = static_cast<uint32_t>(moves.size());
+        } else if (count) {
+            state.battle_last_moves = moves;
+        }
+    }
     if (choice.slot >= 0) {
         if (direct_result == eevee::CommandResult::Expired || move_result == eevee::CommandResult::Expired ||
             !in_battle || (!on_fight && !state.commands.Pending()) || now >= choice.expires) {
@@ -1774,7 +1809,9 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     if (!on_fight)
         state.battle_choice_failed = false;
     const char* status = count ? "Choose a move" : "Waiting for live battle moves";
-    if (choice.slot >= 0)
+    if (choosing_target)
+        status = "Move selected";
+    else if (choice.slot >= 0)
         status = "Sending move choice";
     else if (state.battle_choice_failed)
         status = "Move choice unavailable. Try again.";
@@ -1792,7 +1829,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         const bool present = move && move <= 800 && pp <= max_pp && max_pp <= 64;
         const bool selectable = state.battle_skill_open ? ((eligible >> (8 * slot)) & 255) != 0
                                                         : command_ready;
-        const bool usable = present && selectable && pp && !accepted &&
+        const bool usable = present && selectable && pp && !accepted && !choosing_target &&
                             choice.slot < 0 && state.battle_switch.slot < 0 && !state.commands.Pending();
         state.battle_displayed_moves[slot] = present ? move : 0;
         host.publish_i64(host.userdata, field("present"), present);
