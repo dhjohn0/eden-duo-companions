@@ -1543,6 +1543,9 @@ eevee_command_moves:
     blr x8
     bl eevee_party_status_snapshot
     ldp x0, x9, [sp, #64]
+    mov x1, x9
+    bl eevee_double_draft_snapshot
+    ldp x0, x9, [sp, #64]
     ldr x8, [x0]
     ldr x8, [x8, #0x6b0]
     ldr w1, [x9, #84]
@@ -1592,6 +1595,71 @@ eevee_command_moves:
     ldp x2, x30, [sp, #16]
     ldp x0, x1, [sp], #80
     b eevee_command_moves_resume
+
+// Snapshot the other active combatant and the four battle slots without
+// entering either menu. The first combatant's moves use the normal snapshot.
+eevee_double_draft_snapshot:
+    stp x19, x20, [sp, #-48]!
+    stp x21, x22, [sp, #16]
+    str x30, [sp, #32]
+    mov x19, x0
+    mov x20, x1
+    ldr w22, [x20, #4032]
+    add w22, w22, #1
+    str w22, [x20, #4032]
+    str wzr, [x20, #4036]
+    ldr w8, [x20, #84]
+    cmp w8, #1
+    b.ne .Ldraft_snapshot_done
+    ldr x8, [x19]
+    ldr x8, [x8, #0x6f8]
+    blr x8
+    cmp w0, #3
+    b.ne .Ldraft_snapshot_done
+    mov w21, wzr
+.Ldraft_battler:
+    ldr x8, [x19]
+    ldr x8, [x8, #0x6b0]
+    mov x0, x19
+    mov w1, w21
+    blr x8
+    cbz x0, .Ldraft_snapshot_done
+    add x8, x20, #3952
+    add x8, x8, w21, uxtw #4
+    ldrh w9, [x0, #0x78]
+    ldr w10, [x0, #0x7c]
+    orr x9, x9, x10, lsl #32
+    ldr w10, [x0, #0x70]
+    stp x9, x10, [x8]
+    cmp w21, #2
+    b.ne .Ldraft_next_battler
+    ldrb w8, [x0, #0x2e0]
+    cmp w8, #4
+    b.hi .Ldraft_snapshot_done
+    str w8, [x20, #4036]
+    add x9, x0, #0x294
+    add x10, x20, #4040
+    mov w11, #4
+.Ldraft_move:
+    ldr x8, [x9], #20
+    str x8, [x10], #8
+    subs w11, w11, #1
+    b.ne .Ldraft_move
+.Ldraft_next_battler:
+    add w21, w21, #1
+    cmp w21, #4
+    b.lo .Ldraft_battler
+    b .Ldraft_snapshot_publish
+.Ldraft_snapshot_done:
+    str wzr, [x20, #4036]
+.Ldraft_snapshot_publish:
+    add w22, w22, #1
+    add x20, x20, #4032
+    stlr w22, [x20]
+    ldr x30, [sp, #32]
+    ldp x21, x22, [sp, #16]
+    ldp x19, x20, [sp], #48
+    ret
 
 // Publish the live roster's status by identity, since switching reorders it.
 eevee_party_status_snapshot:

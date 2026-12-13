@@ -590,12 +590,19 @@ def battle_target_selector(actions, canvas_width, canvas_height):
         actions[f"battle_target_{index}"] = {"kind": "module", "action": "battle_choose_target",
                                             "argument": slot,
                                             "enabled_bind": f"battle_target_enabled_{index}"}
-    return pokemon_selector(
-        canvas_width, canvas_height, visible="battle_target_ready", close="battle_target_back",
-        title="Choose a target", left=123,
-        cards={"bind": "battle_target", "slots": 4, "pitch_x": 270,
-               "id": "battle_target_card_{i}", "on_tap": "battle_target_{i}",
-               "enabled_bind": "battle_target_enabled_{i}", "disabled_bind": "battle_target_disabled_{i}"})
+    cards = {"bind": "battle_target", "slots": 4, "pitch_x": 270,
+             "id": "battle_target_card_{i}", "on_tap": "battle_target_{i}",
+             "enabled_bind": "battle_target_enabled_{i}", "disabled_bind": "battle_target_disabled_{i}"}
+    actions["battle_draft_back"] = {"kind": "module", "action": "battle_draft_back"}
+    actions["battle_draft_reset"] = {"kind": "module", "action": "battle_draft_reset"}
+    return [
+        *pokemon_selector(canvas_width, canvas_height, visible="battle_target_native",
+                          close="battle_target_back", title="Choose a target", left=123, cards=cards),
+        *pokemon_selector(canvas_width, canvas_height, visible="battle_target_draft",
+                          close="battle_draft_back", title="Choose a target", left=123,
+                          cards={**cards, "id": "battle_draft_card_{i}"}),
+    ]
+
 
 
 def expand_widgets(source):
@@ -657,6 +664,10 @@ def expand_widgets(source):
                 widgets.append(widget)
             else:
                 raise ValueError(f"{page['id']}: unknown Eevee component {component}")
+        if page["id"] == "battle_fight":
+            widgets.append({"type": "button", "rect": [962, 40, 226, 58], "text": "Start over",
+                            "need_bind": "battle_draft_second", "on_tap": "battle_draft_reset",
+                            "bg": "#65455E", "color": TAB_TEXT, "text_scale": 4, "pill": True})
         if page["id"] == "battle" or page["id"].startswith("battle_"):
             widgets.extend(battle_target_selector(actions, *canvas))
         widgets.append(tap_rect([0, 0, *canvas], tap_block=True,
