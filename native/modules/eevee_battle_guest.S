@@ -1856,6 +1856,18 @@ eevee_message_hook eevee_catch_summary, x19, eevee_result_message_enabled, eevee
 eevee_message_hook eevee_catch_result_text, x19, eevee_result_message_enabled, eevee_catch_result_text_confirm, eevee_catch_result_text_wait
 eevee_message_hook eevee_catch_dex, x19, eevee_catch_dex_enabled, eevee_catch_dex_confirm, eevee_catch_dex_wait
 
+// Scripted demo messages, including evolution, can finish in the cursor
+// controller. Its native status switch already excludes typing and animation.
+.macro eevee_demo_message_enabled
+    // Let the controller continue on its own when it has reached its target.
+    ldr w2, [x1, #0xc0]
+    ldr w30, [x1, #0x90]
+    cmp w2, w30
+    cset w2, ne
+.endm
+
+eevee_message_hook eevee_demo_message_confirm, x19, eevee_demo_message_enabled, eevee_demo_message_confirm_pressed, eevee_demo_message_confirm_wait
+
 // The level-up update latches physical A/B, then checks it only after the
 // animations have settled. Treat a tap as input at that last check.
 .macro eevee_level_up_wait hook, confirm, wait
