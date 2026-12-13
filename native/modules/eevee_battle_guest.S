@@ -1813,6 +1813,46 @@ eevee_message_hook eevee_message_page_input, x20, eevee_renderer_message_enabled
 eevee_message_hook eevee_message_end_input, x19, eevee_renderer_message_enabled, eevee_message_end_confirm, eevee_message_end_wait
 eevee_message_hook eevee_field_message_close, x19, eevee_field_message_enabled, eevee_field_message_confirm, eevee_field_message_wait
 
+// The catch summary and result text each have a dedicated confirm check.
+.macro eevee_result_message_enabled
+    mov w2, #1
+.endm
+
+.macro eevee_catch_dex_enabled
+    // This check is already inside the option bar's single dismiss mode.
+    // Limit companion dismissal to the active capture flow.
+    adrp x2, eevee_mailbox
+    add x2, x2, :lo12:eevee_mailbox
+    ldr w2, [x2, #3848]
+.endm
+
+eevee_message_hook eevee_catch_summary, x19, eevee_result_message_enabled, eevee_catch_summary_confirm, eevee_catch_summary_wait
+eevee_message_hook eevee_catch_result_text, x19, eevee_result_message_enabled, eevee_catch_result_text_confirm, eevee_catch_result_text_wait
+eevee_message_hook eevee_catch_dex, x19, eevee_catch_dex_enabled, eevee_catch_dex_confirm, eevee_catch_dex_wait
+
+// The level-up update latches physical A/B, then checks it only after the
+// animations have settled. Treat a tap as input at that last check.
+.macro eevee_level_up_wait hook, confirm, wait
+.global \hook
+\hook:
+    stp x0, x1, [sp, #-32]!
+    stp x2, x30, [sp, #16]
+    mov w0, w8
+    mov x1, x19
+    mov w2, #1
+    bl .Lmessage_input
+    mov w8, w0
+    ldp x2, x30, [sp, #16]
+    ldp x0, x1, [sp], #32
+    cbz w8, 1f
+    b \confirm
+1:
+    b \wait
+.endm
+
+eevee_level_up_wait eevee_level_up_exp, eevee_level_up_exp_confirm, eevee_level_up_exp_wait
+eevee_level_up_wait eevee_level_up_stats, eevee_level_up_stats_confirm, eevee_level_up_stats_wait
+
 .global eevee_field_message_update
 eevee_field_message_update:
     ldr x0, [x19, #0x68]

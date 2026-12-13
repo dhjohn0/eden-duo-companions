@@ -15,6 +15,11 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_catch_summary": (0x82A634, 0x82A504, "40010036682a41f9080940f91f0d00b9", 0),
+    "eevee_catch_result_text": (0x830074, 0x82FF44, "40140036883e40f9e00313aa151500b9", 0),
+    "eevee_level_up_exp": (0x8B5F30, 0x8B5E00, "08130034e8070032680203b961a642b9", 0),
+    "eevee_level_up_stats": (0x8B6168, 0x8B6038, "48010034a8008052680203b9683241f9", 0),
+    "eevee_catch_dex": (0x8EBD38, 0x8EBC08, "400000367f4e02b9684e42b91f050031", 0),
     "eevee_catch_bag_tick": (0x9194D0, 0x9193A0, "f30f1ef8fd7b01a9fd430091f30300aa68824639a802003460ca40f9", 0),
     "eevee_catch_bag": (0x9195D0, 0x9194A0, "ff4302d1f85f05a9f65706a9f44f07a9fd7b08a9fd030291f40300aa88824639", 0),
     "eevee_catch_enter": (0x7D1590, 0x7D1460, "f30f1ef8fd7b01a9fd430091132841f9681240f9000540f901810091", 0),
@@ -56,6 +61,16 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_catch_summary_confirm": "eevee_catch_summary",
+    "eevee_catch_summary_wait": "eevee_catch_summary",
+    "eevee_catch_result_text_confirm": "eevee_catch_result_text",
+    "eevee_catch_result_text_wait": "eevee_catch_result_text",
+    "eevee_level_up_exp_confirm": "eevee_level_up_exp",
+    "eevee_level_up_exp_wait": "eevee_level_up_exp",
+    "eevee_level_up_stats_confirm": "eevee_level_up_stats",
+    "eevee_level_up_stats_wait": "eevee_level_up_stats",
+    "eevee_catch_dex_confirm": "eevee_catch_dex",
+    "eevee_catch_dex_wait": "eevee_catch_dex",
     "eevee_catch_bag_tick_resume": "eevee_catch_bag_tick",
     "eevee_catch_bag_resume": "eevee_catch_bag",
     "eevee_catch_enter_resume": "eevee_catch_enter",
@@ -135,6 +150,18 @@ ITEM_TARGETS = {
 }
 
 
+NO_INPUT_BRANCH_BITS = {
+    "eevee_field_message_wait": 14,
+    "eevee_message_page_wait": 14,
+    "eevee_message_end_wait": 14,
+    "eevee_catch_summary_wait": 14,
+    "eevee_catch_result_text_wait": 14,
+    "eevee_catch_dex_wait": 14,
+    "eevee_level_up_exp_wait": 19,
+    "eevee_level_up_stats_wait": 19,
+}
+
+
 def make_plan(main, code, symbols, externals):
     data = main.read_bytes()
     build = data[0x40:0x60].hex().upper()
@@ -197,12 +224,14 @@ def make_plan(main, code, symbols, externals):
                 raise ValueError(f"{build}: unexpected instructions for {symbol}")
         else:
             target, addend = "main", sites[RESUME[symbol]] + 4
-        if symbol in ("eevee_field_message_wait", "eevee_message_page_wait", "eevee_message_end_wait"):
-            # Preserve the original TBZ destination for the no-input path.
+        if symbol in NO_INPUT_BRANCH_BITS:
+            # Preserve the original TBZ or CBZ destination for the no-input path.
+            bits = NO_INPUT_BRANCH_BITS[symbol]
+            sign = 1 << (bits - 1)
             branch = addend - 4
             word, = struct.unpack_from("<I", text, branch - location)
-            displacement = (word >> 5) & 0x3FFF
-            addend = branch + 4 * ((displacement ^ 0x2000) - 0x2000)
+            displacement = (word >> 5) & ((1 << bits) - 1)
+            addend = branch + 4 * ((displacement ^ sign) - sign)
         relocations.append({"offset": offset, "kind": kind, "target": target, "addend": addend})
     return {
         "title_id": TITLE, "build_id": build, "module": "main", "format": 2,
@@ -234,7 +263,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 25 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 22 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 
