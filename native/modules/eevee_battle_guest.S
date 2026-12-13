@@ -658,6 +658,8 @@ eevee_summary_stats_tick:
     str xzr, [x9, #4072]
     str wzr, [x9, #4080]
     str wzr, [x9, #4088]
+    str xzr, [x9, #4064]
+    str wzr, [x9, #4044]
     ldp x9, x10, [sp]
     b \name\()_resume
 .endm
@@ -2154,6 +2156,147 @@ eevee_switch_setup:
     add sp, sp, #64
 3:
     b eevee_switch_setup_resume
+
+// Forced replacement uses a separate native task from the command-menu
+// switch. Close its party view normally, then consume the selected slot
+// through the task's own replacement-count and result transitions.
+.global eevee_forced_switch_tick
+eevee_forced_switch_tick:
+    sub sp, sp, #112
+    stp x0, x1, [sp, #32]
+    stp x2, x30, [sp, #48]
+    stp x20, x21, [sp, #64]
+    stp x22, x23, [sp, #80]
+    adrp x20, eevee_mailbox
+    add x20, x20, :lo12:eevee_mailbox
+    str wzr, [x20, #4044]
+    ldrb w8, [x19, #0x33c]
+    cbnz w8, .Lforced_resume
+    ldrb w8, [x19, #0x33d]
+    cmp w8, #1
+    b.ne .Lforced_resume
+    ldr x21, [x19, #0xf8]
+    cbz x21, .Lforced_resume
+    ldr x22, [x20, #4064]
+    cbz x22, .Lforced_available
+    ldr x8, [x20, #4048]
+    cmp x8, x19
+    b.ne .Lforced_clear
+    ldr w8, [x21, #0x54]
+    cbnz w8, .Lforced_resume
+.Lforced_apply:
+    ldr w8, [x20, #4056]
+    strb w8, [x19, #0x1b4]
+    mov w8, #1
+    ldrb w9, [x19, #0x345]
+    ldrb w10, [x19, #0x344]
+    cmp w9, #2
+    ccmp w10, #0, #0, eq
+    cinc w8, w8, eq
+    cinc w8, w8, eq
+    str w8, [x19, #0x1b0]
+    str xzr, [x20, #4064]
+    add x8, x20, #16
+    stlr x22, [x8]
+    ldp x22, x23, [sp, #80]
+    ldp x20, x21, [sp, #64]
+    ldp x2, x30, [sp, #48]
+    ldp x0, x1, [sp, #32]
+    add sp, sp, #112
+    b eevee_forced_switch_accept
+.Lforced_clear:
+    str xzr, [x20, #4064]
+.Lforced_available:
+    ldr w8, [x21, #0x54]
+    cbz w8, .Lforced_resume
+    ldr x0, [x19, #0x20]
+    cbz x0, .Lforced_resume
+    ldr x8, [x0, #0x58]
+    cbz x8, .Lforced_resume
+    bl eevee_native_battle_roster
+    cbz x0, .Lforced_resume
+    mov x23, x0
+    bl eevee_party_status_snapshot
+    mov x0, x19
+    mov x1, sp
+    bl eevee_native_party_eligibility
+    ldrb w22, [x23, #0x30]
+    cmp w22, #6
+    b.hi .Lforced_resume
+    mov w8, wzr
+    mov w9, wzr
+.Lforced_mask:
+    cmp w9, w22
+    b.hs .Lforced_publish
+    ldr w10, [sp, w9, uxtw #2]
+    cbnz w10, .Lforced_next
+    ldr x10, [x23, w9, uxtw #3]
+    cbz x10, .Lforced_next
+    ldrh w10, [x10, #0x7e]
+    cbz w10, .Lforced_next
+    mov w10, #1
+    lsl w10, w10, w9
+    orr w8, w8, w10
+.Lforced_next:
+    add w9, w9, #1
+    b .Lforced_mask
+.Lforced_publish:
+    str w8, [x20, #4044]
+    cbz w8, .Lforced_resume
+    add x9, x20, #4040
+    ldr w10, [x9]
+    add w10, w10, #1
+    stlr w10, [x9]
+    add x9, x20, #8
+    ldar x22, [x9]
+    and w11, w22, #0xffffff00
+    cmp w11, #0xd00
+    b.ne .Lforced_resume
+    lsr x11, x22, #32
+    sub w10, w10, w11
+    cmp w10, #4
+    b.hi .Lforced_resume
+    ldr w12, [x20, #264]
+    ldr w13, [x20, #272]
+    mov w9, wzr
+.Lforced_match:
+    cmp w9, #6
+    b.hs .Lforced_resume
+    lsr w10, w8, w9
+    tbz w10, #0, .Lforced_match_next
+    ldr x10, [x23, w9, uxtw #3]
+    ldr w11, [x10, #0x70]
+    cmp w11, w12
+    b.ne .Lforced_match_next
+    ldrh w11, [x10, #0x78]
+    cmp w11, w13
+    b.eq .Lforced_request
+.Lforced_match_next:
+    add w9, w9, #1
+    b .Lforced_match
+.Lforced_request:
+    ldr x0, [x21, #0x60]
+    cbz x0, .Lforced_resume
+    sub x0, x0, #0x50
+    ldr w10, [x0, #0x80]
+    cmp w10, #4
+    b.hi .Lforced_resume
+    str w9, [x20, #4056]
+    str x19, [x20, #4048]
+    str x22, [x20, #4064]
+    str xzr, [x20, #8]
+    str wzr, [x20, #4044]
+    bl eevee_native_close_party
+    ldr w8, [x21, #0x54]
+    cbz w8, .Lforced_apply
+.Lforced_resume:
+    ldp x22, x23, [sp, #80]
+    ldp x20, x21, [sp, #64]
+    ldp x2, x30, [sp, #48]
+    ldp x0, x1, [sp, #32]
+    add sp, sp, #112
+    ldrsb w8, [x19, #0x33c]
+    b eevee_forced_switch_resume
 
 // Acknowledge only after the native result writer recorded the chosen slot.
 .global eevee_switch_commit

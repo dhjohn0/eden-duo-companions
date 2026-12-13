@@ -151,6 +151,7 @@
     }
   },
   "page_binds": [
+    {"point": "battle_tab_destination", "equals": 13, "when_equal": {"page": "battle_pokemon"}},
     {"point": "battle_tab_destination", "equals": 1, "when_equal": {"page": "battle"}},
     {"point": "battle_tab_destination", "equals": 2, "when_equal": {"page": "wild_catch"}},
     {"point": "battle_tab_destination", "equals": 3, "when_equal": {"page": "wild_catch_throw"}},
@@ -343,6 +344,7 @@
       "title": "Pokémon",
       "widgets": [
         {"type": "label", "rect": [52, 48, 1136, 0], "text": "Pokémon", "text_scale": 6, "color": "#FFF2E3"},
+        {"type": "label", "rect": [258, 49, 920, 0], "text": "Choose a replacement", "text_scale": 4, "color": "#FFF2E3", "need_bind": "battle_forced_switch"},
         {"component": "pokemon_cards", "origin": [77, 124],
          "id": "party_card_{i}", "on_tap": "party_open_menu_{i}"},
         {"component": "navigation", "group": "battle"},

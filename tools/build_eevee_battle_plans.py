@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_forced_switch_tick": (0xAA69D0, 0xAA6910, "68f2cc391f11007188020054892700d0", 0),
     "eevee_direct_target": (0xACDCAC, 0xACDBEC, "801a40f9200600b4e863009102030094", 0),
     "eevee_target_card": (0xACF370, 0xACF2B0, "e82300913352fc97e10740f9e00313aa", 0),
     "eevee_target_tick": (0xAD1054, 0xAD0F94, "68a24a391f0d0071000300541f090071c00300541f05007181080054", 0),
@@ -70,6 +71,8 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_forced_switch_resume": "eevee_forced_switch_tick",
+    "eevee_forced_switch_accept": "eevee_forced_switch_tick",
     "eevee_direct_target_resume": "eevee_direct_target",
     "eevee_direct_target_complete": "eevee_direct_target",
     "eevee_target_card_resume": "eevee_target_card",
@@ -129,6 +132,7 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_close_party": ((0x127700, 0x127700), "088040b9090500513f09007103010054"),
     "eevee_native_field_bag_context": ((0x761330, 0x761200), "f44fbea9fd7b01a9fd430091084040f9"),
     "eevee_native_field_bag_use": ((0x768410, 0x7682E0), "ff8303d1fc6f08a9fa6709a9f85f0aa9"),
     "eevee_native_catch_bag_accept": ((0x919544, 0x919414), "68b641b969a201916bea42792a7968b86802088b5f010b6b"),
@@ -251,6 +255,8 @@ def make_plan(main, code, symbols, externals):
                 raise ValueError(f"{build}: unexpected instructions for {symbol}")
         else:
             target, addend = "main", sites[RESUME[symbol]] + 4
+        if symbol == "eevee_forced_switch_accept":
+            addend += 0x210
         if symbol == "eevee_direct_target_complete":
             addend += 0x6c
         if symbol in NO_INPUT_BRANCH_BITS:
@@ -292,7 +298,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 21 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 24 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 
