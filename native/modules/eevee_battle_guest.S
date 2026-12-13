@@ -1278,6 +1278,69 @@ eevee_escape_transfer_result:
     mov x0, xzr
     ret
 
+// Take the native pause-menu input branch once. The original field update
+// has already checked that it can accept menu input at this point.
+.global eevee_open_field_bag
+eevee_open_field_bag:
+    stp x9, x10, [sp, #-32]!
+    stp x11, x12, [sp, #16]
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    add x10, x9, #8
+    ldar x11, [x10]
+    cmp w11, #0xb00
+    b.ne .Lfield_bag_replay
+    ldr x10, [x9, #3920]
+    cmp x11, x10
+    b.eq .Lfield_bag_replay
+    ldr w12, [x9, #352]
+    lsr x10, x11, #32
+    sub w12, w12, w10
+    cmp w12, #4
+    b.hi .Lfield_bag_replay
+    str x11, [x9, #3920]
+    ldp x11, x12, [sp, #16]
+    ldp x9, x10, [sp], #32
+    b eevee_open_field_bag_pressed
+
+.Lfield_bag_replay:
+    ldp x11, x12, [sp, #16]
+    ldp x9, x10, [sp], #32
+    tbnz w8, #1, .Lfield_bag_native_press
+    b eevee_open_field_bag_resume
+.Lfield_bag_native_press:
+    b eevee_open_field_bag_pressed
+
+// Supply the Bag option to the main menu's regular submenu dispatcher.
+.global eevee_field_bag_menu
+eevee_field_bag_menu:
+    ldr w8, [x19, #0xb0]
+    cbnz w8, .Lfield_bag_menu_resume
+    stp x9, x10, [sp, #-32]!
+    stp x11, x12, [sp, #16]
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    add x10, x9, #8
+    ldar x11, [x10]
+    cmp w11, #0xb00
+    b.ne .Lfield_bag_menu_done
+    ldr x12, [x9, #3920]
+    cmp x11, x12
+    b.ne .Lfield_bag_menu_done
+    ldr x10, [x19, #0x98]
+    cbz x10, .Lfield_bag_menu_done
+    ldr w12, [x10, #0x54]
+    cbz w12, .Lfield_bag_menu_done
+    mov w12, #4
+    str w12, [x19, #0xa0]
+    mov w8, #1
+    str w8, [x19, #0xb0]
+.Lfield_bag_menu_done:
+    ldp x11, x12, [sp, #16]
+    ldp x9, x10, [sp], #32
+.Lfield_bag_menu_resume:
+    b eevee_field_bag_menu_resume
+
 // The item view has finished initialization and is waiting on the list.
 .global eevee_native_bag_item_tick
 eevee_native_bag_item_tick:
@@ -1296,10 +1359,22 @@ eevee_native_bag_item_tick:
     stp x22, x30, [sp, #32]
     adrp x22, eevee_mailbox
     add x22, x22, :lo12:eevee_mailbox
-    add x8, x22, #3880
+    add x8, x22, #3912
     ldr w0, [x8]
     add w0, w0, #1
     stlr w0, [x8]
+    add x8, x22, #8
+    ldar x9, [x8]
+    cmp w9, #0xb00
+    b.ne .Lnative_bag_use_item
+    ldr x10, [x22, #3920]
+    cmp x9, x10
+    b.ne .Lnative_bag_use_item
+    str xzr, [x22, #3920]
+    str xzr, [x8]
+    add x8, x22, #16
+    stlr x9, [x8]
+.Lnative_bag_use_item:
     mov w1, #4
     mov x2, x19
     bl .Luse_item

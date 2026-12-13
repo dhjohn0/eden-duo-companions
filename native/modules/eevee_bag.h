@@ -84,7 +84,7 @@ inline PartyItemEffect ReadPartyItemEffect(std::span<const uint8_t> data) {
 }
 
 inline constexpr unsigned RareCandyId = 50;
-inline constexpr unsigned NativeBagTickMailbox = 3880;
+inline constexpr unsigned NativeBagTickMailbox = 3912;
 inline constexpr unsigned NativeBagItemRoute = 4;
 inline constexpr size_t TmBagPocket = 1;
 inline constexpr size_t CandyBagPocket = 3;

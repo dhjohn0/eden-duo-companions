@@ -15,6 +15,8 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_open_field_bag": (0x2F8DA0, 0x2F8C70, "88060837091d0013e908f837", 0),
+    "eevee_field_bag_menu": (0x33F0A4, 0x33EF74, "68b240b9090900513f090071", 0),
     "eevee_native_bag_item_tick": (0x7619B0, 0x761880, "68ba40b91f550071", 0),
     "eevee_dex_registration": (0x8DB084, 0x8DAF54, "c0050036e00313aa9dcfff97086040f9480200b4", 0),
     "eevee_evolution_message": (0x1FEEC4, 0x1FED94, "4007003688ce4d39c8020034", 0),
@@ -65,6 +67,9 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_open_field_bag_resume": "eevee_open_field_bag",
+    "eevee_open_field_bag_pressed": "eevee_open_field_bag",
+    "eevee_field_bag_menu_resume": "eevee_field_bag_menu",
     "eevee_native_bag_item_tick_resume": "eevee_native_bag_item_tick",
     "eevee_catch_summary_confirm": "eevee_catch_summary",
     "eevee_catch_summary_wait": "eevee_catch_summary",
@@ -163,6 +168,7 @@ ITEM_TARGETS = {
 
 
 NO_INPUT_BRANCH_BITS = {
+    "eevee_open_field_bag_pressed": 14,
     "eevee_field_message_wait": 14,
     "eevee_message_page_wait": 14,
     "eevee_message_end_wait": 14,
@@ -277,7 +283,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 18 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 20 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 

@@ -134,7 +134,8 @@ struct State {
     Clock::time_point party_menu_last_tick{};
     Clock::time_point party_swap_observe_until{};
     uint32_t bag_field_tick{}, native_bag_tick{};
-    Clock::time_point native_bag_last_tick{};
+    Clock::time_point native_bag_last_tick{}, bag_open_expires{};
+    uint32_t bag_open_tick{};
     Clock::time_point bag_field_last_tick{};
     unsigned bag_consumer{};
     uint32_t summary_tick{};
@@ -769,7 +770,7 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         }
         return true;
     }
-    if (name == "bag_target" && bag.action == eevee::BagAction::Use && slot >= 0 &&
+    if (name == "bag_target" && bag.action == eevee::BagAction::Use && bag.target < 0 && slot >= 0 &&
         static_cast<size_t>(slot) < state.party.size() && BagTargetAvailable(state, slot)) {
         bag.target = static_cast<int>(slot);
         bag.target_address = state.party[slot].address;
@@ -883,8 +884,10 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
         const int64_t half_height = can_use && can_swap ? 102 : 53;
         publish("bag_menu_y", std::clamp<int64_t>(center - half_height, 65, 900 - 2 * half_height));
     }
-    publish("bag_choose_target", use && !choose_move);
-    publish("bag_target_sheet_hidden", !use || choose_move);
+    const bool handing_off = bag.source.id == eevee::RareCandyId && bag.target >= 0;
+    const bool choose_target = use && !choose_move && !handing_off;
+    publish("bag_choose_target", choose_target);
+    publish("bag_target_sheet_hidden", !choose_target);
     const bool swapping = bag.action == eevee::BagAction::Swap;
     publish("bag_notice_visible", swapping || bag.notice);
     if (swapping || bag.notice)
@@ -1968,7 +1971,31 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     auto& bag = state.bag;
     constexpr uint8_t NoPartyTarget = 0xff;
     const bool field_item = bag.action == eevee::BagAction::UseImmediate;
-    if (state.commands.Pending(use_item)) {
+    constexpr auto open_field_bag = eevee::CommandKind::OpenFieldBag;
+    const bool rare_candy_selected = bag_open && !state.in_battle && !state.in_catch &&
+        bag.source.id == eevee::RareCandyId && bag.target >= 0 && bag.move_slot >= 0;
+    if (state.commands.Pending(open_field_bag)) {
+        uint8_t argument{};
+        const auto result = state.commands.Poll(mailbox, open_field_bag, state.bag_open_tick,
+                                               rare_candy_selected && now < state.bag_open_expires, argument);
+        if (result == eevee::CommandResult::Expired && rare_candy_selected) {
+            bag.Close();
+            bag.notice = "The game could not open its Bag here.";
+        }
+    } else if (rare_candy_selected && !native_bag_open && !state.commands.Pending()) {
+        const auto* item = bag.ready ? bag.Find(bag.source.id) : nullptr;
+        if (!field_open || party_menu || summary_open || message_modal || !item ||
+            item->packed != bag.source.packed || item->offset != bag.source.offset ||
+            !BagTargetAvailable(state, bag.target) ||
+            !state.commands.Submit(mailbox, open_field_bag, field_tick, 0)) {
+            bag.Close();
+            bag.notice = "Return to the field to use Rare Candy.";
+        } else {
+            state.bag_open_tick = field_tick;
+            state.bag_open_expires = now + std::chrono::seconds(6);
+            bag.notice = "Opening the game's Bag\xE2\x80\xA6";
+        }
+    } else if (state.commands.Pending(use_item)) {
         const auto route = state.bag_consumer;
         const auto tick = route == NativeBag ? native_bag_tick :
             route == Summary ? summary_tick : route == Party ? party_tick : field_tick;
@@ -2031,7 +2058,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                 }
             }
         }
-    } else if (bag_open && ((bag.target >= 0 && bag.move_slot >= 0) || field_item) && !state.in_battle) {
+    } else if (bag_open && ((bag.target >= 0 && bag.move_slot >= 0) || field_item) &&
+               !state.in_battle && !state.in_catch) {
         const auto route = bag.source.id == eevee::RareCandyId ? NativeBag :
             field_item ? Field : summary_open ? Summary : party_menu ? Party : Field;
         const auto tick = route == NativeBag ? native_bag_tick :
@@ -2074,7 +2102,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                                    field_item ? NoPartyTarget : static_cast<uint8_t>(bag.target))) {
             FinishBagAction(state, *host, false);
             if (!ready)
-                bag.notice = route == NativeBag ? "Open the game's Bag first to use Rare Candy." :
+                bag.notice = route == NativeBag ? "The game is still opening its Bag. Try again." :
                              field_item ? "Return to the field to use this item." :
                                           "The game is not ready to use this item. Try again.";
         } else {
@@ -2088,13 +2116,14 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
     if (bag_open && !state.in_battle) {
-        if (!state.commands.Pending(use_item) && bag.source.id) {
+        const bool processing_item = state.commands.Pending(use_item) || state.commands.Pending(open_field_bag);
+        if (!processing_item && bag.source.id) {
             const auto* source = bag.Find(bag.source.id);
             if (!bag.ready || !source || source->packed != bag.source.packed ||
                 source->offset != bag.source.offset)
                 bag.Close();
         }
-        if (!state.commands.Pending(use_item) && ((bag.action == eevee::BagAction::Menu && bag.pockets[bag.selected].size() < 2 &&
+        if (!processing_item && ((bag.action == eevee::BagAction::Menu && bag.pockets[bag.selected].size() < 2 &&
              !BagUseAvailable(state)) || (bag.action == eevee::BagAction::Use && !BagUseAvailable(state))))
             bag.Close();
         if (bag.destination.id)
