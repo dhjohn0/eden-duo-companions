@@ -85,7 +85,7 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
                                        close_y + (close_h - icon_size) // 2, icon_size, icon_size],
              "src": "module:eevee-folder-close", "tint": TAB_TEXT},
             tap_rect([close_x, close_y, close_w, close_h],
-                     id=f"close_{page_id}", on_tap=tab_actions[parent]),
+                     id=f"close_{page_id}", on_tap=component.get("close_action", tab_actions[parent])),
         ])
     return background, widgets
 

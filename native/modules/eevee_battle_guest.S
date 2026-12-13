@@ -135,6 +135,75 @@ eevee_skill_snapshot:
 
 // In trainer mode the command view's Back flag identifies the second
 // command in a solo double battle. Encode the active position plus one.
+// The target view publishes the same eligible slots as its native touch grid.
+.global eevee_target_tick
+eevee_target_tick:
+    ldrb w8, [x19, #0x2a8]
+    stp x9, x10, [sp, #-48]!
+    stp x11, x12, [sp, #16]
+    stp x13, x14, [sp, #32]
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    str wzr, [x9, #3940]
+    cmp w8, #4
+    b.ne .Ltarget_resume
+    ldr w10, [x19, #0x284]
+    cbnz w10, .Ltarget_resume
+    ldr x10, [x19, #0x268]
+    cbz x10, .Ltarget_resume
+    ldr w11, [x10, #8]
+    sub w11, w11, #0x40
+    cmp w11, #1
+    b.hi .Ltarget_resume
+    ldrb w11, [x19, #0x298]
+    cmp w11, #4
+    b.ne .Ltarget_resume
+    mov w11, wzr
+    mov w12, wzr
+    add x13, x19, #0x288
+.Ltarget_slots:
+    ldr w14, [x13, w12, uxtw #2]
+    cmp w14, #0
+    cset w14, eq
+    lsl w14, w14, w12
+    orr w11, w11, w14
+    add w12, w12, #1
+    cmp w12, #4
+    b.lo .Ltarget_slots
+    str w11, [x9, #3940]
+    add x13, x9, #3936
+    ldr w12, [x13]
+    add w12, w12, #1
+    stlr w12, [x13]
+    add x13, x9, #8
+    ldar x14, [x13]
+    and w13, w14, #0xffffff00
+    cmp w13, #0xc00
+    b.ne .Ltarget_resume
+    lsr x13, x14, #32
+    sub w12, w12, w13
+    cmp w12, #4
+    b.hi .Ltarget_resume
+    and w12, w14, #255
+    cmp w12, #3
+    b.hi .Ltarget_resume
+    lsr w11, w11, w12
+    tbz w11, #0, .Ltarget_resume
+    // Same event as the native target button callback.
+    mov w11, #1
+    orr x11, x11, x12, lsl #32
+    stur x11, [x10, #0xc]
+    str wzr, [x10, #8]
+    str wzr, [x9, #3940]
+    str xzr, [x9, #8]
+    add x9, x9, #16
+    stlr x14, [x9]
+.Ltarget_resume:
+    ldp x13, x14, [sp, #32]
+    ldp x11, x12, [sp, #16]
+    ldp x9, x10, [sp], #48
+    b eevee_target_tick_resume
+
 .global eevee_trainer_mode
 eevee_trainer_mode:
     sub w8, w0, #2
@@ -1455,6 +1524,7 @@ eevee_command_moves:
     ldr x8, [x8, #0x6b0]
     ldr w1, [x9, #84]
     sub w1, w1, #1
+    lsl w1, w1, #1
     blr x8
 1:
     adrp x9, eevee_mailbox

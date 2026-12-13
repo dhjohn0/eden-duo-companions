@@ -105,6 +105,8 @@ struct State {
     std::array<std::array<uint32_t, 4>, 6> battle_party_moves{};
     eevee::CommandChannel commands;
     bool battle_mailbox_logged{};
+    uint32_t battle_target_tick{}, battle_targets{};
+    Clock::time_point battle_target_sampled{};
     uint32_t battle_move_snapshot{};
     Clock::time_point battle_move_last_snapshot{};
     uint32_t battle_skill_tick{};
@@ -971,6 +973,13 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.details_tab = slot;
         return true;
     }
+    if (name == "battle_choose_target") {
+        return state.in_battle && slot >= 0 && slot < 4 &&
+               (state.battle_targets & (1u << slot)) &&
+               Clock::now() - state.battle_target_sampled < MessageFreshness &&
+               state.commands.Submit(state.battle_mailbox, eevee::CommandKind::BattleTarget,
+                                     state.battle_target_tick, static_cast<uint8_t>(slot));
+    }
     if (name == "battle_choose_move") {
         if (slot < 0 || slot >= 4 || !(state.battle_skill_usable & (1u << slot)) ||
             state.battle_choice.slot >= 0 || state.battle_switch.slot >= 0 || state.commands.Pending())
@@ -1375,8 +1384,9 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const std::string_view page = current_page ? current_page : "";
     constexpr std::array battle_pages{"battle", "battle_fight", "battle_pokemon", "battle_item"};
     constexpr std::array field_pages{"party", "box", "pokedex", "bag", "map", "trainer", "exclusives"};
+    const bool on_target = page == "battle_target";
     const bool on_battle_party = page == "battle_pokemon" || page == "battle_pokemon_details";
-    const bool on_battle_page = on_battle_party || page == "battle_matchups" ||
+    const bool on_battle_page = on_target || on_battle_party || page == "battle_matchups" ||
                                 std::ranges::find(battle_pages, page) != battle_pages.end();
     const bool in_battle = attached && scene == 1;
     uint32_t capture_active{};
@@ -1504,7 +1514,26 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.battle_command_last_tick != Clock::time_point{} &&
         now - state.battle_command_last_tick < std::chrono::milliseconds(150);
 
+    uint32_t target_tick{}, target_mask{};
+    const bool target_attached = in_battle &&
+        mailbox.load_u32(mailbox.userdata, 3936, &target_tick) &&
+        mailbox.load_u32(mailbox.userdata, 3940, &target_mask);
+    if (target_attached && target_tick != state.battle_target_tick) {
+        state.battle_target_tick = target_tick;
+        state.battle_target_sampled = now;
+    }
+    const bool target_ready = target_attached && target_mask &&
+                              now - state.battle_target_sampled < MessageFreshness;
+    state.battle_targets = target_ready ? target_mask : 0;
+    host.publish_i64(host.userdata, "battle_target_ready", target_ready);
     uint8_t argument{};
+    const auto target_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleTarget,
+                                                  target_tick, target_ready, argument);
+    for (unsigned slot = 0; slot < 4; ++slot) {
+        char key[24];
+        std::snprintf(key, sizeof(key), "battle_target_%u", slot);
+        host.publish_i64(host.userdata, key, (state.battle_targets & (1u << slot)) && !state.commands.Pending());
+    }
     auto& switch_choice = state.battle_switch;
     uint32_t trainer_mode{};
     state.battle_switch_ready = command_ready && !fresh_skill &&
@@ -1575,7 +1604,12 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     else if (encounter_visible && (!on_catch_page ||
              (!in_catch && page != "wild_catch") || (aim_page && state.catch_page_aimed && state.catch_ready)))
         destination = 2;
-    else if (in_battle && (!on_battle_page || (accepted && on_fight) || switched))
+    else if (target_ready && !on_target)
+        destination = 4;
+    else if (on_target && target_result != eevee::CommandResult::Accepted && fresh_skill)
+        destination = 12;
+    else if (in_battle && (!on_battle_page || (accepted && on_fight) || switched ||
+                          (on_target && !target_ready && command_ready)))
         destination = 1;
     else if (!in_battle && !encounter_visible && (on_battle_page || on_catch_page))
         destination = state.field_return_page;
@@ -1731,7 +1765,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const bool command_interactive = command_ready &&
         now - state.battle_command_last_tick < MessageFreshness &&
         mailbox.load_u32(mailbox.userdata, BattleCommandOpenMailbox, &command_open) && command_open;
-    return (in_battle && !command_interactive && !fresh_skill) || (encounter_visible && !state.catch_ready && !catch_aiming);
+    return (in_battle && !command_interactive && !fresh_skill && !target_ready) || (encounter_visible && !state.catch_ready && !catch_aiming);
 }
 
 void SampleBattlePartyStatus(State& state) {
