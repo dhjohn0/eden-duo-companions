@@ -1819,11 +1819,11 @@ eevee_message_hook eevee_field_message_close, x19, eevee_field_message_enabled, 
 .endm
 
 .macro eevee_catch_dex_enabled
-    // This check is already inside the option bar's single dismiss mode.
-    // Limit companion dismissal to the active capture flow.
-    adrp x2, eevee_mailbox
-    add x2, x2, :lo12:eevee_mailbox
-    ldr w2, [x2, #3848]
+    // The registration view owns this dismiss mode even after capture ends.
+    // Give any queued native input priority over a companion tap.
+    ldr w2, [x1, #0x24c]
+    cmn w2, #1
+    cset w2, eq
 .endm
 
 eevee_message_hook eevee_catch_summary, x19, eevee_result_message_enabled, eevee_catch_summary_confirm, eevee_catch_summary_wait
