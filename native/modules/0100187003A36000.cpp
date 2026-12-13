@@ -133,6 +133,7 @@ struct State {
     } battle_switch;
     int field_return_page{5};
     std::array<uint64_t, 6> battle_party_status{};
+    std::array<size_t, 6> battle_party_order{0, 1, 2, 3, 4, 5};
     std::array<std::array<uint32_t, 4>, 6> battle_party_moves{};
     eevee::CommandChannel commands;
     bool battle_mailbox_logged{};
@@ -619,6 +620,22 @@ size_t BattleActivePartySlot(const State& state, size_t active_slot) {
     return static_cast<size_t>(member - state.party.begin());
 }
 
+void UpdateBattlePartyOrder(State& state) {
+    state.battle_party_order = {0, 1, 2, 3, 4, 5};
+    if (!state.in_battle)
+        return;
+    const auto rank = [&](size_t slot) {
+        const auto& member = state.party[slot];
+        const auto identity = MemberIdentity(member);
+        const auto active = std::ranges::find(state.battle_active_members, identity);
+        if (identity && active != state.battle_active_members.end())
+            return static_cast<size_t>(active - state.battle_active_members.begin());
+        return state.battle_active_members.size() + BattlePartySlot(state, member);
+    };
+    std::stable_sort(state.battle_party_order.begin(), state.battle_party_order.end(),
+                     [&](size_t left, size_t right) { return rank(left) < rank(right); });
+}
+
 eevee::BattleItemTarget BattleItemTargetFor(const State& state, unsigned id) {
     return eevee::BattleItemTargetFor(state.bag.battle_selected, id, state.battle_double_format);
 }
@@ -850,9 +867,11 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         if (!state.in_battle || slot < 0 || slot >= 2 ||
             BattleItemTargetFor(state, bag.source.id) != eevee::BattleItemTarget::Active)
             return false;
-        return HandleBagAction(state, "bag_target", BattleActivePartySlot(state, static_cast<size_t>(slot)));
+        return HandleBagAction(state, "bag_party_slot", BattleActivePartySlot(state, static_cast<size_t>(slot)));
     }
-    if (name == "bag_target" && bag.action == eevee::BagAction::Use && bag.target < 0 && slot >= 0 &&
+    if (name == "bag_target" && slot >= 0 && static_cast<size_t>(slot) < state.party.size())
+        return HandleBagAction(state, "bag_party_slot", state.battle_party_order[slot]);
+    if (name == "bag_party_slot" && bag.action == eevee::BagAction::Use && bag.target < 0 && slot >= 0 &&
         static_cast<size_t>(slot) < state.party.size() && BagTargetAvailable(state, slot)) {
         bag.target = static_cast<int>(slot);
         bag.target_address = state.party[slot].address;
@@ -978,12 +997,13 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     }
     const bool can_use = BagUseAvailable(state);
     for (size_t i = 0; i < state.party.size(); ++i) {
-        const bool eligible = use && BagTargetAvailable(state, i);
+        const auto slot = state.battle_party_order[i];
+        const bool eligible = use && BagTargetAvailable(state, slot);
         char key[32];
         std::snprintf(key, sizeof(key), "bag_target_%zu", i);
         publish(key, eligible);
         std::snprintf(key, sizeof(key), "bag_target_disabled_%zu", i);
-        publish(key, use && state.party[i].address && !eligible);
+        publish(key, use && state.party[slot].address && !eligible);
     }
     const bool can_swap = !state.in_battle && state.writer.write_batch && bag.pockets[bag.selected].size() > 1;
     const auto popup = [&](const char* variant, bool visible) {
@@ -1183,6 +1203,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     if (!state.ready || (state.swap.destination >= 0 && name.starts_with("party_")))
         return false;
     if (name == "party_menu" && slot >= 0 && static_cast<size_t>(slot) < state.party.size()) {
+        slot = state.battle_party_order[slot];
         const auto& member = state.party[static_cast<size_t>(slot)];
         if (!member.address)
             return false;
@@ -1344,7 +1365,9 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     if (state.popup == Popup::Menu) {
         char anchor[32];
         const char* menu = state.in_battle && !CanBattleSwitch(state, *member) ? "party_details_menu" : "party_menu";
-        std::snprintf(anchor, sizeof(anchor), "%s_anchor_%td", menu, member - state.party.data());
+        const auto position = std::ranges::find(state.battle_party_order,
+                                                static_cast<size_t>(member - state.party.data()));
+        std::snprintf(anchor, sizeof(anchor), "%s_anchor_%td", menu, position - state.battle_party_order.begin());
         host.publish_i64(host.userdata, "party_menu_open", 1);
         host.publish_i64(host.userdata, anchor, 1);
         return;
@@ -2477,6 +2500,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     host->publish_i64(host->userdata, "scene_tap_block",
                       !message_waiting && (message_modal || field_scene_active || battle_scene_active));
     SampleBattlePartyStatus(state);
+    UpdateBattlePartyOrder(state);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
     if (bag_open && !state.in_battle) {
@@ -2534,7 +2558,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         host->publish_text(host->userdata, "party_swap_status", state.party_swap_status);
     }
     for (unsigned slot = 0; slot < state.party.size(); ++slot)
-        PublishPartyCard(state, *host, state.party[slot], "party", slot);
+        PublishPartyCard(state, *host, state.party[state.battle_party_order[slot]], "party", slot);
 }
 
 EdenDsmodBool DecodeFont(void* instance, const uint8_t* bytes, size_t size, void* receiver,
