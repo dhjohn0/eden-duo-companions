@@ -63,10 +63,6 @@
   "enforce_gate": {"point": "catch_cancel_aim", "max": 1},
   "actions": {
     "battle_target_back": {"kind": "button", "button": "B", "frames": 4, "enabled_bind": "battle_target_ready"},
-    "battle_target_0": {"kind": "module", "action": "battle_choose_target", "argument": 0, "enabled_bind": "battle_target_0"},
-    "battle_target_1": {"kind": "module", "action": "battle_choose_target", "argument": 1, "enabled_bind": "battle_target_1"},
-    "battle_target_2": {"kind": "module", "action": "battle_choose_target", "argument": 2, "enabled_bind": "battle_target_2"},
-    "battle_target_3": {"kind": "module", "action": "battle_choose_target", "argument": 3, "enabled_bind": "battle_target_3"},
     "catch_back": {"kind": "button", "button": "B", "frames": 4, "enabled_bind": "catch_cancel_aim"},
     "catch_throw": {"kind": "button", "button": "A", "frames": 4, "enabled_bind": "catch_throw_ready"},
     "catch_run": {"kind": "module", "action": "catch_menu", "argument": 2, "enabled_bind": "catch_menu_ready"},
@@ -157,8 +153,6 @@
     {"point": "battle_tab_destination", "equals": 1, "when_equal": {"page": "battle"}},
     {"point": "battle_tab_destination", "equals": 2, "when_equal": {"page": "wild_catch"}},
     {"point": "battle_tab_destination", "equals": 3, "when_equal": {"page": "wild_catch_throw"}},
-    {"point": "battle_tab_destination", "equals": 4, "when_equal": {"page": "battle_target"}},
-    {"point": "battle_tab_destination", "equals": 12, "when_equal": {"page": "battle_fight"}},
     {"point": "battle_tab_destination", "equals": 5, "when_equal": {"page": "party"}},
     {"point": "battle_tab_destination", "equals": 6, "when_equal": {"page": "box"}},
     {"point": "battle_tab_destination", "equals": 7, "when_equal": {"page": "pokedex"}},
@@ -331,18 +325,6 @@
       "widgets": [
         {"component": "bag_inventory", "catch": true},
         {"component": "navigation", "group": "catch"}
-      ]
-    },
-    {
-      "id": "battle_target",
-      "title": "Choose a target",
-      "widgets": [
-        {"type": "label", "rect": [52, 48, 700, 0], "text": "Choose a target", "text_scale": 6, "color": "#FFF2E3"},
-        {"type": "button", "rect": [52, 176, 560, 280], "text": "Left opponent", "on_tap": "battle_target_3", "need_bind": "battle_target_3", "bg": "#713344", "color": "#FFF2E3", "border": 2, "text_scale": 6},
-        {"type": "button", "rect": [628, 176, 560, 280], "text": "Right opponent", "on_tap": "battle_target_1", "need_bind": "battle_target_1", "bg": "#713344", "color": "#FFF2E3", "border": 2, "text_scale": 6},
-        {"type": "button", "rect": [52, 472, 560, 280], "text": "Left ally", "on_tap": "battle_target_0", "need_bind": "battle_target_0", "bg": "#2E4940", "color": "#FFF2E3", "border": 2, "text_scale": 6},
-        {"type": "button", "rect": [628, 472, 560, 280], "text": "Right ally", "on_tap": "battle_target_2", "need_bind": "battle_target_2", "bg": "#2E4940", "color": "#FFF2E3", "border": 2, "text_scale": 6},
-        {"component": "navigation", "group": "battle", "parent": "battle_fight", "close_action": "battle_target_back"}
       ]
     },
     {

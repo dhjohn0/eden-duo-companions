@@ -290,7 +290,8 @@ def pokemon_cards(component):
     left, top = component["origin"]
     width, height = layout["size"]
     pitch_x, pitch_y = layout["pitch"]
-    repeat = {"repeat": 6, "repeat_cols": layout["columns"], "repeat_dx": pitch_x,
+    repeat = {"repeat": component.get("slots", 6), "repeat_cols": layout["columns"],
+              "repeat_dx": component.get("pitch_x", pitch_x),
               "repeat_row_dy": pitch_y}
     art = "module:eevee-party:"
     suffix = layout["art_suffix"]
@@ -492,13 +493,6 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False, catch=Fals
 
 
 def bag_target_selector(actions, canvas_width, canvas_height):
-    visible = "bag_choose_target"
-    animation = {"bind": visible, "group": "bag_target_sheet", "from": "bottom",
-                 "ms": 280, "easing": "ease_out"}
-    show = {"need_bind": visible, "anim": animation}
-    top = 654
-    height = canvas_height - top + 2
-    sheet = [0, top, canvas_width, height]
     for index in range(6):
         actions[f"bag_target_{index}"] = {"kind": "module", "action": "bag_target", "argument": index}
 
@@ -539,8 +533,26 @@ def bag_target_selector(actions, canvas_width, canvas_height):
         {"type": "label", "rect": [844, card_top + 2 * card_height + tm_gap - 52, 344, 0],
          "text": "New Move", "text_scale": 4, "color": "#24342D",
          "need_bind": "bag_new_move_present", "anim": move_anim},
+        *pokemon_selector(
+            canvas_width, canvas_height, visible="bag_choose_target", close="bag_close",
+            title="Choose a Pokémon", subtitle="bag_action_item",
+            cards={"id": "bag_pokemon_{i}", "on_tap": "bag_target_{i}",
+                   "enabled_bind": "bag_target_{i}", "disabled_bind": "bag_target_disabled_{i}",
+                   "hide_bind": "bag_target_sheet_hidden"}),
+    ]
+
+
+def pokemon_selector(canvas_width, canvas_height, *, visible, close, title, cards,
+                     subtitle=None, left=32):
+    animation = {"bind": visible, "group": visible, "from": "bottom",
+                 "ms": 280, "easing": "ease_out"}
+    show = {"need_bind": visible, "anim": animation}
+    top = 654
+    height = canvas_height - top + 2
+    sheet = [0, top, canvas_width, height]
+    return [
         {"type": "rect", "rect": [0, 0, canvas_width, canvas_height], "bg": "#560C1511",
-         "color": TRANSPARENT, "frame": 0, "on_tap": "bag_close", "input_block": True,
+         "color": TRANSPARENT, "frame": 0, "on_tap": close, "input_block": True,
          "need_bind": visible, "anim": {"bind": visible, "from": "fade", "ms": 230}},
         {"type": "image", "rect": sheet, "src": "module:eevee-details:panel-selector",
          "tint": "#91AC9C", **show},
@@ -549,18 +561,30 @@ def bag_target_selector(actions, canvas_width, canvas_height):
         tap_rect(sheet, tap_block=True, **show),
         {"type": "label", "rect": [35, top + 24, 485, 0], "text_scale": 5, "color": TAB_TEXT,
          "text": "Choose a Pokémon", **show},
-        {"type": "label", "rect": [1120, top + 28, 500, 0], "text_scale": 4, "color": "#C1DAC8",
-         "align": "right", "fit_text": True, "max_lines": 1, "wrap_width": 500,
-         "text_min_scale": 2, "bind_text": "bag_action_item", **show},
+        *([{"type": "label", "rect": [1120, top + 28, 500, 0], "text_scale": 4,
+            "color": "#C1DAC8", "align": "right", "fit_text": True, "max_lines": 1,
+            "wrap_width": 500, "text_min_scale": 2, "bind_text": subtitle, **show}]
+          if subtitle else []),
         {"type": "button", "rect": [1143, top + 10, 60, 56], "pill": True, "border": 0,
-         "bg": "#425F50", "color": "#425F50", "on_tap": "bag_close", **show},
+         "bg": "#425F50", "color": "#425F50", "on_tap": close, **show},
         {"type": "image", "rect": [1160, top + 25, 26, 26], "src": "module:eevee-folder-close",
          "tint": TAB_TEXT, **show},
-        *pokemon_cards({"origin": [32, top + 85], "layout": "vertical", "id": "bag_pokemon_{i}",
-                        "on_tap": "bag_target_{i}", "enabled_bind": "bag_target_{i}",
-                        "disabled_bind": "bag_target_disabled_{i}",
-                        "hide_bind": "bag_target_sheet_hidden", "anim": animation}),
+        *pokemon_cards({**cards, "origin": [left, top + 85], "layout": "vertical",
+                        "anim": animation}),
     ]
+
+
+def battle_target_selector(actions, canvas_width, canvas_height):
+    for index, slot in enumerate((3, 1, 0, 2)):
+        actions[f"battle_target_{index}"] = {"kind": "module", "action": "battle_choose_target",
+                                            "argument": slot,
+                                            "enabled_bind": f"battle_target_enabled_{index}"}
+    return pokemon_selector(
+        canvas_width, canvas_height, visible="battle_target_ready", close="battle_target_back",
+        title="Choose a target", left=123,
+        cards={"bind": "battle_target", "slots": 4, "pitch_x": 270,
+               "id": "battle_target_card_{i}", "on_tap": "battle_target_{i}",
+               "enabled_bind": "battle_target_enabled_{i}", "disabled_bind": "battle_target_disabled_{i}"})
 
 
 def expand_widgets(source):
@@ -622,6 +646,8 @@ def expand_widgets(source):
                 widgets.append(widget)
             else:
                 raise ValueError(f"{page['id']}: unknown Eevee component {component}")
+        if page["id"] == "battle" or page["id"].startswith("battle_"):
+            widgets.extend(battle_target_selector(actions, *canvas))
         widgets.append(tap_rect([0, 0, *canvas], tap_block=True,
                                 need_bind="scene_tap_block", input_block=True))
         widgets.append(tap_rect([0, 0, *canvas], on_tap="advance_message",

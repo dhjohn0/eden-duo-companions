@@ -136,6 +136,29 @@ eevee_skill_snapshot:
 // In trainer mode the command view's Back flag identifies the second
 // command in a solo double battle. Encode the active position plus one.
 // The target view publishes the same eligible slots as its native touch grid.
+// The native target portrait builder has already resolved this slot's battler.
+.global eevee_target_card
+eevee_target_card:
+    add x8, sp, #8
+    cbz x0, .Ltarget_card_resume
+    cmp w22, #4
+    b.hs .Ltarget_card_resume
+    stp x9, x10, [sp, #-32]!
+    str x11, [sp, #16]
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    add x9, x9, #3952
+    add x9, x9, w22, uxtw #4
+    ldrh w10, [x0, #0x78]
+    ldr w11, [x0, #0x7c]
+    orr x10, x10, x11, lsl #32
+    ldr w11, [x0, #0x70]
+    stp x10, x11, [x9]
+    ldr x11, [sp, #16]
+    ldp x9, x10, [sp], #32
+.Ltarget_card_resume:
+    b eevee_target_card_resume
+
 .global eevee_target_tick
 eevee_target_tick:
     ldrb w8, [x19, #0x2a8]

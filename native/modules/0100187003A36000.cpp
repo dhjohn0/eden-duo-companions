@@ -1384,9 +1384,8 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const std::string_view page = current_page ? current_page : "";
     constexpr std::array battle_pages{"battle", "battle_fight", "battle_pokemon", "battle_item"};
     constexpr std::array field_pages{"party", "box", "pokedex", "bag", "map", "trainer", "exclusives"};
-    const bool on_target = page == "battle_target";
     const bool on_battle_party = page == "battle_pokemon" || page == "battle_pokemon_details";
-    const bool on_battle_page = on_target || on_battle_party || page == "battle_matchups" ||
+    const bool on_battle_page = on_battle_party || page == "battle_matchups" ||
                                 std::ranges::find(battle_pages, page) != battle_pages.end();
     const bool in_battle = attached && scene == 1;
     uint32_t capture_active{};
@@ -1529,10 +1528,54 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     uint8_t argument{};
     const auto target_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleTarget,
                                                   target_tick, target_ready, argument);
-    for (unsigned slot = 0; slot < 4; ++slot) {
-        char key[24];
-        std::snprintf(key, sizeof(key), "battle_target_%u", slot);
-        host.publish_i64(host.userdata, key, (state.battle_targets & (1u << slot)) && !state.commands.Pending());
+    if (target_ready) {
+        constexpr std::array target_slots{3u, 1u, 0u, 2u};
+        for (unsigned card = 0; card < target_slots.size(); ++card) {
+            const auto slot = target_slots[card];
+            const bool enabled = (state.battle_targets & (1u << slot)) && !state.commands.Pending();
+            char key[48];
+            const auto number = [&](const char* field, unsigned value) {
+                std::snprintf(key, sizeof(key), "battle_target_%s_%u", field, card);
+                host.publish_i64(host.userdata, key, value);
+            };
+            const auto text = [&](const char* field, const char* value) {
+                std::snprintf(key, sizeof(key), "battle_target_%s_%u", field, card);
+                host.publish_text(host.userdata, key, value);
+            };
+            number("enabled", enabled);
+            uint64_t record{};
+            uint32_t seed{};
+            const auto offset = 3952 + slot * 16;
+            mailbox.load_u64(mailbox.userdata, offset, &record);
+            mailbox.load_u32(mailbox.userdata, offset + 8, &seed);
+            const unsigned species = record & 0xffff;
+            const unsigned max_hp = (record >> 32) & 0xffff;
+            const unsigned hp = std::min(static_cast<unsigned>(record >> 48), max_hp);
+            const bool ally = (slot & 1) == 0;
+            const auto member = std::ranges::find_if(state.party, [&](const auto& candidate) {
+                return ally && candidate.species == species && candidate.record_seed == seed;
+            });
+            text("level", ally ? "Ally" : "Opponent");
+            text("name", member != state.party.end() ? member->name.data() :
+                eevee::NameAt(state.detail_text.species, species, ally ? "Ally" : "Opponent"));
+            char value[48];
+            std::snprintf(value, sizeof(value), "module:eevee:%03u_00m", species);
+            text("icon", member != state.party.end() ? member->icon.data() : value);
+            number("gender_male", member != state.party.end() && member->gender == 0);
+            number("gender_female", member != state.party.end() && member->gender == 1);
+            if (max_hp) {
+                std::snprintf(value, sizeof(value), "%u/%u", hp, max_hp);
+                text("hp_text", value);
+                const auto percent = hp ? std::max(1u, 100 * hp / max_hp) : 0;
+                std::snprintf(value, sizeof(value), "%s%u", eevee::PartyHpPrefix.data(), percent);
+                text("hp_bar", value);
+            } else {
+                text("hp_text", "");
+                text("hp_bar", "");
+            }
+            number("max_hp", species != 0 || enabled);
+            number("disabled", !enabled);
+        }
     }
     auto& switch_choice = state.battle_switch;
     uint32_t trainer_mode{};
@@ -1604,14 +1647,9 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     else if (encounter_visible && (!on_catch_page ||
              (!in_catch && page != "wild_catch") || (aim_page && state.catch_page_aimed && state.catch_ready)))
         destination = 2;
-    else if (target_ready && !on_target)
-        destination = 4;
-    else if (on_target && target_result == eevee::CommandResult::Accepted)
+    else if (target_result == eevee::CommandResult::Accepted)
         destination = 1;
-    else if (on_target && !target_ready && fresh_skill)
-        destination = 12;
-    else if (in_battle && (!on_battle_page || (accepted && on_fight) || switched ||
-                          (on_target && !target_ready && command_ready)))
+    else if (in_battle && (!on_battle_page || (accepted && on_fight) || switched))
         destination = 1;
     else if (!in_battle && !encounter_visible && (on_battle_page || on_catch_page))
         destination = state.field_return_page;
