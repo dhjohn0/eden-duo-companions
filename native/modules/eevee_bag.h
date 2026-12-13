@@ -268,6 +268,18 @@ inline unsigned BagIcon(unsigned id) {
     return id;
 }
 
+enum class BattleItemTarget { Party, Active, None };
+
+inline constexpr BattleItemTarget BattleItemTargetFor(size_t pocket, unsigned id, bool double_battle) {
+    if (pocket == MedicineBagPocket)
+        return BattleItemTarget::Party;
+    // Guard Spec. applies to the player's side. The remaining Battle Pocket
+    // consumables apply to an individual battler.
+    if (double_battle && id >= 56 && id <= 62)
+        return BattleItemTarget::Active;
+    return BattleItemTarget::None;
+}
+
 inline bool IsBattleBagItem(const LiveBag& bag, size_t pocket, unsigned id) {
     if (pocket == MedicineBagPocket)
         return bag.battle_medicine[id];

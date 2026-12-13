@@ -505,9 +505,21 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False, catch=Fals
     return widgets
 
 
-def bag_target_selector(actions, canvas_width, canvas_height):
+def bag_target_selector(actions, canvas_width, canvas_height, *, battle=False):
     for index in range(6):
         actions[f"bag_target_{index}"] = {"kind": "module", "action": "bag_target", "argument": index}
+
+    active = []
+    if battle:
+        for index in range(2):
+            actions[f"bag_active_target_{index}"] = {"kind": "module", "action": "bag_active_target",
+                                                       "argument": index}
+        active = pokemon_selector(
+            canvas_width, canvas_height, visible="bag_choose_active", close="bag_close",
+            title="Choose an active Pokémon", subtitle="bag_action_item", left=409,
+            cards={"bind": "bag_active", "slots": 2, "pitch_x": 238, "id": "bag_active_pokemon_{i}",
+                   "on_tap": "bag_active_target_{i}", "enabled_bind": "bag_active_enabled_{i}",
+                   "disabled_bind": "bag_active_disabled_{i}"})
 
     actions["bag_move_back"] = {"kind": "module", "action": "bag_move_back"}
     for index in range(4):
@@ -552,6 +564,7 @@ def bag_target_selector(actions, canvas_width, canvas_height):
             cards={"id": "bag_pokemon_{i}", "on_tap": "bag_target_{i}",
                    "enabled_bind": "bag_target_{i}", "disabled_bind": "bag_target_disabled_{i}",
                    "hide_bind": "bag_target_sheet_hidden"}),
+        *active,
     ]
 
 
@@ -642,7 +655,7 @@ def expand_widgets(source):
                 widgets.extend(bag_inventory(actions, *canvas, battle=widget.get("battle", False),
                                              catch=widget.get("catch", False)))
             elif component == "bag_target_selector":
-                widgets.extend(bag_target_selector(actions, *canvas))
+                widgets.extend(bag_target_selector(actions, *canvas, battle=page["id"] == "battle_item"))
             elif component == "pokemon_cards":
                 widgets.extend(pokemon_cards(widget))
             elif component == "battle_main":

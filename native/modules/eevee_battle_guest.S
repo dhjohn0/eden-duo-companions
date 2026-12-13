@@ -1786,6 +1786,15 @@ eevee_battle_item_setup:
     stp x9, x10, [sp, #0x80]
     str x30, [sp, #0x90]
 
+    ldr w8, [x9, #84]
+    ldr w11, [x9, #4084]
+    cmp w8, w11
+    b.ne .Lbattle_item_done
+    sub w8, w8, #1
+    cmp w8, #1
+    b.hi .Lbattle_item_done
+    str w8, [sp, #0xac]
+
     // Check the same packed live inventory slot the companion displayed.
     ldr x8, [x9, #400]
     cbz x8, .Lbattle_item_done
@@ -1804,17 +1813,11 @@ eevee_battle_item_setup:
     cmp x10, x11
     b.ne .Lbattle_item_done
     ldr w8, [x9, #360]
-    ldr x11, [sp, #0x88]
-    and w11, w11, #0xff
-    cmp w11, #0xff
-    b.ne .Lbattle_medicine_slot
+    cmp w8, #236
+    b.ls .Lbattle_item_read
     // Battle Pocket inventory spans 150 aligned entries.
     sub w12, w8, #0x8e0
     cmp w12, #596
-    b.hi .Lbattle_item_done
-    b .Lbattle_item_read
-.Lbattle_medicine_slot:
-    cmp w8, #236
     b.hi .Lbattle_item_done
 .Lbattle_item_read:
     tst w8, #3
@@ -1831,16 +1834,29 @@ eevee_battle_item_setup:
     ldr x11, [sp, #0x88]
     and w11, w11, #0xff
     cmp w11, #0xff
-    b.ne .Lbattle_medicine_target
-    // Guard Spec., Dire Hit and the X items target the player side implicitly.
+    b.ne .Lbattle_item_target
+    ldr w10, [x9, #360]
+    cmp w10, #236
+    b.ls .Lbattle_item_done
+    // Guard Spec. applies to the side. Singles also use the acting Pokemon
+    // implicitly for stat items.
     sub w8, w8, #55
     cmp w8, #7
     b.hi .Lbattle_item_done
+    ldr w10, [x9, #4036]
+    cbz w10, .Lbattle_item_implicit
+    cbnz w8, .Lbattle_item_done
+.Lbattle_item_implicit:
+    ldr w11, [sp, #0xac]
     ldr w8, [x19, #0x20c]
+    lsr w8, w8, w11
     tbnz w8, #0, .Lbattle_item_done
+    str w11, [x19, #0x2dc]
+    mov w8, #0xff
+    strb w8, [x19, #0x2d6]
     b .Lbattle_item_confirm
 
-.Lbattle_medicine_target:
+.Lbattle_item_target:
     // Map the party selection to the engine's current roster order.
     ldr x0, [x19, #0x20]
     cbz x0, .Lbattle_item_done
@@ -1881,6 +1897,28 @@ eevee_battle_item_setup:
     lsr w8, w8, w11
     tbnz w8, #0, .Lbattle_item_done
 
+    // Stat items use a live battler, rather than the medicine checker on
+    // the Bag's party copy. The native action applies the battle effect.
+    ldr w8, [x9, #360]
+    cmp w8, #236
+    b.ls .Lbattle_item_check_medicine
+    ldr w8, [sp, #0x98]
+    sub w8, w8, #56
+    cmp w8, #6
+    b.hi .Lbattle_item_done
+    ldr w8, [x9, #4036]
+    cbz w8, .Lbattle_item_done
+    cmp w11, #1
+    b.hi .Lbattle_item_done
+    ldr x8, [x0, w11, uxtw #3]
+    ldrh w8, [x8, #0x7e]
+    cbz w8, .Lbattle_item_done
+    str w11, [x19, #0x2dc]
+    mov w8, #0xff
+    strb w8, [x19, #0x2d6]
+    b .Lbattle_item_confirm
+
+.Lbattle_item_check_medicine:
     // Use the battle Bag's freshly built Pokémon copy for native eligibility.
     ldr x0, [x19, #0x200]
     cbz x0, .Lbattle_item_done

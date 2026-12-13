@@ -121,6 +121,8 @@ struct State {
     bool battle_switch_ready{};
     uint32_t battle_switch_actor{}, battle_reserved_switch_slot{};
     std::array<uint64_t, 2> battle_active_members{};
+    bool battle_double_format{};
+    uint32_t battle_item_actor{};
     const char* battle_switch_status{};
     struct SwitchChoice {
         int slot{-1};
@@ -603,6 +605,24 @@ bool BagMoveAvailable(const State& state, const Member& pokemon, size_t slot) {
     return BagMoveAvailable(state, pokemon, slot, state.bag.source.id);
 }
 
+uint64_t MemberIdentity(const Member& member) {
+    return member.record_seed | (uint64_t{member.species} << 32);
+}
+
+size_t BattleActivePartySlot(const State& state, size_t active_slot) {
+    const auto identity = state.battle_active_members[active_slot];
+    if (!identity)
+        return state.party.size();
+    const auto member = std::ranges::find_if(state.party, [identity](const auto& candidate) {
+        return MemberIdentity(candidate) == identity;
+    });
+    return static_cast<size_t>(member - state.party.begin());
+}
+
+eevee::BattleItemTarget BattleItemTargetFor(const State& state, unsigned id) {
+    return eevee::BattleItemTargetFor(state.bag.battle_selected, id, state.battle_double_format);
+}
+
 bool BagTargetAvailable(const State& state, size_t slot, const eevee::BagItem& item) {
     if (!state.ready || !item.id)
         return false;
@@ -613,9 +633,15 @@ bool BagTargetAvailable(const State& state, size_t slot, const eevee::BagItem& i
     unsigned hp = pokemon.hp, status = pokemon.status;
     if (state.in_battle) {
         const auto record = BattlePartyRecord(state, pokemon);
-        if (!record || bag.battle_selected != eevee::MedicineBagPocket)
+        if (!record)
             return false;
         hp = static_cast<unsigned>(record >> 52);
+        const auto target = BattleItemTargetFor(state, item.id);
+        if (target == eevee::BattleItemTarget::Active)
+            return hp && std::ranges::find(state.battle_active_members, MemberIdentity(pokemon)) !=
+                         state.battle_active_members.end();
+        if (target != eevee::BattleItemTarget::Party)
+            return false;
         status = static_cast<unsigned>((record >> 48) & 0xf);
     } else if (const auto move = BagTmMove(bag, item.id)) {
         return std::ranges::find(pokemon.moves, move) == pokemon.moves.end() &&
@@ -657,7 +683,7 @@ bool BagItemDimmed(const State& state, const eevee::BagItem& item) {
         return false;
     const auto& bag = state.bag;
     const auto& effect = bag.party_items[item.id];
-    const bool needs_target = state.in_battle ? bag.battle_selected == eevee::MedicineBagPocket :
+    const bool needs_target = state.in_battle ? BattleItemTargetFor(state, item.id) != eevee::BattleItemTarget::None :
         item.id == eevee::RareCandyId || BagTmMove(bag, item.id) || bag.selected == eevee::CandyBagPocket ||
         eevee::MoveItemFor(item.id) != eevee::MoveItem::None ||
         effect.heal || effect.cures || effect.revive || effect.restore_all_pp;
@@ -670,8 +696,9 @@ bool BagItemDimmed(const State& state, const eevee::BagItem& item) {
 }
 
 bool BagUseAvailable(const State& state) {
-    if (state.in_battle && state.bag.battle_selected == eevee::BattleBagPocket)
-        return state.bag.source.id && (state.battle_party_status.front() >> 52);
+    if (state.in_battle && BattleItemTargetFor(state, state.bag.source.id) == eevee::BattleItemTarget::None)
+        return state.bag.source.id && state.battle_switch_actor > 0 && state.battle_switch_actor <= 2 &&
+               (state.battle_party_status[state.battle_switch_actor - 1] >> 52);
     if (!state.in_battle && eevee::FieldUseFor(state.bag.source.id) != eevee::BagFieldUse::None)
         return state.bag.selected == eevee::GeneralBagPocket;
     for (size_t i = 0; i < state.party.size(); ++i) {
@@ -819,6 +846,12 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         }
         return true;
     }
+    if (name == "bag_active_target") {
+        if (!state.in_battle || slot < 0 || slot >= 2 ||
+            BattleItemTargetFor(state, bag.source.id) != eevee::BattleItemTarget::Active)
+            return false;
+        return HandleBagAction(state, "bag_target", BattleActivePartySlot(state, static_cast<size_t>(slot)));
+    }
     if (name == "bag_target" && bag.action == eevee::BagAction::Use && bag.target < 0 && slot >= 0 &&
         static_cast<size_t>(slot) < state.party.size() && BagTargetAvailable(state, slot)) {
         bag.target = static_cast<int>(slot);
@@ -844,8 +877,11 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         return true;
     }
     if (name == "bag_use" && BagUseAvailable(state)) {
-        const bool immediate = state.in_battle ? bag.battle_selected == eevee::BattleBagPocket :
+        const bool immediate = state.in_battle ?
+            BattleItemTargetFor(state, bag.source.id) == eevee::BattleItemTarget::None :
             eevee::FieldUseFor(bag.source.id) != eevee::BagFieldUse::None;
+        if (state.in_battle)
+            state.battle_item_actor = state.battle_switch_actor;
         bag.action = immediate ? eevee::BagAction::UseImmediate : eevee::BagAction::Use;
         return true;
     }
@@ -879,6 +915,39 @@ void PublishBagMoveCard(const EdenDsmodHostApi& host, const eevee::DetailsText& 
     const auto max_pp = entry.empty() ? 0 : entry[5] * (5 + std::min(pp_ups, 3u)) / 5;
     std::snprintf(value, sizeof(value), "%u / %u PP", pp, max_pp);
     host.publish_text(host.userdata, field("pp"), value);
+}
+
+unsigned PartyStatus(const State& state, const Member& member);
+
+void PublishPartyCard(const State& state, const EdenDsmodHostApi& host, const Member& member,
+                      const char* prefix, unsigned slot) {
+    char key[56], value[48];
+    const auto field = [&](const char* name) {
+        std::snprintf(key, sizeof(key), "%s_%s_%u", prefix, name, slot);
+        return key;
+    };
+    host.publish_text(host.userdata, field("name"), member.name.data());
+    host.publish_i64(host.userdata, field("empty"), !member.max_hp);
+    if (!member.max_hp)
+        return;
+    const auto status = PartyStatus(state, member);
+    for (unsigned condition = 1; condition <= 6; ++condition) {
+        std::snprintf(key, sizeof(key), "%s_status_%u_%u", prefix, condition, slot);
+        host.publish_i64(host.userdata, key, status == condition);
+    }
+    std::snprintf(value, sizeof(value), "Lv. %u", member.level);
+    host.publish_text(host.userdata, field("level"), value);
+    const auto record = BattlePartyRecord(state, member);
+    const auto hp = record ? std::min(static_cast<unsigned>(record >> 52), member.max_hp) : member.hp;
+    std::snprintf(value, sizeof(value), "%u/%u", hp, member.max_hp);
+    host.publish_text(host.userdata, field("hp_text"), value);
+    const unsigned percent = hp ? std::max(1u, 100 * hp / member.max_hp) : 0;
+    std::snprintf(value, sizeof(value), "%s%u", eevee::PartyHpPrefix.data(), percent);
+    host.publish_text(host.userdata, field("hp_bar"), value);
+    host.publish_i64(host.userdata, field("gender_male"), member.gender == 0);
+    host.publish_i64(host.userdata, field("gender_female"), member.gender == 1);
+    host.publish_text(host.userdata, field("icon"), member.icon.data());
+    host.publish_i64(host.userdata, field("max_hp"), member.max_hp);
 }
 
 void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
@@ -935,8 +1004,24 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     }
     const bool handing_off = bag.source.id == eevee::RareCandyId && bag.target >= 0;
     const bool choose_target = use && !choose_move && !handing_off;
-    publish("bag_choose_target", choose_target);
-    publish("bag_target_sheet_hidden", !choose_target);
+    const bool active_only = choose_target && state.in_battle &&
+        BattleItemTargetFor(state, bag.source.id) == eevee::BattleItemTarget::Active;
+    publish("bag_choose_target", choose_target && !active_only);
+    publish("bag_target_sheet_hidden", !choose_target || active_only);
+    publish("bag_choose_active", active_only);
+    if (active_only) {
+        for (unsigned i = 0; i < state.battle_active_members.size(); ++i) {
+            const auto slot = BattleActivePartySlot(state, i);
+            const bool present = slot < state.party.size();
+            PublishPartyCard(state, host, present ? state.party[slot] : Member{}, "bag_active", i);
+            const bool enabled = present && BagTargetAvailable(state, slot);
+            char key[32];
+            std::snprintf(key, sizeof(key), "bag_active_enabled_%u", i);
+            publish(key, enabled);
+            std::snprintf(key, sizeof(key), "bag_active_disabled_%u", i);
+            publish(key, present && !enabled);
+        }
+    }
     const bool swapping = bag.action == eevee::BagAction::Swap;
     publish("bag_notice_visible", swapping || bag.notice);
     if (swapping || bag.notice)
@@ -1698,6 +1783,8 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         }
     }
     auto& switch_choice = state.battle_switch;
+    if (!in_battle || stable_battlers)
+        state.battle_double_format = in_battle && double_format;
     state.battle_switch_actor = trainer_mode;
     state.battle_reserved_switch_slot = 0;
     if (command_interactive && trainer_mode == 2)
@@ -1858,7 +1945,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                 bag.notice = "The game could not use that item this turn.";
             }
         }
-    } else if (in_battle && on_battle_bag && command_ready && !state.commands.Pending() &&
+    } else if (in_battle && on_battle_bag && command_interactive && !state.commands.Pending() &&
                (bag.action == eevee::BagAction::UseImmediate || (bag.target >= 0 && bag.move_slot >= 0))) {
         const bool immediate = bag.action == eevee::BagAction::UseImmediate;
         const auto* member = immediate ? nullptr : &state.party[bag.target];
@@ -1869,13 +1956,14 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             (bag.move_slot == eevee::BattleItemNoMove ||
              (member->moves[bag.move_slot] == bag.expected_move && BagMoveAvailable(state, *member, bag.move_slot)));
         if (!bag.ready || !item || item->packed != bag.source.packed || item->offset != bag.source.offset ||
-            !target_valid) {
+            !target_valid || state.battle_item_actor != trainer_mode) {
             bag.Close();
             bag.notice = "The item or target changed. Try again.";
         } else if (mailbox.store_u32 && mailbox.store_u64 &&
                    mailbox.store_u32(mailbox.userdata, 360, item->offset) &&
                    mailbox.store_u32(mailbox.userdata, 364, item->packed) &&
                    mailbox.store_u32(mailbox.userdata, 376, member ? member->record_seed : 0) &&
+                   mailbox.store_u32(mailbox.userdata, 4084, state.battle_item_actor) &&
                    mailbox.store_u32(mailbox.userdata, 272, member ? member->species : 0) &&
                    mailbox.store_u32(mailbox.userdata, eevee::ItemMoveMailbox,
                        (bag.expected_move << 8) | (immediate ? eevee::BattleItemNoMove : bag.move_slot)) &&
@@ -2445,44 +2533,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         host->publish_i64(host->userdata, "party_swap_status_visible", 1);
         host->publish_text(host->userdata, "party_swap_status", state.party_swap_status);
     }
-    for (unsigned slot = 0; slot < state.party.size(); ++slot) {
-        char key[32];
-        const auto& member = state.party[slot];
-        std::snprintf(key, sizeof(key), "party_name_%u", slot);
-        host->publish_text(host->userdata, key, member.name.data());
-        if (!member.max_hp) {
-            std::snprintf(key, sizeof(key), "party_empty_%u", slot);
-            host->publish_i64(host->userdata, key, 1);
-            continue;
-        }
-        const auto status = PartyStatus(state, member);
-        for (unsigned condition = 1; condition <= 6; ++condition) {
-            std::snprintf(key, sizeof(key), "party_status_%u_%u", condition, slot);
-            host->publish_i64(host->userdata, key, status == condition);
-        }
-        char value[48];
-        std::snprintf(key, sizeof(key), "party_level_%u", slot);
-        std::snprintf(value, sizeof(value), "Lv. %u", member.level);
-        host->publish_text(host->userdata, key, value);
-        std::snprintf(key, sizeof(key), "party_hp_text_%u", slot);
-        const auto battle_record = BattlePartyRecord(state, member);
-        const auto hp = battle_record ? std::min(static_cast<unsigned>(battle_record >> 52), member.max_hp) : member.hp;
-        std::snprintf(value, sizeof(value), "%u/%u", hp, member.max_hp);
-        host->publish_text(host->userdata, key, value);
-        std::snprintf(key, sizeof(key), "party_hp_bar_%u", slot);
-        const unsigned percent = hp ? std::max(1u, 100 * hp / member.max_hp) : 0;
-        std::snprintf(value, sizeof(value), "%s%u", eevee::PartyHpPrefix.data(), percent);
-        host->publish_text(host->userdata, key, value);
-        if (member.gender < 2) {
-            std::snprintf(key, sizeof(key), "party_gender_%s_%u",
-                          member.gender == 0 ? "male" : "female", slot);
-            host->publish_i64(host->userdata, key, 1);
-        }
-        std::snprintf(key, sizeof(key), "party_icon_%u", slot);
-        host->publish_text(host->userdata, key, member.icon.data());
-        std::snprintf(key, sizeof(key), "party_max_hp_%u", slot);
-        host->publish_i64(host->userdata, key, member.max_hp);
-    }
+    for (unsigned slot = 0; slot < state.party.size(); ++slot)
+        PublishPartyCard(state, *host, state.party[slot], "party", slot);
 }
 
 EdenDsmodBool DecodeFont(void* instance, const uint8_t* bytes, size_t size, void* receiver,
