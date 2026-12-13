@@ -594,7 +594,6 @@ def battle_target_selector(actions, canvas_width, canvas_height):
              "id": "battle_target_card_{i}", "on_tap": "battle_target_{i}",
              "enabled_bind": "battle_target_enabled_{i}", "disabled_bind": "battle_target_disabled_{i}"}
     actions["battle_draft_back"] = {"kind": "module", "action": "battle_draft_back"}
-    actions["battle_draft_reset"] = {"kind": "module", "action": "battle_draft_reset"}
     return [
         *pokemon_selector(canvas_width, canvas_height, visible="battle_target_native",
                           close="battle_target_back", title="Choose a target", left=123, cards=cards),
@@ -665,8 +664,8 @@ def expand_widgets(source):
             else:
                 raise ValueError(f"{page['id']}: unknown Eevee component {component}")
         if page["id"] == "battle_fight":
-            widgets.append({"type": "button", "rect": [962, 40, 226, 58], "text": "Start over",
-                            "need_bind": "battle_draft_second", "on_tap": "battle_draft_reset",
+            widgets.append({"type": "button", "rect": [962, 40, 226, 58], "text": "Back",
+                            "need_bind": "battle_can_revert", "on_tap": "battle_command_back",
                             "bg": "#65455E", "color": TAB_TEXT, "text_scale": 4, "pill": True})
         if page["id"] == "battle" or page["id"].startswith("battle_"):
             widgets.extend(battle_target_selector(actions, *canvas))

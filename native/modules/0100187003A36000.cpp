@@ -23,8 +23,8 @@
 #include <string_view>
 
 namespace {
-// Eevee's virtual Party::GetMember looks up the slot in the game's live Pokémon
-// storage. The base Party object contains allocated placeholder Pokémon.
+// Eevee's virtual Party::GetMember looks up the slot in the game's live PokÃ©mon
+// storage. The base Party object contains allocated placeholder PokÃ©mon.
 constexpr uint64_t GameStateGot = 0x15FAD08;
 constexpr uint64_t PlayerDataOffset = 0x98;
 constexpr uint64_t PlayerStorageOwnerOffset = 0x58;
@@ -67,16 +67,11 @@ struct Member {
 enum class Popup { Closed, Menu, Details };
 
 struct DoubleBattleDraft {
-    struct Choice {
-        int move_slot{-1};
-        uint32_t move{};
-        int target{-1};
-    };
-    std::array<Choice, 2> choices{};
-    std::array<uint64_t, 4> second_moves{};
     std::array<uint64_t, 4> battlers{};
-    unsigned second_move_count{}, actor{}, targets{};
-    bool available{}, submitting{}, move_sent{};
+    int move_slot{-1};
+    uint32_t move{}, token{};
+    unsigned actor{}, targets{};
+    bool available{};
     Clock::time_point expires{};
 };
 
@@ -307,7 +302,7 @@ uint64_t ResolveStorage(const EdenDsmodHostApi& host) {
     return owner ? ReadPointer(host, owner + StorageOffset) : 0;
 }
 
-// Six party slots, the partner's storage index, then the number of stored Pokémon.
+// Six party slots, the partner's storage index, then the number of stored PokÃ©mon.
 using PartyIndices = std::array<uint16_t, 8>;
 
 struct AccessorData {
@@ -428,7 +423,7 @@ bool SwapLiveMoves(const State& state, const EdenDsmodHostApi& host, const Membe
         return false;
 
     // Compare the live pointer chain and complete core inside the suspended guest
-    // batch. No write is applied if the Pokémon moved, changed, or was replaced.
+    // batch. No write is applied if the PokÃ©mon moved, changed, or was replaced.
     std::array<EdenDsmodWriteOp, 16> ops{};
     size_t count = 0;
     const auto add_op = [&](uint64_t address, uint32_t size, const void* expected, const void* value) {
@@ -1012,30 +1007,23 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     }
     auto& draft = state.double_draft;
     if (name == "battle_draft_back") {
-        if (!draft.available || draft.submitting || !draft.targets)
+        if (!draft.targets || draft.token)
             return false;
-        draft.choices[draft.actor] = {};
+        draft.move_slot = -1;
         draft.targets = 0;
         return true;
     }
-    if (name == "battle_draft_reset") {
-        if (!draft.available || draft.submitting)
-            return false;
-        draft.choices = {};
-        draft.actor = draft.targets = 0;
-        return true;
-    }
     if (name == "battle_choose_target") {
-        if (draft.available && draft.targets && !draft.submitting) {
-            if (slot < 0 || slot >= 4 || !(draft.targets & (1u << slot)))
+        if (draft.available && draft.targets && !draft.token) {
+            if (slot < 0 || slot >= 4 || !(draft.targets & (1u << slot)) ||
+                state.commands.Pending() || state.battle_choice.slot >= 0)
                 return false;
-            draft.choices[draft.actor].target = static_cast<int>(slot);
+            const auto now = Clock::now();
+            draft.token = (static_cast<uint32_t>(slot + 1) << 24) | (draft.actor << 16) | draft.move;
+            draft.expires = now + std::chrono::seconds(3);
             draft.targets = 0;
-            if (draft.actor++ == 1) {
-                draft.actor = 0;
-                draft.submitting = true;
-                draft.expires = Clock::now() + std::chrono::seconds(8);
-            }
+            state.battle_choice = {draft.move_slot, draft.move, 0, draft.expires};
+            state.battle_choice_failed = false;
             return true;
         }
         return state.in_battle && slot >= 0 && slot < 4 &&
@@ -1048,29 +1036,20 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         if (slot < 0 || slot >= 4 || !(state.battle_skill_usable & (1u << slot)) ||
             state.battle_choice.slot >= 0 || state.battle_switch.slot >= 0 || state.commands.Pending())
             return false;
-        if (draft.available && !draft.submitting) {
+        if (draft.available) {
             const auto move = state.battle_displayed_moves[slot];
             const int targets = DoubleMoveTargets(eevee::MoveData(state.detail_text.move_data, move), move, draft.actor);
-            if (targets < 0)
+            if (targets < 0 || draft.token)
                 return false;
-            auto& picked = draft.choices[draft.actor];
-            picked = {static_cast<int>(slot), move, -1};
             for (unsigned target = 0; target < draft.battlers.size(); ++target) {
                 if ((targets & (1u << target)) && (draft.battlers[target] >> 48))
                     draft.targets |= 1u << target;
             }
-            if (draft.targets)
-                return true;
             if (targets) {
-                picked = {};
-                return false;
+                draft.move_slot = static_cast<int>(slot);
+                draft.move = move;
+                return draft.targets != 0;
             }
-            if (draft.actor++ == 1) {
-                draft.actor = 0;
-                draft.submitting = true;
-                draft.expires = Clock::now() + std::chrono::seconds(8);
-            }
-            return true;
         }
         state.battle_choice = {static_cast<int>(slot), state.battle_displayed_moves[slot],
                                0, Clock::now() + std::chrono::seconds(3)};
@@ -1618,39 +1597,33 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     if (command_ready)
         mailbox.load_u32(mailbox.userdata, 84, &trainer_mode);
     auto& draft = state.double_draft;
-    if (!draft.submitting) {
-        if (!on_fight || !command_interactive || trainer_mode != 1 || fresh_skill || target_ready) {
+    if (!draft.token) {
+        if (!on_fight || !command_interactive || !trainer_mode || fresh_skill || target_ready) {
             draft = {};
         } else {
-            uint32_t before{}, after{}, count{};
-            std::array<uint64_t, 4> battlers{}, moves{};
+            uint32_t before{}, after{}, valid{};
+            std::array<uint64_t, 4> battlers{};
             bool read = mailbox.load_u32(mailbox.userdata, 4032, &before) && !(before & 1) &&
-                        mailbox.load_u32(mailbox.userdata, 4036, &count) && count > 0 && count <= moves.size();
-            for (unsigned i = 0; read && i < moves.size(); ++i)
-                read = mailbox.load_u64(mailbox.userdata, 4040 + i * 8, &moves[i]) &&
-                       mailbox.load_u64(mailbox.userdata, 3952 + i * 16, &battlers[i]);
+                        mailbox.load_u32(mailbox.userdata, 4036, &valid) && valid;
+            for (unsigned i = 0; read && i < battlers.size(); ++i)
+                read = mailbox.load_u64(mailbox.userdata, 3952 + i * 16, &battlers[i]);
             if (read && mailbox.load_u32(mailbox.userdata, 4032, &after) && before == after) {
-                if (draft.available && draft.battlers != battlers)
+                if (draft.available && (draft.battlers != battlers || draft.actor != trainer_mode - 1))
                     draft = {};
-                draft.available = (battlers[0] >> 48) && (battlers[2] >> 48);
+                draft.actor = trainer_mode - 1;
+                draft.available = (battlers[2 * draft.actor] >> 48) != 0;
                 draft.battlers = battlers;
-                draft.second_moves = moves;
-                draft.second_move_count = count;
-            } else if (!count && !(before & 1)) {
+            } else if (!valid && !(before & 1)) {
                 draft = {};
             }
         }
-    } else if (!in_battle || now >= draft.expires) {
-        draft = {};
-        state.battle_choice = {};
-        state.battle_choice_failed = in_battle;
     }
-    const bool draft_target = draft.available && !draft.submitting && draft.targets;
+    const bool draft_target = draft.available && draft.targets && !draft.token;
     state.battle_targets = target_ready ? target_mask : 0;
-    host.publish_i64(host.userdata, "battle_target_ready", (target_ready && !draft.submitting) || draft_target);
-    host.publish_i64(host.userdata, "battle_target_native", target_ready && !draft.submitting);
+    host.publish_i64(host.userdata, "battle_target_ready", target_ready || draft_target);
+    host.publish_i64(host.userdata, "battle_target_native", target_ready);
     host.publish_i64(host.userdata, "battle_target_draft", draft_target);
-    host.publish_i64(host.userdata, "battle_draft_second", draft.available && !draft.submitting && draft.actor == 1);
+    host.publish_i64(host.userdata, "battle_can_revert", command_interactive && trainer_mode == 2 && !draft.token);
     uint8_t argument{};
     const auto target_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleTarget,
                                                   target_tick, target_ready, argument);
@@ -1659,7 +1632,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         for (unsigned card = 0; card < target_slots.size(); ++card) {
             const auto slot = target_slots[card];
             const bool enabled = ((draft_target ? draft.targets : state.battle_targets) & (1u << slot)) &&
-                                 !state.commands.Pending() && !draft.submitting;
+                                 !state.commands.Pending() && !draft.token;
             char key[48];
             const auto number = [&](const char* field, unsigned value) {
                 std::snprintf(key, sizeof(key), "battle_target_%s_%u", field, card);
@@ -1703,7 +1676,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         }
     }
     auto& switch_choice = state.battle_switch;
-    state.battle_switch_ready = command_ready && !fresh_skill && trainer_mode && !draft.submitting;
+    state.battle_switch_ready = command_ready && !fresh_skill && trainer_mode && !draft.token;
     host.publish_i64(host.userdata, "battle_second_choice",
                      page == "battle" && command_ready && trainer_mode == 2 && !target_ready);
     uint64_t active{};
@@ -1783,40 +1756,18 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             ? "Eevee Fight: submitted move without opening the menu"
             : "Eevee Fight: submitted native move choice");
     }
-    bool draft_finished = false;
-    if (draft.submitting) {
-        auto& picked = draft.choices[draft.actor];
-        const bool next_actor = command_interactive && trainer_mode == 2 && draft.actor == 0;
-        if ((draft.move_sent && target_result == eevee::CommandResult::Accepted) ||
-            (draft.move_sent && next_actor && !state.commands.Pending())) {
-            draft.move_sent = false;
-            if (draft.actor++ == 1) {
-                draft = {};
-                draft_finished = true;
-            }
-        } else if (draft.move_sent && target_ready && !state.commands.Pending()) {
-            const int target = picked.target;
-            if (target >= 0 && (target_mask & (1u << target))) {
-                state.commands.Submit(mailbox, eevee::CommandKind::BattleTarget, target_tick,
-                                      static_cast<uint8_t>(target));
-            } else {
-                draft = {};
-                state.battle_choice_failed = true;
-            }
-        } else if (accepted) {
-            draft.move_sent = true;
-            if (draft.actor == 1 && picked.target < 0) {
-                draft = {};
-                draft_finished = true;
-            }
-        } else if (!draft.move_sent && choice.slot < 0 && !state.commands.Pending() &&
-                   command_interactive && trainer_mode == draft.actor + 1) {
-            choice = {picked.move_slot, picked.move, 0, draft.expires};
-        }
+    uint32_t completed_target{};
+    const bool draft_finished = draft.token &&
+        mailbox.load_u32(mailbox.userdata, 4080, &completed_target) && completed_target == draft.token;
+    if (draft.token && (draft_finished || target_ready || !in_battle || now >= draft.expires ||
+                        direct_result == eevee::CommandResult::Expired)) {
+        if (mailbox.store_u32)
+            mailbox.store_u32(mailbox.userdata, 4072, 0);
+        draft = {};
     }
     // A move acknowledgment precedes the native target picker. Keep the move
     // page in place while the game decides whether to open it.
-    if (!in_battle || !on_fight || draft.submitting || draft_finished) {
+    if (!in_battle || !on_fight || draft.token || draft_finished) {
         state.battle_move_target_deadline = {};
         state.battle_move_target_seen = false;
         state.battle_last_moves = {};
@@ -1846,7 +1797,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     else if (encounter_visible && (!on_catch_page ||
              (!in_catch && page != "wild_catch") || (aim_page && state.catch_page_aimed && state.catch_ready)))
         destination = 2;
-    else if (draft_finished || (!draft.submitting && target_result == eevee::CommandResult::Accepted))
+    else if (draft_finished || (!draft.token && target_result == eevee::CommandResult::Accepted))
         destination = 1;
     else if (in_battle && (!on_battle_page || (move_finished && on_fight && !fresh_skill) || switched))
         destination = 1;
@@ -1926,10 +1877,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         }
     }
     if (on_fight) {
-        if (draft.available && !draft.submitting && draft.actor == 1) {
-            moves = draft.second_moves;
-            count = draft.second_move_count;
-        } else if (choosing_target || draft.submitting) {
+        if (choosing_target || draft.token) {
             moves = state.battle_last_moves;
             count = static_cast<uint32_t>(moves.size());
         } else if (count) {
@@ -1953,7 +1901,10 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                     choice = {};
                     state.battle_choice_failed = true;
                 }
-            } else if (command_ready && mailbox.store_u32 &&
+            } else if (command_interactive && mailbox.store_u32 &&
+                       (!draft.token || (trainer_mode == draft.actor + 1 &&
+                           mailbox.store_u32(mailbox.userdata, 4080, 0) &&
+                           mailbox.store_u32(mailbox.userdata, 4072, draft.token))) &&
                        mailbox.store_u32(mailbox.userdata, 92, choice.move) &&
                        state.commands.Submit(mailbox, eevee::CommandKind::BattleDirectMove,
                                              command_tick, static_cast<uint8_t>(choice.slot + 1))) {
@@ -1964,10 +1915,8 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     if (!on_fight)
         state.battle_choice_failed = false;
     const char* status = count ? "Choose a move" : "Waiting for live battle moves";
-    if (draft.submitting)
-        status = "Submitting both choices";
-    else if (draft.available && draft.actor == 1)
-        status = "Choose a move for your second Pokemon";
+    if (draft.token)
+        status = "Submitting move and target";
     else if (choosing_target)
         status = "Move selected";
     else if (choice.slot >= 0)
@@ -1991,7 +1940,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         const bool draft_move = !draft.available ||
             DoubleMoveTargets(eevee::MoveData(state.detail_text.move_data, move), move, draft.actor) >= 0;
         const bool usable = present && selectable && pp && !accepted && !choosing_target &&
-                            !draft.targets && !draft.submitting && draft_move &&
+                            !draft.targets && !draft.token && draft_move &&
                             choice.slot < 0 && state.battle_switch.slot < 0 && !state.commands.Pending();
         state.battle_displayed_moves[slot] = present ? move : 0;
         host.publish_i64(host.userdata, field("present"), present);

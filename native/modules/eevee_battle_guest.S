@@ -159,6 +159,35 @@ eevee_target_card:
 .Ltarget_card_resume:
     b eevee_target_card_resume
 
+// Complete the native target task before it obtains or opens its view.
+.global eevee_direct_target
+eevee_direct_target:
+    ldr x0, [x20, #0x30]
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    ldr w10, [x9, #4076]
+    cbz w10, .Ldirect_target_resume
+    str wzr, [x9, #4076]
+    ldr x11, [x20, #0x28]
+    cbz x11, .Ldirect_target_resume
+    ldr w12, [x11, #0xc]
+    cmp w12, w10, uxth
+    b.ne .Ldirect_target_resume
+    ldrb w12, [x11, #9]
+    ubfx w13, w10, #16, #8
+    cmp w12, w13
+    b.ne .Ldirect_target_resume
+    lsr w12, w10, #24
+    sub w12, w12, #1
+    cmp w12, #3
+    b.hi .Ldirect_target_resume
+    str w12, [sp, #0xc]
+    str xzr, [sp, #0x18]
+    str w10, [x9, #4080]
+    b eevee_direct_target_complete
+.Ldirect_target_resume:
+    b eevee_direct_target_resume
+
 .global eevee_target_tick
 eevee_target_tick:
     ldrb w8, [x19, #0x2a8]
@@ -621,6 +650,8 @@ eevee_summary_stats_tick:
     str w10, [x9, #188]
     str wzr, [x9, #280]
     str wzr, [x9, #508]
+    str xzr, [x9, #4072]
+    str wzr, [x9, #4080]
     ldp x9, x10, [sp]
     b \name\()_resume
 .endm
@@ -1596,8 +1627,7 @@ eevee_command_moves:
     ldp x0, x1, [sp], #80
     b eevee_command_moves_resume
 
-// Snapshot the other active combatant and the four battle slots without
-// entering either menu. The first combatant's moves use the normal snapshot.
+// Snapshot the four active combatants without entering the target menu.
 eevee_double_draft_snapshot:
     stp x19, x20, [sp, #-48]!
     stp x21, x22, [sp, #16]
@@ -1609,8 +1639,9 @@ eevee_double_draft_snapshot:
     str w22, [x20, #4032]
     str wzr, [x20, #4036]
     ldr w8, [x20, #84]
+    sub w8, w8, #1
     cmp w8, #1
-    b.ne .Ldraft_snapshot_done
+    b.hi .Ldraft_snapshot_done
     ldr x8, [x19]
     ldr x8, [x8, #0x6f8]
     blr x8
@@ -1647,24 +1678,12 @@ eevee_double_draft_snapshot:
     orr x9, x9, x10, lsl #32
     ldr w10, [x0, #0x70]
     stp x9, x10, [x8]
-    cmp w21, #2
-    b.ne .Ldraft_next_battler
-    ldrb w8, [x0, #0x2e0]
-    cmp w8, #4
-    b.hi .Ldraft_snapshot_done
-    str w8, [x20, #4036]
-    add x9, x0, #0x294
-    add x10, x20, #4040
-    mov w11, #4
-.Ldraft_move:
-    ldr x8, [x9], #20
-    str x8, [x10], #8
-    subs w11, w11, #1
-    b.ne .Ldraft_move
 .Ldraft_next_battler:
     add w21, w21, #1
     cmp w21, #4
     b.lo .Ldraft_battler
+    mov w8, #1
+    str w8, [x20, #4036]
     b .Ldraft_snapshot_publish
 .Ldraft_snapshot_done:
     str wzr, [x20, #4036]
@@ -1922,6 +1941,7 @@ eevee_battle_item_setup:
 eevee_skill_setup:
     adrp x9, eevee_mailbox
     add x9, x9, :lo12:eevee_mailbox
+    str wzr, [x9, #4076]
     ldr x10, [x9, #232]
     cbz x10, 1f
     str xzr, [x9, #232]
@@ -1958,6 +1978,16 @@ eevee_skill_setup:
     str w11, [x12, #0x70]
     mov w11, #1
     str w11, [x0, #0xb8]
+    ldr w11, [x9, #4072]
+    str wzr, [x9, #4072]
+    and w12, w11, #0xffff
+    cmp w12, w14
+    b.ne .Lskill_setup_ack
+    ubfx w12, w11, #16, #8
+    cmp w12, w2
+    b.ne .Lskill_setup_ack
+    str w11, [x9, #4076]
+.Lskill_setup_ack:
     add x9, x9, #16
     stlr x10, [x9]
     ret

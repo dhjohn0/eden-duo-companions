@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_direct_target": (0xACDCAC, 0xACDBEC, "801a40f9200600b4e863009102030094", 0),
     "eevee_target_card": (0xACF370, 0xACF2B0, "e82300913352fc97e10740f9e00313aa", 0),
     "eevee_target_tick": (0xAD1054, 0xAD0F94, "68a24a391f0d0071000300541f090071c00300541f05007181080054", 0),
     "eevee_open_field_bag": (0x2F8DA0, 0x2F8C70, "88060837091d0013e908f837", 0),
@@ -69,6 +70,8 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_direct_target_resume": "eevee_direct_target",
+    "eevee_direct_target_complete": "eevee_direct_target",
     "eevee_target_card_resume": "eevee_target_card",
     "eevee_target_tick_resume": "eevee_target_tick",
     "eevee_open_field_bag_resume": "eevee_open_field_bag",
@@ -248,6 +251,8 @@ def make_plan(main, code, symbols, externals):
                 raise ValueError(f"{build}: unexpected instructions for {symbol}")
         else:
             target, addend = "main", sites[RESUME[symbol]] + 4
+        if symbol == "eevee_direct_target_complete":
+            addend += 0x6c
         if symbol in NO_INPUT_BRANCH_BITS:
             # Preserve the original TBZ or CBZ destination for the no-input path.
             bits = NO_INPUT_BRANCH_BITS[symbol]
@@ -287,7 +292,7 @@ def read_elf_metadata(readelf, obj):
             raise ValueError(f"Unexpected relocation: {line}")
         offset, kind, symbol = match.groups()
         externals.append((int(offset, 16), RELOCATIONS[kind], symbol))
-    if len(externals) != 3 * len(HOOKS) + 20 + len(ITEM_TARGETS):
+    if len(externals) != 3 * len(HOOKS) + 21 + len(ITEM_TARGETS):
         raise ValueError("Unexpected helper relocation count")
     return symbols, externals
 
