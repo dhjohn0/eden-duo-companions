@@ -1856,17 +1856,30 @@ eevee_message_hook eevee_catch_summary, x19, eevee_result_message_enabled, eevee
 eevee_message_hook eevee_catch_result_text, x19, eevee_result_message_enabled, eevee_catch_result_text_confirm, eevee_catch_result_text_wait
 eevee_message_hook eevee_catch_dex, x19, eevee_catch_dex_enabled, eevee_catch_dex_confirm, eevee_catch_dex_wait
 
-// Scripted demo messages, including evolution, can finish in the cursor
-// controller. Its native status switch already excludes typing and animation.
-.macro eevee_demo_message_enabled
-    // Let the controller continue on its own when it has reached its target.
-    ldr w2, [x1, #0xc0]
-    ldr w30, [x1, #0x90]
-    cmp w2, w30
-    cset w2, ne
+// The demo sequence checks A/B again after its message window has finished.
+// Match the evolution message table so other sequences keep their own input.
+.macro eevee_evolution_message_enabled
+    ldr x2, [x1, #0x338]
+    ldr x30, .Levolution_message_table
+    cmp x2, x30
+    b.ne 2f
+    ldr x2, [x1, #0x340]
+    ldr x30, .Levolution_message_table + 8
+    cmp x2, x30
+    b.ne 2f
+    ldr x2, [x1, #0x348]
+    ldr x30, .Levolution_message_table + 16
+    cmp x2, x30
+2:
+    cset w2, eq
 .endm
 
-eevee_message_hook eevee_demo_message_confirm, x19, eevee_demo_message_enabled, eevee_demo_message_confirm_pressed, eevee_demo_message_confirm_wait
+eevee_message_hook eevee_evolution_message, x20, eevee_evolution_message_enabled, eevee_evolution_message_pressed, eevee_evolution_message_wait
+
+.balign 8
+.Levolution_message_table:
+    .asciz "common/shinka_demo.dat"
+    .balign 8
 
 // The level-up update latches physical A/B, then checks it only after the
 // animations have settled. Treat a tap as input at that last check.
