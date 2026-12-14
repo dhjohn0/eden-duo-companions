@@ -8,6 +8,10 @@
 - Bring completed work onto the integration branch with a merge or cherry-pick, preserving concurrent changes. Fetch before integration and before pushing. Never switch, reset, clean, force-push, or discard changes in another chat's checkout. Stop if a branch or integration conflict requires a decision from its owner.
 - Keep game dumps, save files, device backups and generated archives out of commits. The primary checkout's ignored `packages/PokemonLetsGoEevee/dumps/` is the shared location for local game inputs. Other chats can read the files there.
 
+## Player-facing messages
+
+- Use the shared toast system for all new informational messages shown to players. Write each message in clear, player-friendly language and check its grammar and punctuation.
+
 ## Thor builds and pushes
 
 - Automatically deploy completed companion changes to the locally connected Thor after validation and commit, even when no Git push was requested. Topic branches are for isolated work. Integrate their completed commits before deploying so Thor receives the full integration branch.
