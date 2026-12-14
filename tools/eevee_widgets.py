@@ -521,7 +521,7 @@ def bag_item_details(actions):
     visible = {"need_bind": "bag_detail_present"}
     widgets = [
         {"type": "image", "rect": [86, 116, 1068, 582],
-         "src": "module:eevee-details:move-card:item", **visible},
+         "src": "module:eevee-info-box:item", **visible},
         {"type": "label", "rect": [126, 151, 862, 0], "bind_text": "bag_detail_name",
          "color": "#382F20", "text_scale": 8, "text_min_scale": 5,
          "fit_text": True, "max_lines": 1, "wrap_width": 862, **visible},

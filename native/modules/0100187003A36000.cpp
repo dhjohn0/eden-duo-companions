@@ -3008,8 +3008,10 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
-        if (source == "module:eevee-map:info") {
-            const auto image = eevee::MapInfoPanel();
+        if (source.starts_with(eevee::InfoBoxPrefix)) {
+            const auto image = eevee::InfoBoxImage(source.substr(eevee::InfoBoxPrefix.size()));
+            if (image.Empty())
+                return false;
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }

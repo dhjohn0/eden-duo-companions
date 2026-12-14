@@ -266,6 +266,111 @@ inline float JoinMoveBoxes(float first, float second) {
     return std::max(first, second) + blend * blend / (4.0f * radius);
 }
 
+class InfoBox {
+public:
+    InfoBox(unsigned type, int width, int height, int header_height, bool usable = true,
+            bool empty = false, bool chevron = true, bool incoming = false)
+        : palette(MoveColors(type < 18 ? type : 0)), width(width), height(height),
+          header_height(header_height), usable(usable), empty(empty), chevron(chevron),
+          incoming(incoming) {}
+
+    acnh::Image Render() const {
+        acnh::Image image(width, height);
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                const float u = x + 0.5f, v = y + 0.5f;
+                const float edge = Edge(u, v);
+                if (edge <= -0.5f)
+                    continue;
+
+                auto color = PixelColor(u, v, edge);
+                if (!usable && !empty) {
+                    for (auto& channel : color)
+                        channel = static_cast<uint8_t>(std::lerp(float(channel), 128.0f, 0.26f));
+                }
+                auto* pixel = image.At(x, y);
+                std::copy(color.begin(), color.end(), pixel);
+                pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
+            }
+        }
+        return image;
+    }
+
+protected:
+    virtual float Edge(float x, float y) const {
+        const float radius = height == header_height ? 10.0f : 20.0f;
+        return MoveBoxDistance(x, y, 0, 0, width, height, radius);
+    }
+
+    virtual MoveColor Interior(float x, float y) const {
+        if (y >= header_height)
+            return int(y) < header_height + 2 ? palette.rim : palette.light;
+        return HeaderColor(y, header_height / 2.0f, width - x, 120.0f, 147.0f, chevron);
+    }
+
+    MoveColor HeaderColor(float y, float center, float distance, float inner, float outer,
+                          bool show_chevron = true, float bevel_scale = 0.78f) const {
+        const float bevel = std::abs(y - center) * bevel_scale;
+        if (show_chevron && distance + bevel <= inner)
+            return palette.arrow;
+        if (show_chevron && distance + bevel <= outer)
+            return palette.bevel;
+        return y < center ? palette.light : palette.shadow;
+    }
+
+    const MoveRowPalette palette;
+    const int width, height;
+
+private:
+    MoveColor PixelColor(float x, float y, float edge) const {
+        if (empty)
+            return edge < 2.5f ? MoveColor{118, 100, 113} : MoveColor{73, 61, 70};
+        if (incoming && edge < 7.0f)
+            return edge < 2.5f ? MoveColor{255, 211, 118} : MoveColor{240, 161, 48};
+        if (edge < 2.5f)
+            return palette.rim;
+        if (edge < 5.0f)
+            return palette.border;
+        return Interior(x, y);
+    }
+
+    const int header_height;
+    const bool usable, empty, chevron, incoming;
+};
+
+class MoveSelectInfoBox final : public InfoBox {
+public:
+    MoveSelectInfoBox(unsigned type, unsigned row)
+        : InfoBox(type, 1152, 546, 102), row_top(25.0f + row * 130.0f) {}
+
+private:
+    float Edge(float x, float y) const override {
+        constexpr float panel_left = 544.0f;
+        const float row_edge = MoveBoxDistance(x, y, 0, row_top, panel_left + 28.0f,
+                                               row_top + 102.0f, 13.0f);
+        const float panel_edge = MoveBoxDistance(x, y, panel_left, 0, width, height, 24.0f);
+        return JoinMoveBoxes(row_edge, panel_edge);
+    }
+
+    MoveColor Interior(float x, float y) const override {
+        // The PP label is centered at x=437 inside the joined image.
+        return HeaderColor(y, row_top + 51.0f, std::abs(x - 437.0f), 91.0f, 110.0f,
+                           true, (58.0f / 102.0f) * 0.78f);
+    }
+
+    const float row_top;
+};
+
+inline constexpr std::string_view InfoBoxPrefix = "module:eevee-info-box:";
+
+inline acnh::Image InfoBoxImage(std::string_view source) {
+    if (source == "item")
+        return InfoBox(12, 1068, 582, 114).Render();
+    if (source == "map")
+        return InfoBox(0, 580, 932, 114).Render();
+    return {};
+}
+
 inline constexpr std::string_view MoveInfoPrefix = "module:eevee-move-info:";
 
 inline acnh::Image MoveInfoPanel(std::string_view source) {
@@ -280,60 +385,7 @@ inline acnh::Image MoveInfoPanel(std::string_view source) {
     if (type_error != std::errc{} || type_end != middle || row_error != std::errc{} ||
         row_end != end || type >= 18 || row >= 4)
         return {};
-
-    constexpr int width = 1152, height = 546;
-    constexpr float panel_left = 544.0f;
-    const float row_top = 25.0f + row * 130.0f;
-    const float row_center = row_top + 51.0f;
-    const auto palette = MoveColors(type);
-    acnh::Image image(width, height);
-    for (int y = 0; y < image.h; ++y) {
-        for (int x = 0; x < image.w; ++x) {
-            const float u = x + 0.5f, v = y + 0.5f;
-            const float row_edge = MoveBoxDistance(u, v, 0.0f, row_top, panel_left + 28.0f,
-                                                   row_top + 102.0f, 13.0f);
-            const float panel_edge = MoveBoxDistance(u, v, panel_left, 0.0f, width, height, 24.0f);
-            const float edge = JoinMoveBoxes(row_edge, panel_edge);
-            if (edge <= -0.5f)
-                continue;
-
-            MoveColor color;
-            const float pp_bevel = std::abs(v - row_center) * (58.0f / 102.0f) * 0.78f;
-            // The label is centered at canvas x=491, or x=437 inside this image.
-            const float pp_distance = std::abs(u - 437.0f) + pp_bevel;
-            if (edge < 2.5f)
-                color = palette.rim;
-            else if (edge < 5.0f)
-                color = palette.border;
-            else if (pp_distance <= 91.0f)
-                color = palette.arrow;
-            else if (pp_distance <= 110.0f)
-                color = palette.bevel;
-            else
-                color = v < row_center ? palette.light : palette.shadow;
-
-            auto* pixel = image.At(x, y);
-            std::copy(color.begin(), color.end(), pixel);
-            pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
-        }
-    }
-    return image;
-}
-
-inline acnh::Image MapInfoPanel() {
-    constexpr int width = 580, height = 932;
-    constexpr float radius = 24.0f;
-    const auto palette = MoveColors(0);
-    auto image = RoundedDetailsMask(width, height, radius);
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            const float edge = MoveBoxDistance(x + 0.5f, y + 0.5f, 0, 0, width, height, radius);
-            const auto& color = edge < 2.5f ? palette.rim : edge < 5.0f ? palette.border
-                                              : y < 138 ? palette.light : palette.shadow;
-            std::copy(color.begin(), color.end(), image.At(x, y));
-        }
-    }
-    return image;
+    return MoveSelectInfoBox(type, row).Render();
 }
 
 inline acnh::Image MoveCategoryIcon(unsigned category) {
@@ -371,44 +423,7 @@ inline constexpr std::string_view MoveCardPrefix = "module:eevee-details:move-ca
 inline acnh::Image RenderMoveCard(unsigned type, int width, int height, int header_height,
                                   bool usable, bool empty = false, bool bevel_end = true,
                                   bool incoming = false) {
-    const auto palette = MoveColors(type < 18 ? type : 0);
-    const float header_center = header_height / 2.0f;
-    const float radius = height == header_height ? 10.0f : 20.0f;
-    acnh::Image image(width, height);
-    for (int y = 0; y < image.h; ++y) {
-        for (int x = 0; x < image.w; ++x) {
-            const float u = x + 0.5f, v = y + 0.5f;
-            const float edge = MoveBoxDistance(u, v, 0, 0, width, height, radius);
-            if (edge <= -0.5f)
-                continue;
-            const float bevel = std::abs(v - header_center) * 0.78f;
-            MoveColor color;
-            if (empty)
-                color = edge < 2.5f ? MoveColor{118, 100, 113} : MoveColor{73, 61, 70};
-            else if (incoming && edge < 7.0f)
-                color = edge < 2.5f ? MoveColor{255, 211, 118} : MoveColor{240, 161, 48};
-            else if (edge < 2.5f)
-                color = palette.rim;
-            else if (edge < 5.0f)
-                color = palette.border;
-            else if (v >= header_height)
-                color = y < header_height + 2 ? palette.rim : palette.light;
-            else if (bevel_end && u >= width - 120.0f + bevel)
-                color = palette.arrow;
-            else if (bevel_end && u >= width - 147.0f + bevel)
-                color = palette.bevel;
-            else
-                color = v < header_center ? palette.light : palette.shadow;
-            if (!usable && !empty) {
-                for (auto& channel : color)
-                    channel = static_cast<uint8_t>(std::lerp(float(channel), 128.0f, 0.26f));
-            }
-            auto* pixel = image.At(x, y);
-            std::copy(color.begin(), color.end(), pixel);
-            pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
-        }
-    }
-    return image;
+    return InfoBox(type, width, height, header_height, usable, empty, bevel_end, incoming).Render();
 }
 
 inline constexpr std::string_view BagPocketImage = "module:eevee-bag-pocket";
@@ -466,8 +481,6 @@ inline acnh::Image DetailsMoveRow(std::string_view source) {
 }
 
 inline acnh::Image FightMoveCard(std::string_view source) {
-    if (source == "item")
-        return RenderMoveCard(12, 1068, 582, 114, true);
     if (source == "empty")
         return RenderMoveCard(0, 560, 368, 76, false, true);
     constexpr std::string_view incoming_prefix = "incoming:";
