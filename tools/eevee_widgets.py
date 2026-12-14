@@ -777,11 +777,6 @@ def toast_widgets(width):
 
 def align_map_tiles(widgets):
     for widget in widgets:
-        if widget.get("on_tap") == "map_show_info":
-            x, y, w, h = widget["rect"]
-            center_x, center_y = round(x + w / 2), round(y + h / 2)
-            widget["payload"] = (widget["payload"] << 22) | (center_x << 11) | center_y
-
         sources = widget.get("src_names", [])
         if sources and any(f"#town_map_grid_{index:02}" in sources[0] for index in range(6)):
             x, y, w, h = widget["rect"]
@@ -796,6 +791,27 @@ def align_map_tiles(widgets):
                 top += (height - width) // 2
                 width, height = height, width
             widget["rect"] = [left, top, width, height]
+
+
+def expand_map_tap_targets(widgets):
+    padding = 14
+    targets = []
+    for index, widget in enumerate(widgets):
+        if widget.get("on_tap") != "map_show_info":
+            continue
+        x, y, width, height = widget["rect"]
+        center_x, center_y = round(x + width / 2), round(y + height / 2)
+        widget["payload"] = (widget["payload"] << 22) | (center_x << 11) | center_y
+
+        left, top = max(10, x - padding), max(10, y - padding)
+        right = min(1230, x + width + padding)
+        bottom = min(942, y + height + padding)
+        targets.append((index, {**widget, "rect": [left, top, right - left, bottom - top]}))
+
+    if targets:
+        # Precise targets take priority over the margins of neighboring locations.
+        first = targets[0][0]
+        widgets[first:first] = [widget for _, widget in targets]
 
 
 def map_selection_cursor(source):
@@ -825,6 +841,7 @@ def expand_widgets(source):
         source_widgets = []
         if page["id"] == "map":
             align_map_tiles(page["widgets"])
+            expand_map_tap_targets(page["widgets"])
         for widget in page["widgets"]:
             component = widget.get("component")
             if component == "party_details":
