@@ -183,7 +183,7 @@ struct State {
     Clock::time_point evolution_item_last_tick{};
     bool evolution_item_active{};
     unsigned evolution_move{};
-    uint32_t evolution_trace{};
+    uint32_t evolution_trace{}, fade_trace_next{};
     Clock::time_point bag_field_last_tick{};
     unsigned bag_consumer{};
     uint32_t summary_tick{};
@@ -2264,6 +2264,34 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         }
     }
     const auto& mailbox = state.battle_mailbox;
+    constexpr unsigned FadeTrace = 4096 + 128;
+    uint32_t fade_sequence{};
+    if (mailbox.mailbox_size >= 8192 && mailbox.load_u32 && mailbox.load_u64 &&
+        mailbox.load_u32(mailbox.userdata, FadeTrace, &fade_sequence)) {
+        if (fade_sequence - state.fade_trace_next > 64)
+            state.fade_trace_next = fade_sequence - std::min(fade_sequence, 64u);
+        while (state.fade_trace_next != fade_sequence) {
+            const unsigned offset = FadeTrace + 32 + (state.fade_trace_next++ % 64) * 32;
+            uint64_t caller{};
+            uint32_t kind{}, channel{}, mode{}, frames{};
+            if (!mailbox.load_u64(mailbox.userdata, offset, &caller) || caller < host->main_base + 4 ||
+                !mailbox.load_u32(mailbox.userdata, offset + 8, &kind) ||
+                !mailbox.load_u32(mailbox.userdata, offset + 12, &channel) ||
+                !mailbox.load_u32(mailbox.userdata, offset + 16, &mode) ||
+                !mailbox.load_u32(mailbox.userdata, offset + 20, &frames))
+                continue;
+            char log[144];
+            const auto call = static_cast<unsigned long long>(caller - host->main_base - 4);
+            constexpr const char* kinds[] = {"?", "transition", "color", "black", "clear"};
+            const char* name = kinds[std::min<size_t>(kind, std::size(kinds) - 1)];
+            if (kind == 1)
+                std::snprintf(log, sizeof(log), "Eevee fade: %s at +0x%llx, channel %u, mode %u, frames %u",
+                              name, call, channel, mode, frames);
+            else
+                std::snprintf(log, sizeof(log), "Eevee fade: %s at +0x%llx, channel %u", name, call, channel);
+            host->log(host->userdata, EDEN_DSMOD_LOG_INFO, log);
+        }
+    }
     uint32_t message_token{};
     const bool message_attached = mailbox.load_u32 && mailbox.store_u32 &&
         mailbox.load_u32(mailbox.userdata, MessageTokenMailbox, &message_token);

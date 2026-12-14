@@ -15,6 +15,10 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_trace_fade_clear": (0x11f0a0, 0x11f0a0, "f50f1df8f44f01a9fd7b02a9fd830091", 0),
+    "eevee_trace_fade_black": (0x11f020, 0x11f020, "f657bda9f44f01a9fd7b02a9fd830091", 0),
+    "eevee_trace_fade_color": (0x11f000, 0x11f000, "084c218be10302aa002940f9080040f9", 0),
+    "eevee_trace_fade_transition": (0x11ee50, 0x11ee50, "ffc301d1f91300f9f85f03a9f65704a9", 0),
     "eevee_evolution_outer_phase": (0x83D5C8, 0x83D498, "686a40b9f40301aa1f15007128210054", 0),
     "eevee_evolution_inner_phase": (0x8415E0, 0x8414B0, "293a00b0298120912879a8b80801098b", 0),
     "eevee_evolution_field_return": (0x83D924, 0x83D7F4, "e00300324800001468e641f9", 0),
@@ -74,6 +78,10 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_trace_fade_clear_resume": "eevee_trace_fade_clear",
+    "eevee_trace_fade_black_resume": "eevee_trace_fade_black",
+    "eevee_trace_fade_color_resume": "eevee_trace_fade_color",
+    "eevee_trace_fade_transition_resume": "eevee_trace_fade_transition",
     "eevee_evolution_outer_phase_resume": "eevee_evolution_outer_phase",
     "eevee_evolution_inner_phase_resume": "eevee_evolution_inner_phase",
     "eevee_evolution_return_resume": "eevee_evolution_field_return",

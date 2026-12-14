@@ -1595,6 +1595,52 @@ eevee_escape_transfer_result:
     ldp x19, x20, [sp], #64
     ret
 
+// Trace fades from the native Bag and companion alike. Keep the return
+// address and transition arguments in a ring committed by the sequence word.
+.macro trace_evolution_fade type
+    stp x8, x9, [sp, #-32]!
+    stp x10, x11, [sp, #16]
+    adrp x8, eevee_mailbox
+    add x8, x8, :lo12:eevee_mailbox
+    add x8, x8, #1, lsl #12
+    add x8, x8, #128
+    ldr w9, [x8]
+    and w10, w9, #63
+    add x10, x8, x10, lsl #5
+    mov w11, #\type
+    str x30, [x10, #32]
+    stp w11, w1, [x10, #40]
+    stp w2, w5, [x10, #48]
+    add w9, w9, #1
+    stlr w9, [x8]
+    ldp x10, x11, [sp, #16]
+    ldp x8, x9, [sp], #32
+.endm
+
+.global eevee_trace_fade_transition
+eevee_trace_fade_transition:
+    trace_evolution_fade 1
+    sub sp, sp, #0x70
+    b eevee_trace_fade_transition_resume
+
+.global eevee_trace_fade_color
+eevee_trace_fade_color:
+    trace_evolution_fade 2
+    add x8, x0, w1, uxtw #3
+    b eevee_trace_fade_color_resume
+
+.global eevee_trace_fade_black
+eevee_trace_fade_black:
+    trace_evolution_fade 3
+    stp x22, x21, [sp, #-0x30]!
+    b eevee_trace_fade_black_resume
+
+.global eevee_trace_fade_clear
+eevee_trace_fade_clear:
+    trace_evolution_fade 4
+    str x21, [sp, #-0x30]!
+    b eevee_trace_fade_clear_resume
+
 // Observe the native phases only for the request owned by the companion.
 .global eevee_evolution_outer_phase
 eevee_evolution_outer_phase:
