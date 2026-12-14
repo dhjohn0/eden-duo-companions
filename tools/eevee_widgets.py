@@ -783,11 +783,28 @@ def align_map_tiles(widgets):
             widget["payload"] = (widget["payload"] << 22) | (center_x << 11) | center_y
 
         sources = widget.get("src_names", [])
-        if sources and "#town_map_grid_" in sources[0]:
+        if sources and any(f"#town_map_grid_{index:02}" in sources[0] for index in range(6)):
             x, y, w, h = widget["rect"]
-            # Adjacent tiles must share the same pixel edge after runtime rounding.
-            left, top = round(x), round(y)
-            widget["rect"] = [left, top, round(x + w) - left, round(y + h) - top]
+            if w != h:
+                continue
+            # Even pixel edges also keep the center integral for quarter turns.
+            left, top = 2 * round(x / 2), 2 * round(y / 2)
+            right, bottom = 2 * round((x + w) / 2), 2 * round((y + h) / 2)
+            width, height = right - left, bottom - top
+            if widget.get("rotate", 0) % 180:
+                left += (width - height) // 2
+                top += (height - width) // 2
+                width, height = height, width
+            widget["rect"] = [left, top, width, height]
+
+
+def map_selection_cursor(source):
+    return [
+        {"type": "image", "rect": [x, y, 40, 40], "src": source,
+         "x_bind": "map.info.cursor.x", "y_bind": "map.info.cursor.y",
+         "need_bind": "map.info.open", "flip_x": x > 0, "flip_y": y > 0}
+        for y in (-48, 8) for x in (-48, 8)
+    ]
 
 
 def expand_widgets(source):
@@ -823,6 +840,8 @@ def expand_widgets(source):
                                                 *canvas, actions, page_binds)
                 widgets.insert(0, background)
                 widgets.extend(footer)
+            elif component == "map_selection_cursor":
+                widgets.extend(map_selection_cursor(widget["src"]))
             elif component == "map_encounters":
                 encounter_widgets, encounter_scrolls = map_encounter_list()
                 widgets.extend(encounter_widgets)
