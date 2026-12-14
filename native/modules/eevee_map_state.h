@@ -2,6 +2,7 @@
 #pragma once
 
 #include "eevee_party_icons.h"
+#include "flatbuffer_table.h"
 #include "sw_text.h"
 
 #include <array>
@@ -67,6 +68,13 @@ inline constexpr std::array<MapAnchor, 48> MapAnchors{{
     {100, 181},
 }};
 
+inline constexpr unsigned MapDexSpecies = 809;
+using MapDexBits = std::array<uint8_t, (MapDexSpecies + 7) / 8>;
+
+struct MapEncounter {
+    unsigned species, form;
+};
+
 struct MapPlace {
     uint64_t zone{}, second_zone{};
     uint16_t anchor{}, anchor_count{};
@@ -74,6 +82,7 @@ struct MapPlace {
     std::string label;
     uint16_t guide{};
     uint32_t kind{};
+    std::vector<MapEncounter> encounters{};
 };
 
 struct LiveMap {
@@ -83,7 +92,9 @@ struct LiveMap {
     uint16_t player_anchor = MapAnchors.size();
     int info_place = -1;
     bool info_on_left{};
-    std::vector<std::string> place_names, guides;
+    std::vector<std::string> place_names, guides, encounter_names;
+    MapDexBits seen{}, caught{};
+    bool encounters_loaded{}, dex_valid{};
     std::vector<sw_text::TblEntry> place_keys, guide_keys;
     bool configured{}, discovery_valid{}, logged{};
 };
@@ -239,10 +250,79 @@ inline uint16_t ReadMapAnchor(const LiveMap& map, const EdenDsmodHostApi& host, 
     return MapAnchors.size();
 }
 
+inline bool LoadMapEncounters(LiveMap& map, const EdenDsmodHostApi& host) {
+    const auto data = ReadMapTable(host, "romfs:/bin/field/param/encount/encount_data_e.bin");
+    if (data.empty())
+        return false;
+
+    std::array<std::vector<MapEncounter>, std::tuple_size_v<decltype(map.places)>> encounters;
+    try {
+        for (const auto& zone : dsmod_flat::Table(data).Tables(0)) {
+            const auto hash = zone.Scalar(0, 8);
+            if (!hash)
+                continue;
+            auto place = std::ranges::find_if(map.places, [&](const MapPlace& entry) {
+                return hash == entry.zone || hash == entry.second_zone;
+            });
+            if (place == map.places.end()) {
+                const auto parent = std::ranges::find(map.indoor_anchors, hash,
+                                                      &std::pair<uint64_t, uint16_t>::first);
+                if (parent != map.indoor_anchors.end())
+                    place = std::ranges::find(map.places, parent->second, &MapPlace::anchor);
+            }
+            if (place == map.places.end())
+                continue;
+
+            // Each wild encounter type has its own rate and slot vector.
+            constexpr std::pair<unsigned, unsigned> terrain_fields[]{{6, 10}, {14, 18}, {37, 41}};
+            auto& entries = encounters[place - map.places.begin()];
+            for (const auto& [rate, slots] : terrain_fields) {
+                if (!zone.Scalar(rate, 4))
+                    continue;
+                for (const auto& slot : zone.Tables(slots)) {
+                    const auto species = static_cast<unsigned>(slot.Scalar(1, 4));
+                    const auto form = static_cast<unsigned>(slot.Scalar(2, 2));
+                    if (!slot.Scalar(0, 4) || species == 0 || species > MapDexSpecies ||
+                        std::ranges::find(entries, species, &MapEncounter::species) != entries.end())
+                        continue;
+                    entries.push_back({species, form});
+                }
+            }
+        }
+    } catch (const std::runtime_error&) {
+        return false;
+    }
+
+    for (size_t i = 0; i < encounters.size(); ++i) {
+        std::ranges::sort(encounters[i], {}, &MapEncounter::species);
+        map.places[i].encounters = std::move(encounters[i]);
+    }
+    return true;
+}
+
+inline bool ReadMapDex(LiveMap& map, const EdenDsmodHostApi& host, uint64_t player_owner) {
+    uint64_t dex{};
+    if (!player_owner || !ReadMapMemory(host, player_owner + 0x88, dex) || !dex ||
+        !ReadMapMemory(host, dex + 0x20dc, map.caught))
+        return false;
+
+    // The game's seen check combines four gender and appearance banks.
+    map.seen.fill(0);
+    for (unsigned bank = 0; bank < 4; ++bank) {
+        MapDexBits seen{};
+        if (!ReadMapMemory(host, dex + 0x144 + 0x8c * bank, seen))
+            return false;
+        for (size_t i = 0; i < seen.size(); ++i)
+            map.seen[i] |= seen[i];
+    }
+    return true;
+}
+
 inline void SampleLiveMap(LiveMap& map, const EdenDsmodHostApi& host, uint64_t player,
                           uint64_t player_owner) {
     map.player_anchor = MapAnchors.size();
     map.discovery_valid = false;
+    map.dex_valid = false;
     if (!player)
         return;
     if (!map.configured)
@@ -250,6 +330,8 @@ inline void SampleLiveMap(LiveMap& map, const EdenDsmodHostApi& host, uint64_t p
     if (!map.configured)
         return;
 
+    if (map.info_place >= 0)
+        map.dex_valid = ReadMapDex(map, host, player_owner);
     map.player_anchor = ReadMapAnchor(map, host, player);
     // The game's event flag reader starts at +0xff8, with system flags at bit 0x80.
     uint64_t flag_work{}, system_table{};
@@ -274,7 +356,46 @@ inline bool MapArrived(const LiveMap& map, const MapPlace& place) {
     return map.discovery_valid && (map.arrivals[index / 8] & (1 << (index % 8)));
 }
 
+inline void PublishMapEncounters(LiveMap& map, const EdenDsmodHostApi& host) {
+    if (map.info_place >= 0 && !map.encounters_loaded)
+        map.encounters_loaded = LoadMapEncounters(map, host);
+    const auto* entries = map.info_place >= 0 ? &map.places[map.info_place].encounters : nullptr;
+    const auto count = entries ? entries->size() : 0;
+    host.publish_i64(host.userdata, "map.encounters.place", map.info_place + 1);
+    host.publish_i64(host.userdata, "map.encounters.left", map.info_on_left ? count : 0);
+    host.publish_i64(host.userdata, "map.encounters.right", map.info_on_left ? 0 : count);
+    if (!count)
+        return;
+
+    if (map.encounter_names.empty()) {
+        const auto data = ReadMapTable(host, "romfs:/bin/message/English/common/monsname.dat");
+        if (!data.empty() && !sw_text::ReadDat(data.data(), data.size(), map.encounter_names))
+            map.encounter_names.clear();
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const auto [species, form] = (*entries)[i];
+        const auto bit = species - 1;
+        const auto has = [&](const MapDexBits& bits) {
+            return map.dex_valid && (bits[bit / 8] & (1 << (bit % 8)));
+        };
+        const bool caught = has(map.caught);
+        const bool known = caught || has(map.seen);
+        char key[48], sprite[48]{};
+        if (known)
+            std::snprintf(sprite, sizeof(sprite), "module:eevee:%03u_%02us", species, form);
+        const char* name = known && species < map.encounter_names.size()
+            ? map.encounter_names[species].c_str() : "???";
+        std::snprintf(key, sizeof(key), "map.encounters.icon.%zu", i);
+        host.publish_text(host.userdata, key, sprite);
+        std::snprintf(key, sizeof(key), "map.encounters.name.%zu", i);
+        host.publish_text(host.userdata, key, name);
+        std::snprintf(key, sizeof(key), "map.encounters.dim.%zu", i);
+        host.publish_i64(host.userdata, key, known && !caught);
+    }
+}
+
 inline void PublishMapInfo(LiveMap& map, const EdenDsmodHostApi& host) {
+    PublishMapEncounters(map, host);
     host.publish_i64(host.userdata, "map.info.open", map.info_place >= 0);
     if (map.info_place < 0)
         return;
