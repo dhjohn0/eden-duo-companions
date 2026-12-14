@@ -314,14 +314,8 @@
         {"component": "context_menu", "id": "party_menu", "anchor": "party_card_{i}", "dismiss": "party_close",
          "items": [{"text": "Details", "action": "party_show_details"},
                    {"text": "Swap Pokémon", "action": "party_swap_pokemon"},
-                   {"text": "Take Out of Ball", "action": "party_toggle_follower"}]},
-        {"component": "context_menu", "id": "party_return_menu", "anchor": "party_card_{i}",
-         "shared_backdrop": true, "dismiss": "party_close",
-         "items": [{"text": "Details", "action": "party_show_details"},
-                   {"text": "Swap Pokémon", "action": "party_swap_pokemon"},
-                   {"text": "Return to Ball", "action": "party_toggle_follower"}]},
-        {"component": "context_menu", "id": "party_starter_menu", "anchor": "party_card_{i}",
-         "shared_backdrop": true, "dismiss": "party_close",
+                   {"bind_text": "party_follower_command", "action": "party_toggle_follower"}]},
+        {"component": "context_menu", "id": "party_starter_menu", "anchor": "party_card_{i}", "dismiss": "party_close",
          "items": [{"text": "Details", "action": "party_show_details"},
                    {"text": "Swap Pokémon", "action": "party_swap_pokemon"}]}
       ]
