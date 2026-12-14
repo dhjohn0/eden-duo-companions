@@ -1523,10 +1523,10 @@ eevee_escape_transfer_result:
     b .Levolution_item_block_field
 
 .Levolution_scene_result:
-    // 1 and 2 are in progress, 3 and above are terminal. Only spend a
-    // stone if the live Pokémon reached the species chosen by the game.
+    // The scene writes its terminal status (2 through 5) before detaching.
+    // Spend a stone only if the live Pokémon reached the selected species.
     ldr w8, [x25, #EvolutionSceneStatus]
-    cmp w8, #3
+    cmp w8, #2
     b.lo .Levolution_item_allow_field
     mov x0, x20
     bl eevee_native_species
@@ -1561,6 +1561,31 @@ eevee_escape_transfer_result:
     ldp x25, x26, [sp, #16]
     ldp x19, x20, [sp], #64
     ret
+
+// The native return waits for a field transfer when its caller owns one.
+// Direct item use leaves the current map loaded, so take the native
+// immediate teardown once the evolution scene reaches its return phase.
+.global eevee_evolution_field_return
+eevee_evolution_field_return:
+    cbz x20, .Levolution_return_native
+    adrp x8, eevee_mailbox
+    add x8, x8, :lo12:eevee_mailbox
+    add x8, x8, #1, lsl #12
+    ldr w9, [x8, #EvolutionItemState]
+    cmp w9, #2
+    b.ne .Levolution_return_native
+    ldr x9, [x20, #0x78]
+    cmp x9, x8
+    b.ne .Levolution_return_native
+    sub x8, x8, #1, lsl #12
+    ldr x22, [x8, #400]
+    ldr x22, [x22]
+    ldr x8, [x22]
+    ldr x20, [x8, #0x98]
+    b eevee_evolution_return_teardown
+.Levolution_return_native:
+    adrp x22, eevee_evolution_context_page
+    b eevee_evolution_return_resume
 
 .Lapply_field_item:
     // x8 is the live save owner. x20 holds the field input's context wrapper.

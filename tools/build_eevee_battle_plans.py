@@ -15,6 +15,7 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_evolution_field_return": (0x84179C, 0x84166C, "d66d00b0d68646f9c80240f9144d40f9", 0),
     "eevee_forced_close_list": (0x86935C, 0x86922C, "a87242b908140035b4a20991b6c20991", 0),
     "eevee_forced_close_alt": (0x867A08, 0x8678D8, "d73e40f968124339c8feff34", 0),
     "eevee_forced_switch_tick": (0xAA69D0, 0xAA6910, "68f2cc391f11007188020054892700d0", 0),
@@ -71,6 +72,7 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_evolution_return_resume": "eevee_evolution_field_return",
     "eevee_forced_close_list_resume": "eevee_forced_close_list",
     "eevee_forced_close_list_done": "eevee_forced_close_list",
     "eevee_forced_close_alt_resume": "eevee_forced_close_alt",
@@ -256,6 +258,12 @@ def make_plan(main, code, symbols, externals):
             target, addend = "main", (0xACA930, 0xACA870)[variant]
             if text[addend:addend + 24] != bytes.fromhex("f50f1df8f44f01a9fd7b02a9fd830091f403012af30300aa"):
                 raise ValueError(f"{build}: unexpected native move handler")
+        elif symbol == "eevee_evolution_context_page":
+            target, addend = "main", 0x15FA000
+        elif symbol == "eevee_evolution_return_teardown":
+            target, addend = "main", (0x8418CC, 0x84179C)[variant]
+            if text[addend + 4:addend + 16] != bytes.fromhex("f50314aaa88e44f8080940f9"):
+                raise ValueError(f"{build}: unexpected evolution teardown")
         elif symbol == "eevee_field_evolution_handled":
             target, addend = "main", (0x2F8E3C, 0x2F8D0C)[variant]
             if text[addend:addend + 8] != bytes.fromhex("e003172afd7b45a9"):
