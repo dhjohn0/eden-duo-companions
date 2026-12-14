@@ -937,7 +937,10 @@ void PublishItemDetails(State& state, const EdenDsmodHostApi& host, eevee::BagVi
     host.publish_text(host.userdata, "bag_detail_icon", value);
     std::snprintf(fallback, sizeof(fallback), "Item %u", item->id);
     host.publish_text(host.userdata, "bag_detail_name", eevee::NameAt(bag.names, item->id, fallback));
-    std::snprintf(value, sizeof(value), "\xC3\x97%u", item->count);
+    if (bag.hide_quantity[item->id])
+        value[0] = 0;
+    else
+        std::snprintf(value, sizeof(value), "\xC3\x97%u", item->count);
     host.publish_text(host.userdata, "bag_detail_quantity", value);
     host.publish_text(host.userdata, "bag_detail_description", eevee::NameAt(bag.descriptions, item->id, ""));
 }

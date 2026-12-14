@@ -193,7 +193,7 @@ struct LiveBag {
     std::array<std::vector<BagItem>, BagPockets.size()> pockets;
     std::vector<std::string> names, descriptions;
     std::array<PartyItemEffect, 1058> party_items{};
-    std::array<bool, 1058> party_items_read{};
+    std::array<bool, 1058> party_items_read{}, hide_quantity{};
     std::vector<uint8_t> candy_table;
     uint64_t inventory{};
     BagItem source{}, destination{};
@@ -265,12 +265,13 @@ inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t o
             if (pocket == GeneralBagPocket && !IsGeneralBagItem(id))
                 continue;
             items.push_back({id, count, address, packed});
-            if ((pocket == 0 || pocket == 2 || pocket == GeneralBagPocket) && !bag.party_items_read[id]) {
+            if ((pocket == 0 || pocket == 1 || pocket == 2 || pocket == GeneralBagPocket) && !bag.party_items_read[id]) {
                 char path[50];
                 std::snprintf(path, sizeof(path), "romfs:/bin/pokelib/item/item%03u.dat", id);
                 const auto data = ReadDetailsFile(host, path, 36);
                 if (data.size() == 36) {
                     bag.party_items[id] = ReadPartyItemEffect(data);
+                    bag.hide_quantity[id] = data[13] == 4 || data[13] == 7;
                     // The item table classifies medicine usable from the battle Bag as type 2.
                     bag.battle_medicine[id] = data[11] == 2;
                     bag.party_items_read[id] = true;
@@ -377,7 +378,10 @@ void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, BagView vi
             std::snprintf(fallback, sizeof(fallback), "Item %u", item.id);
             host.publish_text(host.userdata, key, NameAt(bag.names, item.id, fallback));
             std::snprintf(key, sizeof(key), "bag_quantity_%zu", row);
-            std::snprintf(value, sizeof(value), "×%u", item.count);
+            if (bag.hide_quantity[item.id])
+                value[0] = 0;
+            else
+                std::snprintf(value, sizeof(value), "×%u", item.count);
             host.publish_text(host.userdata, key, value);
             ++row;
         }
