@@ -157,6 +157,15 @@ def move_type_icons(rect, binding, **fields):
     ]
 
 
+def info_box_title(rect, bind, *, color, inset=40, top=35, text_scale=8,
+                   text_min_scale=5, **visibility):
+    x, y, width, _ = rect
+    return {"type": "label", "rect": [x + inset, y + top, width, 0],
+            "bind_text": bind, "color": color, "text_scale": text_scale,
+            "text_min_scale": text_min_scale, "fit_text": True, "max_lines": 1,
+            "wrap_width": width, **visibility}
+
+
 def move_details(component):
     """Render the details body, with an optional header and full-card action."""
     left, top, width, height = component["rect"]
@@ -199,8 +208,9 @@ def move_details(component):
                  "need_bind": visible},
                 *move_type_icons([x + 10, y + 15, 38, 38] if compact else [x + 13, y + 13, 50, 50],
                                  bind("type_icon_{type}")),
-                label([x + header_name_x, y + 22, width - (152 if compact else 238), 0],
-                      5 if compact else 6, bind_text=bind("name")),
+                info_box_title([x, y, width - (152 if compact else 238), 0], bind("name"),
+                               color=dark, inset=header_name_x, top=22, align="left",
+                               text_scale=5 if compact else 6, text_min_scale=2, need_bind=visible),
                 {**label([x + pp_left, y + 27, pp_width, 0], 3 if compact else 4, bind_text=bind("pp")),
                  "align": "center", "color": "#F3F8EE"},
             ])
@@ -522,9 +532,7 @@ def bag_item_details(actions):
     widgets = [
         {"type": "image", "rect": [86, 116, 1068, 582],
          "src": "module:eevee-info-box:item", **visible},
-        {"type": "label", "rect": [126, 151, 862, 0], "bind_text": "bag_detail_name",
-         "color": "#382F20", "text_scale": 8, "text_min_scale": 5,
-         "fit_text": True, "max_lines": 1, "wrap_width": 862, **visible},
+        info_box_title([86, 116, 862, 0], "bag_detail_name", color="#382F20", **visible),
         {"type": "label", "rect": [1101, 159, 96, 0], "bind_text": "bag_detail_quantity",
          "align": "center", "color": "#F3F8EE", "text_scale": 5,
          "fit_text": True, "max_lines": 1, "wrap_width": 96, **visible},
@@ -788,6 +796,9 @@ def expand_widgets(source):
             elif component == "move_type_icons":
                 widgets.extend(move_type_icons(widget["rect"], widget["bind"],
                                                repeat=widget["repeat"], repeat_dy=widget["repeat_dy"]))
+            elif component == "info_box_title":
+                fields = {k: v for k, v in widget.items() if k != "component"}
+                widgets.append(info_box_title(**fields))
             elif component == "move_details":
                 widgets.extend(move_details(widget))
             elif component == "context_menu":
