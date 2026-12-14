@@ -1555,7 +1555,19 @@ eevee_escape_transfer_result:
 .Levolution_scene_spend_failed:
     mov w0, #4
 .Levolution_scene_cleanup:
-    // The native evolution task owns the field reveal.
+    // Release the return scene's overlay once the direct field action ends.
+    mov w28, w0
+    adrp x8, eevee_field_fade_manager_page
+    ldr x8, [x8, #0xcf8]
+    cbz x8, .Levolution_release_request
+    ldr x0, [x8]
+    cbz x0, .Levolution_release_request
+    ldr x8, [x0, #0x50]
+    cbz x8, .Levolution_release_request
+    mov w1, wzr
+    bl eevee_native_field_fade_clear
+.Levolution_release_request:
+    mov w0, w28
     bl .Lfinish_evolution_item
 .Levolution_item_allow_field:
     mov w0, wzr
