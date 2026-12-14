@@ -1564,8 +1564,12 @@ eevee_escape_transfer_result:
     cbz x0, .Levolution_release_request
     ldr x8, [x0, #0x50]
     cbz x8, .Levolution_release_request
+    // Open the channel directly, without scheduling another transition.
+    stp xzr, xzr, [sp, #-16]!
     mov w1, wzr
-    bl eevee_native_field_fade_clear
+    mov x2, sp
+    bl eevee_native_field_fade_color
+    add sp, sp, #16
 .Levolution_release_request:
     mov w0, w28
     bl .Lfinish_evolution_item

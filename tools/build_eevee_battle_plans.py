@@ -149,7 +149,7 @@ RESUME = {
 
 
 ITEM_TARGETS = {
-    "eevee_native_field_fade_clear": ((0x11F0A0, 0x11F0A0), "f50f1df8f44f01a9fd7b02a9fd830091"),
+    "eevee_native_field_fade_color": ((0x11F000, 0x11F000), "084c218be10302aa002940f9080040f9032940f960001fd6"),
     "eevee_native_item_effect": ((0x71CDF0, 0x71CCC0), "e80300aa098141393f05007161020054"),
     "eevee_native_evolution_context": ((0xB0C510, 0xB0C450), "f657bda9f44f01a9fd7b02a9fd830091334c40f9"),
     "eevee_native_item_evolution": ((0x728370, 0x728240), "f85fbca9f65701a9f44f02a9fd7b03a9fdc30091"),
