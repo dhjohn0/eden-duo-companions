@@ -576,15 +576,13 @@ def bag_target_selector(actions, canvas_width, canvas_height, *, battle=False):
     ]
 
 
-def pokemon_selector(canvas_width, canvas_height, *, visible, close, title, cards,
-                     subtitle=None, left=32):
+def slide_up_sheet(canvas_width, canvas_height, *, visible, close, top):
     animation = {"bind": visible, "group": visible, "from": "bottom",
                  "ms": 280, "easing": "ease_out"}
     show = {"need_bind": visible, "anim": animation}
-    top = 654
     height = canvas_height - top + 2
     sheet = [0, top, canvas_width, height]
-    return [
+    return show, [
         {"type": "rect", "rect": [0, 0, canvas_width, canvas_height], "bg": "#560C1511",
          "color": TRANSPARENT, "frame": 0, "on_tap": close, "input_block": True,
          "need_bind": visible, "anim": {"bind": visible, "from": "fade", "ms": 230}},
@@ -593,6 +591,15 @@ def pokemon_selector(canvas_width, canvas_height, *, visible, close, title, card
         {"type": "image", "rect": [3, top + 3, canvas_width - 6, height - 3], "src": "module:eevee-details:panel-selector",
          "tint": "#263D34", **show},
         tap_rect(sheet, tap_block=True, **show),
+    ]
+
+
+def pokemon_selector(canvas_width, canvas_height, *, visible, close, title, cards,
+                     subtitle=None, left=32):
+    top = 654
+    show, frame = slide_up_sheet(canvas_width, canvas_height, visible=visible, close=close, top=top)
+    return [
+        *frame,
         {"type": "label", "rect": [35, top + 24, 485, 0], "text_scale": 5, "color": TAB_TEXT,
          "text": title, **show},
         *([{"type": "label", "rect": [1120, top + 28, 500, 0], "text_scale": 4,
@@ -604,8 +611,47 @@ def pokemon_selector(canvas_width, canvas_height, *, visible, close, title, card
         {"type": "image", "rect": [1160, top + 25, 26, 26], "src": "module:eevee-folder-close",
          "tint": TAB_TEXT, **show},
         *pokemon_cards({**cards, "origin": [left, top + 85], "layout": "vertical",
-                        "anim": animation}),
+                        "anim": show["anim"]}),
     ]
+
+
+def bag_candy_result(actions, canvas_width, canvas_height):
+    close = "bag_candy_result_close"
+    actions[close] = {"kind": "module", "action": close}
+    show, frame = slide_up_sheet(canvas_width, canvas_height, visible="bag_candy_result",
+                                 close=close, top=512)
+
+    def label(rect, scale, color=TAB_TEXT, **fields):
+        return {"type": "label", "rect": rect, "text_scale": scale, "color": color,
+                "max_lines": 1, "wrap_width": rect[2], "fit_text": True, "text_min_scale": 3,
+                **show, **fields}
+
+    widgets = [
+        *frame,
+        {"type": "image", "rect": [38, 552, 148, 148],
+         "src": "module:eevee-details:panel-selector", "tint": "#ACCDB5", **show},
+        {"type": "image", "rect": [49, 563, 126, 126],
+         "src_bind": "bag_candy_icon", "src_hold": False, **show},
+        label([214, 548, 560, 0], 4, "#C1DAC8", text="Rare Candy"),
+        label([214, 590, 690, 0], 7, bind_text="bag_candy_name"),
+        label([214, 654, 165, 0], 5, bind_text="bag_candy_level"),
+        label([391, 657, 260, 0], 4, "#C1DAC8", text="Evolved",
+              hide_bind="bag_candy_not_evolved"),
+        {"type": "button", "rect": [858, 995, 346, 56], "pill": True, "border": 0,
+         "text": "Done", "text_scale": 5, "bg": "#ACCDB5", "color": "#233C32",
+         "on_tap": close, **show},
+    ]
+    for i, stat in enumerate(("HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed")):
+        x, y = 38 + 394 * (i % 3), 732 + 126 * (i // 3)
+        widgets.extend([
+            {"type": "image", "rect": [x, y, 376, 110],
+             "src": "module:eevee-details:panel-selector", "tint": "#3F5A4D", **show},
+            label([x + 20, y + 12, 250, 0], 4, "#C1DAC8", text=stat),
+            label([x + 20, y + 52, 130, 0], 6, bind_text=f"bag_candy_stat_{i}"),
+            label([x + 253, y + 54, 103, 0], 5, "#CBF1AD", align="right",
+                  bind_text=f"bag_candy_gain_{i}"),
+        ])
+    return widgets
 
 
 def battle_target_selector(actions, canvas_width, canvas_height):
@@ -664,6 +710,8 @@ def expand_widgets(source):
                                              catch=widget.get("catch", False)))
             elif component == "bag_target_selector":
                 widgets.extend(bag_target_selector(actions, *canvas, battle=page["id"] == "battle_item"))
+            elif component == "bag_candy_result":
+                widgets.extend(bag_candy_result(actions, *canvas))
             elif component == "pokemon_cards":
                 widgets.extend(pokemon_cards(widget))
             elif component == "battle_main":

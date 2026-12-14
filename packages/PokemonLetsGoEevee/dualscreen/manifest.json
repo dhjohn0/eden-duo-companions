@@ -510,7 +510,8 @@
       "widgets": [
         {"component": "bag_inventory"},
         {"component": "navigation"},
-        {"component": "bag_target_selector"}
+        {"component": "bag_target_selector"},
+        {"component": "bag_candy_result"}
       ]
     },
     {

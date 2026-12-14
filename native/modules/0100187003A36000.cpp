@@ -183,7 +183,7 @@ struct State {
     Clock::time_point evolution_item_last_tick{};
     bool evolution_item_active{};
     Member rare_candy_before{};
-    std::array<char, 128> rare_candy_notice{};
+    Member rare_candy_after{};
     unsigned evolution_move{};
     uint32_t evolution_trace{}, fade_trace_next{};
     Clock::time_point bag_field_last_tick{};
@@ -826,6 +826,10 @@ bool CanBattleSwitch(const State& state, const Member& member) {
 
 bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
     auto& bag = state.bag;
+    if (name == "bag_candy_result_close") {
+        state.rare_candy_after = {};
+        return true;
+    }
     if (state.evolution_item_active) {
         const auto& mailbox = state.battle_mailbox;
         if (!state.evolution_move || !mailbox.store_u32)
@@ -1012,6 +1016,34 @@ void PublishPartyCard(const State& state, const EdenDsmodHostApi& host, const Me
 void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     const auto& bag = state.bag;
     const auto publish = [&](const char* key, int64_t value) { host.publish_i64(host.userdata, key, value); };
+    const auto& after = state.rare_candy_after;
+    publish("bag_candy_result", after.max_hp != 0);
+    if (after.max_hp) {
+        const auto& before = state.rare_candy_before;
+        const std::array values{after.max_hp, after.stats[0], after.stats[1], after.stats[2],
+                                after.stats[3], after.stats[4]};
+        const std::array previous{before.max_hp, before.stats[0], before.stats[1], before.stats[2],
+                                  before.stats[3], before.stats[4]};
+        const auto label = [&](const char* key, const char* value) {
+            host.publish_text(host.userdata, key, value);
+        };
+        label("bag_candy_icon", after.icon.data());
+        label("bag_candy_name", after.name.data());
+        char text[24];
+        std::snprintf(text, sizeof(text), "Lv. %u", after.level);
+        label("bag_candy_level", text);
+        publish("bag_candy_not_evolved", after.species == before.species && after.form == before.form);
+        for (size_t i = 0; i < values.size(); ++i) {
+            char key[32];
+            std::snprintf(key, sizeof(key), "bag_candy_stat_%zu", i);
+            std::snprintf(text, sizeof(text), "%u", values[i]);
+            label(key, text);
+            std::snprintf(key, sizeof(key), "bag_candy_gain_%zu", i);
+            std::snprintf(text, sizeof(text), "%+d",
+                          static_cast<int>(values[i]) - static_cast<int>(previous[i]));
+            label(key, text);
+        }
+    }
     const bool menu = bag.action == eevee::BagAction::Menu;
     const bool use = bag.action == eevee::BagAction::Use;
     const bool learn_level_move = state.evolution_move && bag.target >= 0;
@@ -2527,15 +2559,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                                member.record_seed == before.record_seed && member.level > before.level;
                     });
                     if (after != state.party.end()) {
-                        const auto gain = [&](size_t i) {
-                            return static_cast<int>(after->stats[i]) - static_cast<int>(before.stats[i]);
-                        };
-                        std::snprintf(state.rare_candy_notice.data(), state.rare_candy_notice.size(),
-                                      "Lv. %u%s  HP %+d  Atk %+d  Def %+d  SpA %+d  SpD %+d  Spe %+d",
-                                      after->level, outcome == 2 ? " (evolved)" : "",
-                                      static_cast<int>(after->max_hp) - static_cast<int>(before.max_hp),
-                                      gain(0), gain(1), gain(2), gain(3), gain(4));
-                        bag.notice = state.rare_candy_notice.data();
+                        state.rare_candy_after = *after;
+                        bag.notice = nullptr;
                     }
                 }
             }
