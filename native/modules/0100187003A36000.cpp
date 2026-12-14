@@ -35,6 +35,10 @@ constexpr uint64_t PlayerStorageOwnerOffset = 0x58;
 constexpr uint64_t StorageOffset = 0xB0;
 constexpr uint64_t StorageHeaderOffset = 0x3F7F8;
 constexpr uint64_t PartyIndicesOffset = 0x54;
+// The native Party object stores the selected field follower as a party-slot number.
+constexpr uint64_t PlayerPartyOffset = 0x60;
+constexpr uint64_t PartyFollowerOffset = 0x89;
+constexpr uint8_t NoFollower = 6;
 constexpr uint64_t StorageMembersOffset = 0x3F800;
 constexpr uint64_t MemberAccessorOffset = 0x98;
 constexpr unsigned StorageCapacity = 1000;
@@ -602,8 +606,8 @@ bool SwapLiveParty(const State& state, const EdenDsmodHostApi& host) {
         state.party[target].record_seed != state.party_swap_target_seed)
         return false;
 
-    std::array<uint64_t, 8> expected{};
-    std::array<EdenDsmodWriteOp, 9> ops{};
+    std::array<uint64_t, 9> expected{};
+    std::array<EdenDsmodWriteOp, 11> ops{};
     uint32_t count = 0;
     const auto follow = [&](uint64_t address) {
         if (!address)
@@ -630,6 +634,16 @@ bool SwapLiveParty(const State& state, const EdenDsmodHostApi& host) {
         follow(storage + StorageMembersOffset + indices[target] * sizeof(uint64_t)) !=
             state.party_swap_target_address)
         return false;
+
+    const auto party = follow(player + PlayerPartyOffset);
+    uint8_t follower{};
+    if (!party || !host.read_memory(host.userdata, party + PartyFollowerOffset,
+                                    &follower, sizeof(follower)) || follower > NoFollower)
+        return false;
+    const uint8_t reordered_follower = follower == source ? static_cast<uint8_t>(target)
+        : follower == target ? static_cast<uint8_t>(source) : follower;
+    ops[count++] = {party + PartyFollowerOffset, sizeof(follower), 0,
+                    &follower, &reordered_follower};
 
     auto reordered = indices;
     std::swap(reordered[source], reordered[target]);
@@ -2968,6 +2982,16 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         return;
     host->publish_i64(host->userdata, "party_ready", 1);
     PublishPopup(state, *host);
+    uint8_t follower = NoFollower;
+    const auto player = ResolvePlayer(*host);
+    const auto live_party = player ? ReadPointer(*host, player + PlayerPartyOffset) : 0;
+    if (live_party && !state.in_battle &&
+        host->read_memory(host->userdata, live_party + PartyFollowerOffset, &follower, sizeof(follower)) &&
+        follower < state.party.size() && state.party[follower].address) {
+        char key[32];
+        std::snprintf(key, sizeof(key), "party_follower_%u", static_cast<unsigned>(follower));
+        host->publish_i64(host->userdata, key, 1);
+    }
     for (unsigned slot = 0; slot < state.party.size(); ++slot)
         PublishPartyCard(state, *host, state.party[state.battle_party_order[slot]], "party", slot);
 }
@@ -3077,6 +3101,11 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             const auto image = eevee::PopupMenuSurface(source.substr(eevee::PopupMenuPrefix.size()));
             if (image.Empty())
                 return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
+        if (source == "module:eevee-party:follower-star") {
+            const auto image = eevee::PartyFollowerStar();
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }

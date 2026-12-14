@@ -352,6 +352,9 @@ def pokemon_cards(component):
          "src_hold": False, "need_bind": present, **repeat},
         label("hp_text", "hp_text", 4, dark, layout["hp_align"]),
     ]
+    if component.get("follower"):
+        widgets.append({"type": "image", "rect": [left + 462, top + 41, 36, 36],
+                        "src": art + "follower-star", "need_bind": bind("follower"), **repeat})
     if "disabled_bind" in component:
         widgets.append({"type": "image", "rect": bounds, "src": art + "empty" + suffix,
                         "tint": "#90515E56", "need_bind": component["disabled_bind"], **repeat})

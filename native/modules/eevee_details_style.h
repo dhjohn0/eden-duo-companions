@@ -118,6 +118,28 @@ inline acnh::Image RoundedDetailsMask(int width, int height, float radius, bool 
     return image;
 }
 
+inline acnh::Image PartyFollowerStar() {
+    acnh::Image image(36, 36);
+    // Trace ten alternating outer and inner vertices, with one point at the top.
+    for (int y = 0; y < image.h; ++y) {
+        for (int x = 0; x < image.w; ++x) {
+            const float u = x + 0.5f - 18.0f, v = y + 0.5f - 18.0f;
+            const float angle = std::atan2(u, -v);
+            constexpr float step = std::numbers::pi_v<float> / 5.0f;
+            const float sector = std::abs(std::remainder(angle, 2.0f * step));
+            constexpr float outer = 17.0f, inner = 8.3f;
+            const float edge = outer * inner * std::sin(step) /
+                (inner * std::sin(step - sector) + outer * std::sin(sector)) - std::hypot(u, v);
+            auto* pixel = image.At(x, y);
+            pixel[0] = edge < 1.65f ? 126 : 250;
+            pixel[1] = edge < 1.65f ? 88 : 200;
+            pixel[2] = edge < 1.65f ? 27 : 72;
+            pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
+        }
+    }
+    return image;
+}
+
 inline acnh::Image PartyCard(int width = 530, int height = 232, float radius = 32.0f, bool fainted = false) {
     auto image = RoundedDetailsMask(width, height, radius);
     for (int y = 0; y < image.h; ++y) {

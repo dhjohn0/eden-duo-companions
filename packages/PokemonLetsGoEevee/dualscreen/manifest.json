@@ -308,7 +308,7 @@
       "widgets": [
         {"type": "label", "text": "Party", "rect": [31, 40, 1124, 0], "text_scale": 5, "color": "#FFF2E3", "wrap_width": 1124, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"component": "pokemon_cards", "origin": [77, 124],
-         "id": "party_card_{i}", "on_tap": "party_open_menu_{i}"},
+         "id": "party_card_{i}", "on_tap": "party_open_menu_{i}", "follower": true},
         {"component": "navigation"},
         {"component": "context_menu", "id": "party_menu", "anchor": "party_card_{i}", "dismiss": "party_close",
          "items": [{"text": "Details", "action": "party_show_details"},
