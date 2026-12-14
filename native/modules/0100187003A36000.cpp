@@ -1692,16 +1692,6 @@ unsigned PartyStatus(const State& state, const Member& member) {
 }
 
 void PublishPopup(State& state, const EdenDsmodHostApi& host) {
-    host.publish_i64(host.userdata, "party_menu_open", 0);
-    host.publish_i64(host.userdata, "party_starter_menu_open", 0);
-    constexpr std::array menus{"party_menu", "party_starter_menu", "party_details_menu"};
-    for (unsigned slot = 0; slot < state.party.size(); ++slot) {
-        char key[40];
-        for (const char* menu : menus) {
-            std::snprintf(key, sizeof(key), "%s_anchor_%u", menu, slot);
-            host.publish_i64(host.userdata, key, 0);
-        }
-    }
     if (state.popup == Popup::Closed)
         return;
     const auto* member = SelectedMember(state);
