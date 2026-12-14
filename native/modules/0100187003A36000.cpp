@@ -2889,7 +2889,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     SampleBattlePartyStatus(state);
     UpdateBattlePartyOrder(state);
     PublishBattle(state, *host);
-    eevee::PublishLiveMap(state.map, *host);
+    eevee::PublishLiveMap(state.map, *host, now);
     eevee::PublishMapInfo(state.map, *host);
     host->publish_i64(host->userdata, "bag_item_detail_return", item_details && state.return_from_item_details ?
                       (battle_bag_open ? 2 : catch_bag_open ? 3 : 1) : 0);

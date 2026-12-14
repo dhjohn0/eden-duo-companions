@@ -6,12 +6,15 @@
 #include "sw_text.h"
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <string>
 #include <utility>
 
 namespace eevee {
+using MapClock = std::chrono::steady_clock;
+
 struct MapAnchor {
     int x, y;
 };
@@ -90,6 +93,9 @@ struct LiveMap {
     std::vector<std::pair<uint64_t, uint16_t>> indoor_anchors;
     std::array<uint8_t, 16> arrivals{};
     uint16_t player_anchor = MapAnchors.size();
+    uint16_t pin_anchor = MapAnchors.size();
+    MapAnchor pin_from{}, pin_to{};
+    MapClock::time_point pin_started{}, pin_last_seen{};
     int info_place = -1;
     bool info_on_left{};
     MapAnchor info_cursor{};
@@ -365,10 +371,9 @@ inline void PublishMapEncounters(LiveMap& map, const EdenDsmodHostApi& host, boo
     host.publish_i64(host.userdata, "map.encounters.place", map.info_place + 1);
     host.publish_i64(host.userdata, "map.encounters.left", map.info_on_left ? count : 0);
     host.publish_i64(host.userdata, "map.encounters.right", map.info_on_left ? 0 : count);
-    if (!count)
-        return;
+    bool complete = count > 0 && map.dex_valid;
 
-    if (map.encounter_names.empty()) {
+    if (count && map.encounter_names.empty()) {
         const auto data = ReadMapTable(host, "romfs:/bin/message/English/common/monsname.dat");
         if (!data.empty() && !sw_text::ReadDat(data.data(), data.size(), map.encounter_names))
             map.encounter_names.clear();
@@ -380,6 +385,7 @@ inline void PublishMapEncounters(LiveMap& map, const EdenDsmodHostApi& host, boo
             return map.dex_valid && (bits[bit / 8] & (1 << (bit % 8)));
         };
         const bool caught = has(map.caught);
+        complete = complete && caught;
         const bool known = caught || has(map.seen);
         char key[48], sprite[48]{};
         if (known)
@@ -393,6 +399,7 @@ inline void PublishMapEncounters(LiveMap& map, const EdenDsmodHostApi& host, boo
         std::snprintf(key, sizeof(key), "map.encounters.dim.%zu", i);
         host.publish_i64(host.userdata, key, known && !caught);
     }
+    host.publish_i64(host.userdata, "map.info.complete", complete);
 }
 
 inline void PublishMapInfo(LiveMap& map, const EdenDsmodHostApi& host) {
@@ -438,23 +445,53 @@ inline void PublishMapInfo(LiveMap& map, const EdenDsmodHostApi& host) {
     host.publish_text(host.userdata, "map.info.description", description.c_str());
 }
 
-inline void PublishLiveMap(const LiveMap& map, const EdenDsmodHostApi& host) {
+inline MapAnchor MapPinPosition(const LiveMap& map, MapClock::time_point now) {
+    constexpr auto duration = std::chrono::milliseconds(360);
+    const auto elapsed = std::chrono::duration<double>(now - map.pin_started);
+    const auto t = std::clamp(elapsed / duration, 0.0, 1.0);
+    const auto ease = t * t * (3.0 - 2.0 * t);
+    return {static_cast<int>(std::lround(std::lerp(map.pin_from.x, map.pin_to.x, ease))),
+            static_cast<int>(std::lround(std::lerp(map.pin_from.y, map.pin_to.y, ease)))};
+}
+
+inline void PublishMapPin(LiveMap& map, const EdenDsmodHostApi& host, MapClock::time_point now) {
+    // Area transfers can briefly clear the field context before the next anchor appears.
+    if (now - map.pin_last_seen > std::chrono::milliseconds(900))
+        map.pin_anchor = MapAnchors.size();
+
+    if (map.player_anchor < MapAnchors.size()) {
+        map.pin_last_seen = now;
+        if (map.pin_anchor != map.player_anchor) {
+            const auto [x, y] = MapAnchors[map.player_anchor];
+            constexpr double scale = 926.0 / 655.0;
+            // Use the same crop as the art. Keep the entire pin inside the viewport.
+            const MapAnchor destination{
+                static_cast<int>(std::clamp(std::lround(13 + (x - 43) * scale), 48L, 1192L)),
+                static_cast<int>(std::clamp(std::lround(13 + (y - 17) * scale), 48L, 904L)),
+            };
+            map.pin_from = map.pin_anchor < MapAnchors.size() ? MapPinPosition(map, now) : destination;
+            map.pin_to = destination;
+            map.pin_started = now;
+            map.pin_anchor = map.player_anchor;
+        }
+    }
+
+    const bool visible = map.pin_anchor < MapAnchors.size();
+    host.publish_i64(host.userdata, "map.player.valid", visible);
+    if (visible) {
+        const auto [x, y] = MapPinPosition(map, now);
+        host.publish_i64(host.userdata, "map.player.x", x);
+        host.publish_i64(host.userdata, "map.player.y", y);
+    }
+}
+
+inline void PublishLiveMap(LiveMap& map, const EdenDsmodHostApi& host, MapClock::time_point now) {
     for (size_t i = 0; i < map.places.size(); ++i) {
         const bool visited = MapArrived(map, map.places[i]);
         char key[32];
         std::snprintf(key, sizeof(key), "map.arrived.%zu", i);
         host.publish_i64(host.userdata, key, visited);
     }
-    const bool valid = map.player_anchor < MapAnchors.size();
-    host.publish_i64(host.userdata, "map.player.valid", valid);
-    if (valid) {
-        const auto [x, y] = MapAnchors[map.player_anchor];
-        constexpr double scale = 926.0 / 655.0;
-        // Use the same crop as the art. Keep the entire pin inside the viewport.
-        const auto px = std::clamp(std::lround(13 + (x - 43) * scale), 48L, 1192L);
-        const auto py = std::clamp(std::lround(13 + (y - 17) * scale), 48L, 904L);
-        host.publish_i64(host.userdata, "map.player.x", px);
-        host.publish_i64(host.userdata, "map.player.y", py);
-    }
+    PublishMapPin(map, host, now);
 }
 } // namespace eevee
