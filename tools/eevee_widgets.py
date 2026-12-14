@@ -635,7 +635,7 @@ def bag_candy_result(actions, canvas_width, canvas_height):
          "src_bind": "bag_candy_icon", "src_hold": False, **show},
         label([220, 640, 547, 0], 8, "#F3F8EE", text_min_scale=2, bind_text="bag_candy_name"),
         label([807, 652, 190, 0], 5, "#C1DAC8", text="Evolved",
-              hide_bind="bag_candy_not_evolved"),
+              need_bind="bag_candy_evolved"),
         label([1106, 652, 137, 0], 5, "#F3F8EE", text_min_scale=2,
               align="center", bind_text="bag_candy_level"),
         {"type": "rect", "rect": [70, 738, 1100, 2], "bg": "#698A76",

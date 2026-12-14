@@ -1017,9 +1017,11 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     const auto& bag = state.bag;
     const auto publish = [&](const char* key, int64_t value) { host.publish_i64(host.userdata, key, value); };
     const auto& after = state.rare_candy_after;
+    const auto& before = state.rare_candy_before;
     publish("bag_candy_result", after.max_hp != 0);
+    publish("bag_candy_evolved", after.max_hp &&
+            (after.species != before.species || after.form != before.form));
     if (after.max_hp) {
-        const auto& before = state.rare_candy_before;
         const std::array values{after.max_hp, after.stats[0], after.stats[1], after.stats[2],
                                 after.stats[3], after.stats[4]};
         const std::array previous{before.max_hp, before.stats[0], before.stats[1], before.stats[2],
@@ -1032,7 +1034,6 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
         char text[24];
         std::snprintf(text, sizeof(text), "Lv. %u", after.level);
         label("bag_candy_level", text);
-        publish("bag_candy_not_evolved", after.species == before.species && after.form == before.form);
         for (size_t i = 0; i < values.size(); ++i) {
             char key[32];
             std::snprintf(key, sizeof(key), "bag_candy_stat_%zu", i);
