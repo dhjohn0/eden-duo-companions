@@ -15,6 +15,8 @@ TITLE = "0100187003A36000"
 # Each entry identifies its replaced ARM64 instruction and both neighboring
 # instructions where those bytes agree across supported versions.
 HOOKS = {
+    "eevee_catch_ball_resolved": (0x919E7C, 0x919D4C, "688e44f8010d40f9fd7b44a9", 0),
+    "eevee_catch_ball_accepted": (0x919570, 0x919440, "60b641b9217960b83f300071", 0),
     "eevee_trace_fade_clear": (0x11f0a0, 0x11f0a0, "f50f1df8f44f01a9fd7b02a9fd830091", 0),
     "eevee_trace_fade_black": (0x11f020, 0x11f020, "f657bda9f44f01a9fd7b02a9fd830091", 0),
     "eevee_trace_fade_color": (0x11f000, 0x11f000, "084c218be10302aa002940f9080040f9", 0),
@@ -78,6 +80,8 @@ RELOCATIONS = {
     "R_AARCH64_CALL26": "aarch64_branch26",
 }
 RESUME = {
+    "eevee_catch_ball_resolved_resume": "eevee_catch_ball_resolved",
+    "eevee_catch_ball_accepted_resume": "eevee_catch_ball_accepted",
     "eevee_trace_fade_clear_resume": "eevee_trace_fade_clear",
     "eevee_trace_fade_black_resume": "eevee_trace_fade_black",
     "eevee_trace_fade_color_resume": "eevee_trace_fade_color",

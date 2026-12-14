@@ -15,6 +15,8 @@ inline constexpr size_t CatchBagPocket = 4;
 inline constexpr size_t BattleBagPocket = 5;
 enum class BagView { Field, Battle, Catch };
 
+inline constexpr unsigned CatchSelectedBallMailbox = 3868;
+
 inline bool IsCatchBall(unsigned id) {
     return (id >= 1 && id <= 5) || id == 12;
 }

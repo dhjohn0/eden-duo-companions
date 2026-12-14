@@ -193,6 +193,7 @@ struct State {
     bool in_catch{};
     bool encounter_visible{};
     bool catch_ready{};
+    uint32_t catch_selected_ball{};
     bool catch_aiming{};
     bool catch_aim_page{};
     bool catch_enter_pending{};
@@ -789,34 +790,28 @@ bool BagTargetAvailable(const State& state, size_t slot) {
     return BagTargetAvailable(state, slot, state.bag.source);
 }
 
-bool BagItemDimmed(const State& state, const eevee::BagItem& item) {
-    if (!state.ready)
+bool BagUseAvailable(const State& state, const eevee::BagItem& item) {
+    if (!item.id)
         return false;
-    const auto& bag = state.bag;
-    const auto& effect = bag.party_items[item.id];
-    const bool needs_target = state.in_battle ? BattleItemTargetFor(state, item.id) != eevee::BattleItemTarget::None :
-        item.id == eevee::RareCandyId || eevee::IsEvolutionStone(item.id) || BagTmMove(bag, item.id) || bag.selected == eevee::CandyBagPocket ||
-        eevee::MoveItemFor(item.id) != eevee::MoveItem::None ||
-        effect.heal || effect.cures || effect.revive || effect.restore_all_pp;
-    if (!needs_target)
-        return false;
+    if (state.in_battle && BattleItemTargetFor(state, item.id) == eevee::BattleItemTarget::None)
+        return state.battle_switch_actor > 0 && state.battle_switch_actor <= 2 &&
+               (state.battle_party_status[state.battle_switch_actor - 1] >> 52);
+    if (!state.in_battle && eevee::FieldUseFor(item.id) != eevee::BagFieldUse::None)
+        return state.bag.selected == eevee::GeneralBagPocket;
     for (size_t i = 0; i < state.party.size(); ++i)
         if (BagTargetAvailable(state, i, item))
-            return false;
-    return true;
+            return true;
+    return false;
 }
 
 bool BagUseAvailable(const State& state) {
-    if (state.in_battle && BattleItemTargetFor(state, state.bag.source.id) == eevee::BattleItemTarget::None)
-        return state.bag.source.id && state.battle_switch_actor > 0 && state.battle_switch_actor <= 2 &&
-               (state.battle_party_status[state.battle_switch_actor - 1] >> 52);
-    if (!state.in_battle && eevee::FieldUseFor(state.bag.source.id) != eevee::BagFieldUse::None)
-        return state.bag.selected == eevee::GeneralBagPocket;
-    for (size_t i = 0; i < state.party.size(); ++i) {
-        if (BagTargetAvailable(state, i))
-            return true;
-    }
-    return false;
+    return BagUseAvailable(state, state.bag.source);
+}
+
+bool CatchBagActionAvailable(const State& state, const eevee::BagItem& item) {
+    return state.catch_ready && !state.commands.Pending() &&
+           (eevee::IsCatchBerry(item.id) ||
+            (eevee::IsCatchBall(item.id) && item.id != state.catch_selected_ball));
 }
 
 bool SwapBagItems(State& state, const EdenDsmodHostApi& host) {
@@ -1258,8 +1253,10 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             return false;
         if (name == "catch_bag_item") {
             const auto* item = slot < 0 ? nullptr : eevee::CatchBagRow(bag, static_cast<size_t>(slot));
-            if (!item)
+            if (!item || !CatchBagActionAvailable(state, *item)) {
+                bag.Close();
                 return false;
+            }
             bag.source = *item;
             bag.source_row = static_cast<size_t>(slot);
             bag.action = eevee::BagAction::Menu;
@@ -1268,7 +1265,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         const auto* item = eevee::CatchBagRow(bag, bag.source_row);
         const auto& mailbox = state.battle_mailbox;
         if (bag.action != eevee::BagAction::Menu || !item || item->id != bag.source.id ||
-            !mailbox.store_u32 || !mailbox.store_u32(mailbox.userdata, 3864, 0) ||
+            !CatchBagActionAvailable(state, *item) || !mailbox.store_u32 || !mailbox.store_u32(mailbox.userdata, 3864, 0) ||
             !mailbox.store_u32(mailbox.userdata, 3852, item->id) ||
             !state.commands.Submit(mailbox, eevee::CommandKind::CatchItem, state.catch_tick, 0))
             return false;
@@ -1792,6 +1789,9 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             state.field_return_page = field == field_pages.end() ? 5 : 5 + static_cast<int>(field - field_pages.begin());
         }
     }
+    state.catch_selected_ball = 0;
+    if (in_catch && mailbox.load_u32)
+        mailbox.load_u32(mailbox.userdata, eevee::CatchSelectedBallMailbox, &state.catch_selected_ball);
     uint32_t catch_tick{}, catch_ready{};
     const bool catch_attached = in_catch &&
         mailbox.load_u32(mailbox.userdata, 3840, &catch_tick) &&
@@ -2816,18 +2816,18 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             if (swapped)
                 state.toasts.Push("Swapped items.");
         }
-        eevee::PublishLiveBag(bag, *host, eevee::BagView::Field, [&](const auto& item) { return BagItemDimmed(state, item); });
+        eevee::PublishLiveBag(bag, *host, eevee::BagView::Field, [&](const auto& item) { return !BagUseAvailable(state, item); });
         PublishBagActions(state, *host);
     } else if (battle_bag_open && state.in_battle) {
-        eevee::PublishLiveBag(bag, *host, eevee::BagView::Battle, [&](const auto& item) { return BagItemDimmed(state, item); });
+        eevee::PublishLiveBag(bag, *host, eevee::BagView::Battle, [&](const auto& item) { return !BagUseAvailable(state, item); });
         PublishBagActions(state, *host);
     } else if (catch_bag_open && state.in_catch) {
-        eevee::PublishLiveBag(bag, *host, eevee::BagView::Catch, [&](const auto&) {
-            return !state.catch_ready || state.commands.Pending();
+        eevee::PublishLiveBag(bag, *host, eevee::BagView::Catch, [&](const auto& item) {
+            return !CatchBagActionAvailable(state, item);
         });
         const auto* item = eevee::CatchBagRow(bag, bag.source_row);
         const bool menu = item && item->id == bag.source.id && bag.action == eevee::BagAction::Menu &&
-                          state.catch_ready && !state.commands.Pending();
+                          CatchBagActionAvailable(state, *item);
         const bool ball = menu && eevee::IsCatchBall(item->id);
         const bool berry = menu && eevee::IsCatchBerry(item->id);
         for (const auto* key : {"bag_menu_catch_switch_open", "bag_menu_catch_switch_anchor_0"})

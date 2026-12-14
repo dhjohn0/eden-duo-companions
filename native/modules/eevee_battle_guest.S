@@ -683,6 +683,9 @@ scene_hook eevee_battle_enter, 1
     str xzr, [x9, #3872]
     str xzr, [x9, #3880]
     str xzr, [x9, #3896]
+    .if !\active
+    str wzr, [x9, #3868]
+    .endif
 1:
     ldp x9, x10, [sp], #16
     str x19, [sp, #-0x20]!
@@ -852,6 +855,13 @@ eevee_catch_bag:
     ldrb w11, [x0, #0x1a0]
     cbnz w11, .Lcatch_bag_resume
     ldr w11, [x9, #3852]
+    cmp w11, #12
+    b.hi .Lcatch_validate_stock
+    add x12, x0, #0x68
+    ldr w12, [x12, w1, uxtw #2]
+    cmp w11, w12
+    b.eq .Lcatch_bag_cancel
+.Lcatch_validate_stock:
     stp x19, x30, [sp, #-48]!
     stp x10, x11, [sp, #16]
     str w1, [sp, #32]
@@ -884,6 +894,32 @@ eevee_catch_bag:
 .Lcatch_bag_resume:
     sub sp, sp, #0x90
     b eevee_catch_bag_resume
+
+// The native resolver has applied its inventory fallback, if needed.
+.global eevee_catch_ball_resolved
+eevee_catch_ball_resolved:
+    cbnz w20, 1f
+    adrp x8, eevee_mailbox
+    add x8, x8, :lo12:eevee_mailbox
+    ldr w9, [x23]
+    str w9, [x8, #3868]
+1:
+    ldr x8, [x19, #0x48]!
+    b eevee_catch_ball_resolved_resume
+
+// Both the companion and native Bag close through this result handler.
+.global eevee_catch_ball_accepted
+eevee_catch_ball_accepted:
+    ldr w0, [x19, #0x1b4]
+    cbnz w0, 1f
+    ldr w8, [x19, #0x68]
+    cmp w8, #12
+    b.hi 1f
+    adrp x10, eevee_mailbox
+    add x10, x10, :lo12:eevee_mailbox
+    str w8, [x10, #3868]
+1:
+    b eevee_catch_ball_accepted_resume
 
 .global eevee_catch_bag_tick
 eevee_catch_bag_tick:
