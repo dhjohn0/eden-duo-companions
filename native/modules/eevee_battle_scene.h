@@ -161,7 +161,7 @@ inline acnh::Image BattleTexture(const EdenDsmodHostApi &host,
           dst[c] = uint8_t((sums[c] / 16 * 3 + 48) / 4);
         dst[3] = 255;
       }
-    for (int pass = 0; pass < 4; ++pass) {
+    for (int pass = 0; pass < 2; ++pass) {
       const auto old = out.rgba;
       for (int y = 0; y < out.h; ++y)
         for (int x = 0; x < out.w; ++x)

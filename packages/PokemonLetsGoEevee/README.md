@@ -2,7 +2,7 @@
 
 The companion has six field tabs. Entering a battle replaces them with Main Menu, Fight, Pokémon, and Item. When the battle ends, the companion returns to the field tabs.
 
-The tab bar uses a softened ground texture from the matching battle scene when the current surface can be identified. If the surface is unavailable or ambiguous, it uses a muted environmental gradient.
+The tab bar uses a softened ground texture from the matching battle scene when the current surface can be identified. If the surface is unavailable, it uses a muted environmental gradient.
 
 - **Party** shows your active field party in order, including names, levels, and current and maximum HP. Species icons load from the running game’s RomFS, and the HP bar tracks current HP. It refreshes during play without requiring a save. To reorder two members, tap a card, choose Swap Pokémon, and tap the destination. If the native field Party menu is open, its cards update in place. To reorder moves, open Details, tap a move, choose Swap Move, and tap the other move. An open field summary for that Pokémon updates in place. Battles may update a separate copy of the team until you return to the field.
 - **Box** shows how to open Pokémon storage.

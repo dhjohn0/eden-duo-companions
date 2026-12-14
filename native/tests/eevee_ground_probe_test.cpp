@@ -74,7 +74,11 @@ int main(int argc, char **argv) {
   f.mem[actor2 + 0x2e0] = grass->ground;
   f.mem[actor2 + 0xb20] = 0;
   probe.Sample(h, player, eevee::MapClock::now() + std::chrono::seconds(3));
-  if (probe.selected_background != 0)
+  if (probe.selected_background != m->background)
     return 7;
-  puts("Ground probe: real table, actor lookup and ambiguity handling passed");
+  f.mem[actor + 0x2e0] = grass->ground;
+  probe.Sample(h, player, eevee::MapClock::now() + std::chrono::seconds(6));
+  if (probe.selected_background != grass->background)
+    return 8;
+  puts("Ground probe: real table, actor priority handling passed");
 }
