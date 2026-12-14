@@ -568,7 +568,7 @@ def bag_target_selector(actions, canvas_width, canvas_height, *, battle=False):
          "need_bind": "bag_new_move_present", "anim": move_anim},
         *pokemon_selector(
             canvas_width, canvas_height, visible="bag_choose_target", close="bag_close",
-            title="Choose a Pokémon", subtitle="bag_action_item",
+            title="Choose a Pokémon", subtitle="bag_action_item", candy_costs=not battle,
             cards={"id": "bag_pokemon_{i}", "on_tap": "bag_target_{i}",
                    "enabled_bind": "bag_target_{i}", "disabled_bind": "bag_target_disabled_{i}",
                    "hide_bind": "bag_target_sheet_hidden"}),
@@ -599,9 +599,20 @@ def slide_up_sheet(canvas_width, canvas_height, *, visible, close, top):
 
 
 def pokemon_selector(canvas_width, canvas_height, *, visible, close, title, cards,
-                     subtitle=None, left=32):
+                     subtitle=None, left=32, candy_costs=False):
     top = 654
     show, frame = slide_up_sheet(canvas_width, canvas_height, visible=visible, close=close, top=top)
+    costs = []
+    if candy_costs:
+        repeat = {"repeat": 6, "repeat_dx": 198, "need_bind": "bag_candy_cost_visible_{i}",
+                  "anim": show["anim"]}
+        costs = [
+            {"type": "button", "rect": [left + 18, top + 367, 148, 39], "pill": True,
+             "border": 0, "bg": "#425F50", "color": "#425F50", **repeat},
+            {"type": "label", "rect": [left + 92, top + 375, 137, 0], "align": "center",
+             "text_scale": 3, "color": TAB_TEXT, "wrap_width": 137, "max_lines": 1,
+             "fit_text": True, "text_min_scale": 2, "bind_text": "bag_candy_cost_{i}", **repeat},
+        ]
     return [
         *frame,
         {"type": "label", "rect": [35, top + 24, 485, 0], "text_scale": 5, "color": TAB_TEXT,
@@ -612,6 +623,7 @@ def pokemon_selector(canvas_width, canvas_height, *, visible, close, title, card
           if subtitle else []),
         *pokemon_cards({**cards, "origin": [left, top + 85], "layout": "vertical",
                         "anim": show["anim"]}),
+        *costs,
     ]
 
 
@@ -628,7 +640,7 @@ def bag_candy_result(actions, canvas_width, canvas_height):
 
     widgets = [
         *frame,
-        label([38, 538, 560, 0], 5, text="Rare Candy"),
+        label([38, 538, 1040, 0], 5, bind_text="bag_candy_item"),
         {"type": "image", "rect": [38, 602, 1164, 442],
          "src": "module:eevee-details:panel-candy-result", "tint": "#355848", **show},
         {"type": "image", "rect": [67, 610, 130, 130],

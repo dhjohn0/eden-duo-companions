@@ -182,8 +182,9 @@ struct State {
     uint32_t bag_field_tick{}, evolution_item_tick{};
     Clock::time_point evolution_item_last_tick{};
     bool evolution_item_active{};
-    Member rare_candy_before{};
-    Member rare_candy_after{};
+    Member candy_before{};
+    Member candy_after{};
+    unsigned candy_result_item{};
     unsigned evolution_move{};
     uint32_t evolution_trace{}, fade_trace_next{};
     Clock::time_point bag_field_last_tick{};
@@ -651,6 +652,12 @@ eevee::BattleItemTarget BattleItemTargetFor(const State& state, unsigned id) {
     return eevee::BattleItemTargetFor(state.bag.battle_selected, id, state.battle_double_format);
 }
 
+unsigned BagCandyCost(const eevee::LiveBag& bag, const eevee::BagItem& item, const Member& member) {
+    if (item.id == eevee::RareCandyId)
+        return member.level > 0 && member.level < 100 ? 1 : 0;
+    return eevee::CandyCost(bag.candy_table, item.id, member.species, member.level, member.awakening);
+}
+
 bool BagTargetAvailable(const State& state, size_t slot, const eevee::BagItem& item) {
     if (!state.ready || !item.id)
         return false;
@@ -676,7 +683,7 @@ bool BagTargetAvailable(const State& state, size_t slot, const eevee::BagItem& i
                eevee::CanLearnTm(state.detail_text.personal, pokemon.species, pokemon.form, item.id - 328);
     }
     if (!state.in_battle && item.id == eevee::RareCandyId)
-        return pokemon.level > 0 && pokemon.level < 100;
+        return BagCandyCost(bag, item, pokemon) != 0;
     if (!state.in_battle && eevee::IsEvolutionStone(item.id))
         return eevee::CanUseEvolutionStone(item.id, pokemon.species, pokemon.form);
     const auto move_item = eevee::MoveItemFor(item.id);
@@ -689,8 +696,7 @@ bool BagTargetAvailable(const State& state, size_t slot, const eevee::BagItem& i
         return false;
     }
     if (!state.in_battle && bag.selected == eevee::CandyBagPocket) {
-        const auto cost = eevee::CandyCost(bag.candy_table, item.id, pokemon.species,
-                                           pokemon.level, pokemon.awakening);
+        const auto cost = BagCandyCost(bag, item, pokemon);
         return cost && cost <= item.count;
     }
     const auto& effect = bag.party_items[item.id];
@@ -827,7 +833,7 @@ bool CanBattleSwitch(const State& state, const Member& member) {
 bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
     auto& bag = state.bag;
     if (name == "bag_candy_result_close") {
-        state.rare_candy_after = {};
+        state.candy_after = {};
         return true;
     }
     if (state.evolution_item_active) {
@@ -1013,11 +1019,22 @@ void PublishPartyCard(const State& state, const EdenDsmodHostApi& host, const Me
     host.publish_i64(host.userdata, field("max_hp"), member.max_hp);
 }
 
+void CaptureCandyResult(State& state) {
+    const auto& before = state.candy_before;
+    const auto after = std::ranges::find_if(state.party, [&](const Member& member) {
+        return member.address == before.address && member.record_seed == before.record_seed;
+    });
+    if (state.ready && before.address && after != state.party.end()) {
+        state.candy_after = *after;
+        state.bag.notice = nullptr;
+    }
+}
+
 void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     const auto& bag = state.bag;
     const auto publish = [&](const char* key, int64_t value) { host.publish_i64(host.userdata, key, value); };
-    const auto& after = state.rare_candy_after;
-    const auto& before = state.rare_candy_before;
+    const auto& after = state.candy_after;
+    const auto& before = state.candy_before;
     publish("bag_candy_result", after.max_hp != 0);
     publish("bag_candy_evolved", after.max_hp &&
             (after.species != before.species || after.form != before.form));
@@ -1029,6 +1046,7 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
         const auto label = [&](const char* key, const char* value) {
             host.publish_text(host.userdata, key, value);
         };
+        label("bag_candy_item", eevee::NameAt(bag.names, state.candy_result_item, "Candy"));
         label("bag_candy_icon", after.icon.data());
         label("bag_candy_name", after.name.data());
         char text[24];
@@ -1074,14 +1092,28 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
         }
     }
     const bool can_use = BagUseAvailable(state);
+    const bool choosing_candy = use && bag.target < 0 && !state.candy_after.max_hp &&
+        !state.in_battle && bag.selected == eevee::CandyBagPocket;
     for (size_t i = 0; i < state.party.size(); ++i) {
         const auto slot = state.battle_party_order[i];
+        const auto& member = state.party[slot];
         const bool eligible = use && BagTargetAvailable(state, slot);
         char key[32];
         std::snprintf(key, sizeof(key), "bag_target_%zu", i);
         publish(key, eligible);
         std::snprintf(key, sizeof(key), "bag_target_disabled_%zu", i);
-        publish(key, use && state.party[slot].address && !eligible);
+        publish(key, use && member.address && !eligible);
+        const bool show_cost = choosing_candy && member.address;
+        std::snprintf(key, sizeof(key), "bag_candy_cost_visible_%zu", i);
+        publish(key, show_cost);
+        if (show_cost) {
+            const auto cost = BagCandyCost(bag, bag.source, member);
+            char value[32];
+            std::snprintf(key, sizeof(key), "bag_candy_cost_%zu", i);
+            if (cost)
+                std::snprintf(value, sizeof(value), "%u needed", cost);
+            host.publish_text(host.userdata, key, cost ? value : "Unavailable");
+        }
     }
     const bool can_swap = !state.in_battle && state.writer.write_batch && bag.pockets[bag.selected].size() > 1;
     const auto popup = [&](const char* variant, bool visible) {
@@ -1100,7 +1132,7 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
         const int64_t half_height = can_use && can_swap ? 102 : 53;
         publish("bag_menu_y", std::clamp<int64_t>(center - half_height, 65, 900 - 2 * half_height));
     }
-    const bool choose_target = use && !choose_move && !state.evolution_item_active &&
+    const bool choose_target = use && !choose_move && !state.evolution_item_active && !after.max_hp &&
         !(bag.target >= 0 && (bag.source.id == eevee::RareCandyId || eevee::IsEvolutionStone(bag.source.id)));
     const bool active_only = choose_target && state.in_battle &&
         BattleItemTargetFor(state, bag.source.id) == eevee::BattleItemTarget::Active;
@@ -2553,17 +2585,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                     results[std::min<size_t>(outcome, std::size(results) - 1)];
                 host->log(host->userdata, outcome == 0 || outcome == 4 ? EDEN_DSMOD_LOG_WARNING :
                     EDEN_DSMOD_LOG_INFO, bag.notice);
-                const auto& before = state.rare_candy_before;
-                if (candy && state.ready && outcome >= 1 && outcome <= 3) {
-                    const auto after = std::ranges::find_if(state.party, [&](const Member& member) {
-                        return member.address == before.address &&
-                               member.record_seed == before.record_seed && member.level > before.level;
-                    });
-                    if (after != state.party.end()) {
-                        state.rare_candy_after = *after;
-                        bag.notice = nullptr;
-                    }
-                }
+                if (candy && outcome >= 1 && outcome <= 3)
+                    CaptureCandyResult(state);
             }
         }
     } else if (state.commands.Pending(use_item)) {
@@ -2608,7 +2631,10 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                 if (applied && !field_item)
                     mailbox.load_u32(mailbox.userdata, eevee::ItemSpentMailbox, &spent);
                 const bool learned = applied && BagTmMove(bag);
+                const bool fed_candy = applied && spent && bag.selected == eevee::CandyBagPocket;
                 FinishBagAction(state, *host, applied, spent);
+                if (fed_candy)
+                    CaptureCandyResult(state);
                 if (learned)
                     bag.notice = "The Pok\xC3\xA9mon learned the move.";
                 if (field_item) {
@@ -2682,8 +2708,10 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                                           "The game is not ready to use this item. Try again.";
         } else {
             state.bag_consumer = route;
-            if (bag.source.id == eevee::RareCandyId)
-                state.rare_candy_before = state.party[bag.target];
+            if (bag.target >= 0 && bag.selected == eevee::CandyBagPocket) {
+                state.candy_before = state.party[bag.target];
+                state.candy_result_item = bag.source.id;
+            }
         }
     }
     const bool battle_scene_active = PublishBattleControls(state, *host, now);
