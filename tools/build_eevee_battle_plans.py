@@ -141,6 +141,7 @@ RESUME = {
 
 
 ITEM_TARGETS = {
+    "eevee_native_field_fade": ((0x11EE50, 0x11EE50), "ffc301d1f91300f9f85f03a9f65704a9f44f05a9fd7b06a9"),
     "eevee_native_item_effect": ((0x71CDF0, 0x71CCC0), "e80300aa098141393f05007161020054"),
     "eevee_native_evolution_context": ((0xB0C510, 0xB0C450), "f657bda9f44f01a9fd7b02a9fd830091334c40f9"),
     "eevee_native_item_evolution": ((0x728370, 0x728240), "f85fbca9f65701a9f44f02a9fd7b03a9fdc30091"),
@@ -262,6 +263,8 @@ def make_plan(main, code, symbols, externals):
             target, addend = "main", (0xACA930, 0xACA870)[variant]
             if text[addend:addend + 24] != bytes.fromhex("f50f1df8f44f01a9fd7b02a9fd830091f403012af30300aa"):
                 raise ValueError(f"{build}: unexpected native move handler")
+        elif symbol == "eevee_field_fade_manager_page":
+            target, addend = "main", 0x15FA000
         elif symbol == "eevee_evolution_inner_table":
             target, addend = "main", 0xF86000
         elif symbol == "eevee_field_evolution_handled":

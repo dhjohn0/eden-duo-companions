@@ -1555,6 +1555,33 @@ eevee_escape_transfer_result:
 .Levolution_scene_spend_failed:
     mov w0, #4
 .Levolution_scene_cleanup:
+    // The normal caller fades back in after leaving its scene. Use the
+    // native field fade with the same black-to-transparent transition as
+    // the game's return from battle, now that the field is ticking again.
+    mov w28, w0
+    adrp x8, eevee_field_fade_manager_page
+    ldr x8, [x8, #0xcf8]
+    cbz x8, .Levolution_release_request
+    ldr x0, [x8]
+    cbz x0, .Levolution_release_request
+    ldr x8, [x0, #0x50]
+    cbz x8, .Levolution_release_request
+    sub sp, sp, #32
+    stp xzr, xzr, [sp]
+    stp xzr, xzr, [sp, #16]
+    mov w8, #0x437f0000
+    str w8, [sp, #28]
+    mov w1, wzr
+    mov w2, #1
+    mov x3, sp
+    add x4, sp, #16
+    mov w5, #30
+    mov w6, wzr
+    mov w7, wzr
+    bl eevee_native_field_fade
+    add sp, sp, #32
+.Levolution_release_request:
+    mov w0, w28
     bl .Lfinish_evolution_item
 .Levolution_item_allow_field:
     mov w0, wzr
@@ -1603,9 +1630,8 @@ eevee_evolution_inner_phase:
     adrp x9, eevee_evolution_inner_table
     b eevee_evolution_inner_phase_resume
 
-// Status 2 starts a second native scene. Its Bag transition keeps the
-// display black for the parent menu to reopen. Direct items use the same
-// transition mode as the native scene's immediate return to the field.
+// Status 2 starts a second native scene. Mark when it requests its
+// transition so the field tick can start the separate fade-in afterward.
 .global eevee_evolution_field_return
 eevee_evolution_field_return:
     mov w1, #2
@@ -1621,7 +1647,6 @@ eevee_evolution_field_return:
     b.ne .Levolution_return_native
     mov w9, #1
     str w9, [x8, #88]
-    mov w1, wzr
 .Levolution_return_native:
     b eevee_evolution_return_resume
 
