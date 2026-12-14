@@ -2657,7 +2657,11 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     if (state.follower_request >= 0) {
         const bool returning = state.follower_expected == state.follower_request;
         if (ChangeLiveFollower(state, *host)) {
-            state.toasts.Push(returning ? "Follower returned to its ball." : "Follower selected.");
+            const auto& member = state.party[state.follower_request];
+            const char* possessive = member.gender == 0 ? "his" : member.gender == 1 ? "her" : "their";
+            state.toasts.Push(std::string(member.name.data()) +
+                              (returning ? " returned to " : " came out of ") +
+                              possessive + " ball.");
         } else {
             state.toasts.Push("Could not change the follower. Try another party member.");
         }
