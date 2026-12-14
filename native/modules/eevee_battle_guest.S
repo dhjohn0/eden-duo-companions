@@ -1319,6 +1319,7 @@ eevee_escape_transfer_result:
     str wzr, [x25, #LevelMove]
     str wzr, [x25, #LevelMoveChoice]
     stp wzr, wzr, [x25, #80]
+    str wzr, [x25, #88]
     str w21, [x25, #EvolutionItemId]
     cmp w21, #50
     b.eq .Luse_level_up_candy
@@ -1524,11 +1525,15 @@ eevee_escape_transfer_result:
     b .Levolution_item_block_field
 
 .Levolution_scene_result:
-    // The scene writes its terminal status (2 through 5) before detaching.
-    // Spend a stone only if the live Pokémon reached the selected species.
+    // Status 2 is an intermediate return scene. Keep its argument until
+    // the field is running again and the return scene has sent its fade.
     ldr w8, [x25, #EvolutionSceneStatus]
     cmp w8, #2
     b.lo .Levolution_item_allow_field
+    b.hi .Levolution_item_verify_species
+    ldr w8, [x25, #88]
+    cbz w8, .Levolution_item_allow_field
+.Levolution_item_verify_species:
     mov x0, x20
     bl eevee_native_species
     ldr w8, [x25, #EvolutionSpecies]
@@ -1598,11 +1603,12 @@ eevee_evolution_inner_phase:
     adrp x9, eevee_evolution_inner_table
     b eevee_evolution_inner_phase_resume
 
-// The native return waits for a field transfer when its caller owns one.
-// Direct item use leaves the current map loaded, so take the native
-// immediate teardown once the evolution scene reaches its return phase.
+// Status 2 starts a second native scene. Its Bag transition keeps the
+// display black for the parent menu to reopen. Direct items use the same
+// transition mode as the native scene's immediate return to the field.
 .global eevee_evolution_field_return
 eevee_evolution_field_return:
+    mov w1, #2
     cbz x20, .Levolution_return_native
     adrp x8, eevee_mailbox
     add x8, x8, :lo12:eevee_mailbox
@@ -1613,14 +1619,10 @@ eevee_evolution_field_return:
     ldr x9, [x20, #0x78]
     cmp x9, x8
     b.ne .Levolution_return_native
-    sub x8, x8, #1, lsl #12
-    ldr x22, [x8, #400]
-    ldr x22, [x22]
-    ldr x8, [x22]
-    ldr x20, [x8, #0x98]
-    b eevee_evolution_return_teardown
+    mov w9, #1
+    str w9, [x8, #88]
+    mov w1, wzr
 .Levolution_return_native:
-    adrp x22, eevee_evolution_context_page
     b eevee_evolution_return_resume
 
 .Lapply_field_item:
