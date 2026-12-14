@@ -230,7 +230,6 @@ struct State {
         uint32_t direct_tick{};
         Clock::time_point expires{};
     } battle_choice;
-    std::string_view battle_move_notice;
     DoubleBattleDraft double_draft;
     std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
@@ -1423,7 +1422,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         }
         state.battle_switch = {static_cast<int>(member - state.party.data()), member->address,
                                member->record_seed, state.battle_switch_actor, 0, Clock::now() + std::chrono::seconds(3)};
-        state.toasts.Push("Sending switch choice");
         return true;
     }
     if (name == "party_swap_pokemon" && !state.in_battle && state.popup == Popup::Menu) {
@@ -1899,9 +1897,10 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     uint8_t forced_slot{};
     const auto forced_result = state.commands.Poll(mailbox, eevee::CommandKind::ForcedSwitch,
         forced_tick, in_battle && now < state.battle_forced_expires, forced_slot);
-    if (forced_result == eevee::CommandResult::Accepted)
+    if (forced_result == eevee::CommandResult::Accepted) {
+        state.toasts.Push("Pok\u00e9mon switched");
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Pokemon: submitted forced replacement");
-    if (forced_result == eevee::CommandResult::Expired) {
+    } else if (forced_result == eevee::CommandResult::Expired) {
         mailbox.store_u64(mailbox.userdata, 4064, 0);
         state.toasts.Push("Use the game picker to choose a replacement.");
     }
@@ -2050,6 +2049,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const bool switched = switch_result == eevee::CommandResult::Accepted;
     if (switched) {
         switch_choice = {};
+        state.toasts.Push("Pok\u00e9mon switched");
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO,
                  "Eevee Pokemon: submitted switch without opening the menu");
     } else if (switch_choice.slot >= 0) {
@@ -2097,8 +2097,9 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     uint32_t completed_target{};
     const bool draft_finished = draft.token &&
         mailbox.load_u32(mailbox.userdata, 4080, &completed_target) && completed_target == draft.token;
-    if (draft.token && (draft_finished || target_ready || !in_battle || now >= draft.expires ||
-                        direct_result == eevee::CommandResult::Expired)) {
+    const bool draft_expired = draft.token && !draft_finished && !target_ready && in_battle &&
+        (now >= draft.expires || direct_result == eevee::CommandResult::Expired);
+    if (draft.token && (draft_finished || target_ready || !in_battle || draft_expired)) {
         if (mailbox.store_u32)
             mailbox.store_u32(mailbox.userdata, 4072, 0);
         draft = {};
@@ -2117,11 +2118,13 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.battle_move_target_seen = true;
     const bool target_closed = state.battle_move_target_seen && !target_ready &&
                                now - state.battle_target_sampled >= MessageFreshness;
-    const bool move_finished = !target_ready && (
-        (target_closed && (command_ready || fresh_skill)) ||
-        (!state.battle_move_target_seen && state.battle_move_target_deadline != Clock::time_point{} &&
-         now >= state.battle_move_target_deadline));
-    if (move_finished || target_result == eevee::CommandResult::Accepted) {
+    const bool move_without_target = !target_ready && !state.battle_move_target_seen &&
+        state.battle_move_target_deadline != Clock::time_point{} && now >= state.battle_move_target_deadline;
+    const bool target_accepted = target_result == eevee::CommandResult::Accepted;
+    const bool move_finished = move_without_target || (target_closed && (command_ready || fresh_skill));
+    if (draft_finished || target_accepted || move_without_target)
+        state.toasts.Push("Move chosen");
+    if (move_finished || target_accepted) {
         state.battle_move_target_deadline = {};
         state.battle_move_target_seen = false;
     }
@@ -2141,7 +2144,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.battle_forced_return = false;
         destination = 1;
     }
-    else if (draft_finished || (!draft.token && target_result == eevee::CommandResult::Accepted))
+    else if (draft_finished || (!draft.token && target_accepted))
         destination = 1;
     else if (in_battle && (!on_battle_page || (move_finished && on_fight && !fresh_skill) || switched))
         destination = 1;
@@ -2159,6 +2162,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             bag.Close();
             if (result == eevee::CommandResult::Accepted) {
                 destination = 1;
+                state.toasts.Push("Item used");
                 host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Bag: submitted native battle item");
             } else {
                 state.toasts.Push("The game could not use that item this turn.");
@@ -2258,23 +2262,13 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             }
         }
     }
-    const char* move_notice = "";
-    if (on_fight && in_battle) {
-        if (choice_failed)
-            state.toasts.Push("Move choice unavailable. Try again.");
-        if (draft.token)
-            move_notice = "Submitting move and target";
-        else if (choosing_target)
-            move_notice = "Move selected";
-        else if (choice.slot >= 0)
-            move_notice = "Sending move choice";
-        if (*move_notice && state.battle_move_notice != move_notice)
-            state.toasts.Push(move_notice);
-        if (!*move_notice)
-            host.publish_text(host.userdata, "battle_fight_prompt",
-                              count ? "Choose a move" : "Waiting for live battle moves");
-    }
-    state.battle_move_notice = move_notice;
+    if (choice_failed || draft_expired)
+        state.toasts.Push("Couldn't choose that move. Try again.");
+    else if (in_battle && target_result == eevee::CommandResult::Expired)
+        state.toasts.Push("Couldn't choose that target. Try again.");
+    if (on_fight && in_battle && !draft.token && !choosing_target && choice.slot < 0)
+        host.publish_text(host.userdata, "battle_fight_prompt",
+                          count ? "Choose a move" : "Waiting for live battle moves");
     state.battle_skill_usable = 0;
     for (unsigned slot = 0; slot < moves.size(); ++slot) {
         const uint64_t row = slot < count ? moves[slot] : 0;
