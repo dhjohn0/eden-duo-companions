@@ -583,6 +583,7 @@ def bag_item_details(actions):
          "max_lines": 7, "wrap_width": 670, **visible},
     ]
     widgets.extend(move_details({"rect": [86, 116, 1068, 582], "bind": "bag_detail_move", "show_header": True, "show_empty": False}))
+    widgets.append({"type": "image", "rect": [1000, 530, 112, 112], "src_bind": "bag_detail_icon", "src_hold": False, "need_bind": "bag_detail_tm"})
     actions["bag_detail_apply"] = {"kind": "module", "action": "bag_detail_apply",
                                    "enabled_bind": "bag_detail_use"}
     widgets.extend([
