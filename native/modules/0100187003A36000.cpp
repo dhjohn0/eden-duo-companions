@@ -95,7 +95,7 @@ public:
             host.publish_i64(host.userdata, key, level);
             std::snprintf(key, sizeof(key), "toast_%u_y", i);
             host.publish_i64(host.userdata, key, static_cast<int64_t>(toast.y + 0.5f));
-            std::snprintf(prefix, sizeof(prefix), "{c:#%02XFFF4E5}", static_cast<unsigned>((level * 255) / fade_levels));
+            std::snprintf(prefix, sizeof(prefix), "{c:#%02X25282D}", static_cast<unsigned>((level * 255) / fade_levels));
             const auto text = std::string(prefix) + toast.message + "{/c}";
             std::snprintf(key, sizeof(key), "toast_%u_text", i);
             host.publish_text(host.userdata, key, text.c_str());
@@ -2856,9 +2856,23 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
-        if (source == "module:eevee-toast:panel" || source == "module:eevee-toast:dot") {
-            const auto image = source.ends_with(":dot") ? eevee::RoundedDetailsMask(10, 10, 5.0f)
-                                                        : eevee::RoundedDetailsMask(1176, 76, 20.0f);
+        if (source == "module:eevee-toast:panel") {
+            constexpr int width = 1176, height = 76, border = 2;
+            constexpr uint8_t outline = 124;
+            auto image = eevee::RoundedDetailsMask(width, height, 20.0f);
+            const auto fill = eevee::RoundedDetailsMask(width - 2 * border, height - 2 * border,
+                                                        20.0f - border);
+            for (int y = 0; y < height; ++y) {
+                const int shade = y < height / 2 ? 255 : 233;
+                for (int x = 0; x < width; ++x) {
+                    auto* pixel = image.At(x, y);
+                    const int coverage = x >= border && x < width - border &&
+                                         y >= border && y < height - border
+                                             ? fill.At(x - border, y - border)[3] : 0;
+                    const auto value = static_cast<uint8_t>(outline + (shade - outline) * coverage / 255);
+                    pixel[0] = pixel[1] = pixel[2] = value;
+                }
+            }
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }

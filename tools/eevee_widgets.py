@@ -682,9 +682,8 @@ def battle_target_selector(actions, canvas_width, canvas_height):
 
 def toast_widgets(width):
     widgets = []
-    text_width = width - 132
-    panel_tints = [f"#{round(246 * level / 32):02X}263B34" for level in range(33)]
-    accent_tints = [f"#{round(255 * level / 32):02X}D9B776" for level in range(33)]
+    text_width = width - 112
+    panel_tints = [f"#{round(255 * level / 32):02X}FFFFFF" for level in range(33)]
     for slot in range(6):
         alpha = f"toast_{slot}_alpha"
         placement = {"need_bind": alpha, "y_bind": f"toast_{slot}_y"}
@@ -692,10 +691,7 @@ def toast_widgets(width):
             {"type": "image", "rect": [32, 24, width - 64, 76],
              "src": "module:eevee-toast:panel", "tint_bind": alpha,
              "tint_colors": panel_tints, **placement},
-            {"type": "image", "rect": [51, 57, 10, 10],
-             "src": "module:eevee-toast:dot", "tint_bind": alpha,
-             "tint_colors": accent_tints, **placement},
-            {"type": "label", "rect": [80, 24, text_width, 0],
+            {"type": "label", "rect": [56, 24, text_width, 0],
              "bind_text": f"toast_{slot}_text", "color_markup": True,
              "text_scale": 5, "text_center_h": 76, "wrap_width": text_width,
              "max_lines": 2, **placement},
