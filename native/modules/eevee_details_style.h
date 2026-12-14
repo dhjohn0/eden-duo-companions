@@ -367,7 +367,7 @@ inline acnh::Image InfoBoxImage(std::string_view source) {
     if (source == "item")
         return InfoBox(12, 1068, 582, 114).Render();
     if (source == "map")
-        return InfoBox(0, 580, 932, 114).Render();
+        return InfoBox(0, 580, 912, 114).Render();
     return {};
 }
 

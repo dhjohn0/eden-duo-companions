@@ -73,6 +73,7 @@ struct MapPlace {
     size_t arrival_flag{};
     std::string label, picture;
     uint16_t guide{};
+    uint32_t kind{};
 };
 
 struct LiveMap {
@@ -179,7 +180,7 @@ inline bool LoadLiveMap(LiveMap& map, const EdenDsmodHostApi& host) {
         place = {MapZoneHash(name(4)), MapZoneHash(name(20)),
                  ReadLittleEndian<uint16_t>(record, 52), ReadLittleEndian<uint16_t>(record, 54),
                  map.arrivals.size() * 8, std::string(name(36)), {},
-                 ReadLittleEndian<uint16_t>(record, 60)};
+                 ReadLittleEndian<uint16_t>(record, 60), ReadLittleEndian<uint32_t>(record, 0)};
         if (i < 36) {
             place.picture = place.label;
             for (auto& c : place.picture) {
@@ -279,6 +280,11 @@ inline std::string FindMapText(const std::vector<sw_text::TblEntry>& keys,
     return found != keys.end() && index < values.size() ? values[index] : std::string{};
 }
 
+inline bool MapArrived(const LiveMap& map, const MapPlace& place) {
+    const auto index = place.arrival_flag;
+    return map.discovery_valid && (map.arrivals[index / 8] & (1 << (index % 8)));
+}
+
 inline void PublishMapInfo(LiveMap& map, const EdenDsmodHostApi& host) {
     host.publish_i64(host.userdata, "map.info.open", map.info_place >= 0);
     if (map.info_place < 0)
@@ -309,7 +315,12 @@ inline void PublishMapInfo(LiveMap& map, const EdenDsmodHostApi& host) {
         description.replace(pos, 2, " ");
     const auto icon = "romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#" +
                       place.picture + "^q";
-    host.publish_i64(host.userdata, "map.info.x", map.info_on_left ? 0 : 640);
+    // The Town Map window uses badge 01 for routes, 02 for towns, and 03 for dungeons.
+    const char* badge_type = place.kind == 0 ? "02" : place.kind == 1 ? "01" : "03";
+    const auto badge = std::string("romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#town_map_win_icon_") +
+                       badge_type + (MapArrived(map, place) ? "^u" : "_un^u");
+    host.publish_i64(host.userdata, "map.info.x", map.info_on_left ? 0 : 620);
+    host.publish_text(host.userdata, "map.info.badge", badge.c_str());
     host.publish_text(host.userdata, "map.info.name", name.c_str());
     host.publish_text(host.userdata, "map.info.description", description.c_str());
     host.publish_text(host.userdata, "map.info.icon", icon.c_str());
@@ -317,8 +328,7 @@ inline void PublishMapInfo(LiveMap& map, const EdenDsmodHostApi& host) {
 
 inline void PublishLiveMap(const LiveMap& map, const EdenDsmodHostApi& host) {
     for (size_t i = 0; i < map.places.size(); ++i) {
-        const auto index = map.places[i].arrival_flag;
-        const bool visited = map.discovery_valid && (map.arrivals[index / 8] & (1 << (index % 8)));
+        const bool visited = MapArrived(map, map.places[i]);
         char key[32];
         std::snprintf(key, sizeof(key), "map.arrived.%zu", i);
         host.publish_i64(host.userdata, key, visited);
