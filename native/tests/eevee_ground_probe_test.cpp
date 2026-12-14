@@ -80,5 +80,16 @@ int main(int argc, char **argv) {
   probe.Sample(h, player, eevee::MapClock::now() + std::chrono::seconds(6));
   if (probe.selected_background != grass->background)
     return 8;
-  puts("Ground probe: real table, actor priority handling passed");
+  f.mem[manager + 0x138] = 1;
+  f.mem.erase(actor + 0x2e0);
+  probe.Sample(h, player, eevee::MapClock::now() + std::chrono::seconds(9));
+  if (probe.selected_background != grass->background)
+    return 9;
+  probe.Sample(h, player, eevee::MapClock::now() + std::chrono::seconds(12));
+  if (probe.selected_background != grass->background)
+    return 10;
+  probe.Sample(h, player, eevee::MapClock::now() + std::chrono::seconds(15));
+  if (probe.selected_background != 0)
+    return 11;
+  puts("Ground probe: actor priority and temporary gaps passed");
 }

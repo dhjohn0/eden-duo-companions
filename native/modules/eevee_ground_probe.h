@@ -16,6 +16,7 @@ struct GroundProbe {
     MapClock::time_point next{};
     bool attempted{};
     uint64_t selected_background{};
+    unsigned missing_samples{};
 
     void Load(const EdenDsmodHostApi& host) {
         attempted = true;
@@ -69,7 +70,12 @@ struct GroundProbe {
             result = item;
             break;
         }
-        selected_background = selected;
+        if (selected) {
+            selected_background = selected;
+            missing_samples = 0;
+        } else if (++missing_samples >= 3) {
+            selected_background = 0;
+        }
         if (result.empty()) result = "no recognized actor materials";
         if (result != previous) {
             previous = result;
