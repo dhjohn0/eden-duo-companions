@@ -1392,7 +1392,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             return false;
         const bool accepted = state.in_catch ? PartyAction(instance, "catch_bag_apply", 0) :
             HandleBagAction(state, "bag_use", 0);
-        state.return_from_item_details = accepted;
+        state.return_from_item_details = accepted && !BagTmMove(state.bag);
         return accepted;
     }
     if (name == "catch_bag_item" || name == "catch_bag_apply") {
