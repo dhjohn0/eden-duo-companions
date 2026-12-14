@@ -584,14 +584,17 @@ def bag_item_details(actions):
     ]
     widgets.append({"type": "image", "rect": [86, 116, 1068, 582],
                     "src_bind": "bag_detail_move_card", "src_hold": False, "need_bind": "bag_detail_tm"})
-    widgets.extend(move_details({"rect": [420, 318, 670, 340], "bind": "bag_detail_move",
-                                 "visible": "bag_detail_tm"}))
+    move_widgets = move_details({"rect": [420, 318, 670, 340], "bind": "bag_detail_move", "visible": "bag_detail_tm"})
+    for widget in move_widgets:
+        widget.pop("anim", None)
+    widgets.extend(move_widgets)
+    widgets.extend(move_type_icons([110, 137, 72, 72], "bag_detail_move_type_icon_{type}"))
     widgets.extend([
-        info_box_title([86, 116, 862, 0], "bag_detail_move_name", color="#382F20",
+        info_box_title([86, 116, 812, 0], "bag_detail_move_name", color="#382F20", inset=105,
                        text_scale=8, need_bind="bag_detail_tm"),
-        {"type": "label", "rect": [1101, 159, 96, 0], "bind_text": "bag_detail_move_pp",
-         "align": "center", "color": "#F3F8EE", "text_scale": 5,
-         "fit_text": True, "max_lines": 1, "wrap_width": 96, "need_bind": "bag_detail_tm"},
+        {"type": "label", "rect": [1063, 151, 172, 0], "bind_text": "bag_detail_move_pp",
+         "align": "center", "color": "#F3F8EE", "text_scale": 6,
+         "fit_text": True, "max_lines": 1, "wrap_width": 172, "need_bind": "bag_detail_tm"},
         {"type": "image", "rect": [135, 347, 228, 228], "src_bind": "bag_detail_icon",
          "src_hold": False, "need_bind": "bag_detail_tm"},
     ])
