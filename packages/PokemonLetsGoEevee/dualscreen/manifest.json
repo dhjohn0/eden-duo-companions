@@ -549,7 +549,8 @@
       "widgets": [
         {"component": "bag_item_details"},
         {"component": "navigation", "group": "field", "parent": "bag"},
-        {"component": "bag_target_selector"}
+        {"component": "bag_target_selector"},
+        {"component": "bag_candy_result"}
       ]
     },
     {
