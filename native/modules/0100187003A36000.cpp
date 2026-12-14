@@ -132,7 +132,6 @@ constexpr auto MessageFreshness = std::chrono::milliseconds(100);
 
 struct Member {
     uint64_t address{};
-    bool starter{};
     std::array<char, 49> name{};
     std::array<char, 24> icon{};
     std::array<unsigned, 4> moves{}, move_pp{}, move_pp_ups{};
@@ -456,7 +455,6 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
     for (unsigned slot = 0; slot < party.size(); ++slot) {
         auto& member = party[slot];
         const unsigned index = indices[slot];
-        member.starter = index != EmptySlot && index == indices[6];
         if (index == EmptySlot) {
             std::snprintf(member.name.data(), member.name.size(), "Empty slot");
             continue;
@@ -1579,7 +1577,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     }
     if (name == "party_toggle_follower" && !state.in_battle && state.popup == Popup::Menu) {
         const auto* member = SelectedMember(state);
-        if (!member || member->starter || !state.follower_known || state.follower_request >= 0)
+        if (!member || !state.follower_known || state.follower_request >= 0)
             return false;
         state.follower_request = static_cast<int>(member - state.party.data());
         state.follower_expected = state.follower;
@@ -1707,14 +1705,11 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     };
     if (state.popup == Popup::Menu) {
         char anchor[32];
-        const char* menu = state.in_battle
-            ? (CanBattleSwitch(state, *member) ? "party_menu" : "party_details_menu")
-            : (member->starter ? "party_starter_menu" : "party_menu");
+        const char* menu = state.in_battle && !CanBattleSwitch(state, *member) ? "party_details_menu" : "party_menu";
         const auto position = std::ranges::find(state.battle_party_order,
                                                 static_cast<size_t>(member - state.party.data()));
         std::snprintf(anchor, sizeof(anchor), "%s_anchor_%td", menu, position - state.battle_party_order.begin());
-        host.publish_i64(host.userdata, state.in_battle || !member->starter
-            ? "party_menu_open" : "party_starter_menu_open", 1);
+        host.publish_i64(host.userdata, "party_menu_open", 1);
         host.publish_i64(host.userdata, anchor, 1);
         if (!state.in_battle) {
             const auto slot = static_cast<size_t>(member - state.party.data());
