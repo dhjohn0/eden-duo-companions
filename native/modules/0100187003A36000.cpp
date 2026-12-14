@@ -852,9 +852,12 @@ void PublishItemDetails(State& state, const EdenDsmodHostApi& host, eevee::BagVi
         return;
     bag.source = *item;
     if (bag.descriptions.empty()) {
-        const auto data = eevee::ReadDetailsFile(host, "romfs:/bin/message/English/common/iteminfo.dat");
-        if (!data.empty())
-            sw_text::ReadDat(data.data(), data.size(), bag.descriptions);
+        const auto data = eevee::ReadDetailsFile(host, "romfs:/bin/message/English/common/iteminfo.dat", 256 * 1024);
+        if (!data.empty() && sw_text::ReadDat(data.data(), data.size(), bag.descriptions)) {
+            for (auto& description : bag.descriptions)
+                for (size_t pos = 0; (pos = description.find("\\n", pos)) != std::string::npos; ++pos)
+                    description.replace(pos, 2, " ");
+        }
     }
     char value[64], fallback[24];
     std::snprintf(value, sizeof(value), "%sitem_%04u^j", eevee::BallKeyPrefix.data(), eevee::BagIcon(item->id));

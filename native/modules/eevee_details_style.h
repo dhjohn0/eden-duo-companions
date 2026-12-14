@@ -450,6 +450,8 @@ inline acnh::Image DetailsMoveRow(std::string_view source) {
 }
 
 inline acnh::Image FightMoveCard(std::string_view source) {
+    if (source == "item")
+        return RenderMoveCard(12, 1068, 582, 114, true);
     if (source == "empty")
         return RenderMoveCard(0, 560, 368, 76, false, true);
     constexpr std::string_view incoming_prefix = "incoming:";

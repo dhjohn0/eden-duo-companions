@@ -496,18 +496,22 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False, catch=Fals
     use = {"text": "Use", "action": "bag_use"}
     swap = {"text": "Swap", "action": "bag_swap"}
     anchor = {"rect": [640, 0, 0, 80], "y_bind": "bag_menu_y"}
-    menus = (("use", [use]),) if battle else (("use", [use]), ("swap", [swap]), ("both", [use, swap]))
-    if catch:
-        actions["catch_bag_apply"] = {"kind": "module", "action": "catch_bag_apply"}
-        menus = (("catch_switch", [{"text": "Switch", "action": "catch_bag_apply"}]),
-                 ("catch_use", [{"text": "Use", "action": "catch_bag_apply"}]))
     parent = "wild_catch_bag" if catch else "battle_item" if battle else "bag"
     detail_action = f"open_{parent}_details"
     actions[detail_action] = {"kind": "page", "page": f"{parent}_details"}
     details = {"text": "Details", "action": detail_action}
-    details_menu = "catch_details" if catch else "details"
-    for name, items in (*menus, (details_menu, [])):
-        widgets.extend(context_menu({"id": f"bag_menu_{name}", "items": [*items, details],
+    menus = [("use", [use, details]), ("details", [details])]
+    if catch:
+        actions["catch_bag_apply"] = {"kind": "module", "action": "catch_bag_apply"}
+        menus = [
+            ("catch_switch", [{"text": "Switch", "action": "catch_bag_apply"}, details]),
+            ("catch_use", [{"text": "Use", "action": "catch_bag_apply"}, details]),
+            ("catch_details", [details]),
+        ]
+    elif not battle:
+        menus.extend([("swap", [details, swap]), ("both", [use, details, swap])])
+    for name, items in menus:
+        widgets.extend(context_menu({"id": f"bag_menu_{name}", "items": items,
                                      "dismiss": "bag_close"}, anchor, canvas_width, canvas_height))
 
     return widgets
@@ -516,20 +520,19 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False, catch=Fals
 def bag_item_details(actions):
     visible = {"need_bind": "bag_detail_present"}
     widgets = [
-        {"type": "rect", "rect": [65, 78, 1110, 289], "bg": "#F7E6AF",
-         "color": "#C29A4D", "frame": 3, **visible},
-        {"type": "image", "rect": [108, 116, 206, 206], "src_bind": "bag_detail_icon",
+        {"type": "image", "rect": [86, 116, 1068, 582],
+         "src": "module:eevee-details:move-card:item", **visible},
+        {"type": "label", "rect": [126, 151, 862, 0], "bind_text": "bag_detail_name",
+         "color": "#382F20", "text_scale": 8, "text_min_scale": 5,
+         "fit_text": True, "max_lines": 1, "wrap_width": 862, **visible},
+        {"type": "label", "rect": [1101, 159, 96, 0], "bind_text": "bag_detail_quantity",
+         "align": "center", "color": "#F3F8EE", "text_scale": 5,
+         "fit_text": True, "max_lines": 1, "wrap_width": 96, **visible},
+        {"type": "image", "rect": [135, 347, 228, 228], "src_bind": "bag_detail_icon",
          "src_hold": False, **visible},
-        {"type": "label", "rect": [358, 147, 740, 0], "bind_text": "bag_detail_name",
-         "color": "#4D3518", "text_scale": 9, "text_min_scale": 5,
-         "fit_text": True, "max_lines": 1, "wrap_width": 740, **visible},
-        {"type": "label", "rect": [358, 243, 740, 0], "bind_text": "bag_detail_quantity",
-         "color": "#775526", "text_scale": 6, **visible},
-        {"type": "rect", "rect": [65, 393, 1110, 347], "bg": "#E9D08B",
-         "color": "#C29A4D", "frame": 3, **visible},
-        {"type": "label", "rect": [115, 446, 1010, 0], "bind_text": "bag_detail_description",
-         "color": "#4D3518", "text_scale": 6, "text_min_scale": 4, "fit_text": True,
-         "max_lines": 6, "wrap_width": 1010, **visible},
+        {"type": "label", "rect": [420, 318, 670, 0], "bind_text": "bag_detail_description",
+         "color": "#382F20", "text_scale": 6, "text_min_scale": 4, "fit_text": True,
+         "max_lines": 7, "wrap_width": 670, **visible},
     ]
     labels = (("use", {"text": "Use"}), ("swap", {"text": "Swap"}),
               ("catch", {"bind_text": "bag_detail_catch_text"}))
