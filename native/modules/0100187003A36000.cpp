@@ -203,6 +203,7 @@ struct State {
     bool encounter_visible{};
     bool catch_ready{};
     bool was_item_details{}, return_from_item_details{};
+    eevee::BagItem details_item{};
     uint32_t catch_selected_ball{};
     bool catch_aiming{};
     bool catch_aim_page{};
@@ -905,7 +906,7 @@ void PublishItemDetails(State& state, const EdenDsmodHostApi& host, eevee::BagVi
         eevee::CatchBagRow(bag, bag.source_row) : view == eevee::BagView::Battle ?
         eevee::BattleBagRow(bag, bag.source_row) : bag.Find(bag.source.id);
     const bool present = item && item->id == bag.source.id && item->offset == bag.source.offset;
-    const bool available = present && bag.action == eevee::BagAction::Menu;
+    const bool available = present && (bag.action == eevee::BagAction::Menu || bag.action == eevee::BagAction::Closed);
     const bool use = available && (view == eevee::BagView::Catch ?
         CatchBagActionAvailable(state, *item) : BagUseAvailable(state, *item));
     host.publish_i64(host.userdata, "bag_detail_use", use);
@@ -1388,11 +1389,12 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         return true;
     }
     if (name == "bag_detail_apply") {
-        if (!state.was_item_details || state.bag.action != eevee::BagAction::Menu)
+        if (!state.was_item_details || (state.bag.action != eevee::BagAction::Menu && state.bag.action != eevee::BagAction::Closed))
             return false;
+        state.bag.action = eevee::BagAction::Menu;
         const bool accepted = state.in_catch ? PartyAction(instance, "catch_bag_apply", 0) :
             HandleBagAction(state, "bag_use", 0);
-        state.return_from_item_details = accepted && !BagTmMove(state.bag);
+        state.return_from_item_details = false;
         return accepted;
     }
     if (name == "catch_bag_item" || name == "catch_bag_apply") {
@@ -1976,6 +1978,8 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const auto item_result = state.commands.Poll(mailbox, eevee::CommandKind::CatchItem, state.catch_item_tick,
                                                 in_catch && now < state.catch_item_expires, catch_item);
     if (item_result == eevee::CommandResult::Accepted) {
+        if (state.was_item_details)
+            state.return_from_item_details = true;
         if (eevee::IsCatchBall(state.catch_item_id))
             state.toasts.Push("Switched Pok\u00e9 Balls.");
         else
@@ -2344,6 +2348,8 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             mailbox.store_u64(mailbox.userdata, eevee::BattleItemQueueMailbox, 0);
             bag.Close();
             if (result == eevee::CommandResult::Accepted) {
+                if (state.was_item_details)
+                    state.return_from_item_details = true;
                 destination = 1;
                 host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Bag: submitted native battle item");
             } else {
@@ -2566,6 +2572,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             state.bag.Close();
         state.return_from_item_details = false;
     }
+    if (item_details && !state.was_item_details)
+        state.details_item = state.bag.source;
     state.was_item_details = item_details;
     const bool bag_open = current_page == "bag";
     const bool battle_bag_open = current_page == "battle_item";
@@ -3009,6 +3017,16 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host, now);
     eevee::PublishMapInfo(state.map, *host);
+    if (item_details && bag_open && bag.ready && !state.commands.Pending() && !state.evolution_item_active &&
+        state.details_item.id && bag.action == eevee::BagAction::Closed) {
+        const auto* remaining = bag.Find(state.details_item.id);
+        if (remaining) {
+            bag.source = *remaining;
+            state.details_item = *remaining;
+        } else {
+            state.return_from_item_details = true;
+        }
+    }
     host->publish_i64(host->userdata, "bag_item_detail_return", item_details && state.return_from_item_details ?
                       (battle_bag_open ? 2 : catch_bag_open ? 3 : 1) : 0);
     if (item_details) {

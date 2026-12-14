@@ -895,7 +895,7 @@ def expand_widgets(source):
             elif component == "bag_item_details":
                 widgets.extend(bag_item_details(actions))
             elif component == "bag_target_selector":
-                widgets.extend(bag_target_selector(actions, *canvas, battle=page["id"] == "battle_item"))
+                widgets.extend(bag_target_selector(actions, *canvas, battle=page["id"] in ("battle_item", "battle_item_details")))
             elif component == "bag_candy_result":
                 widgets.extend(bag_candy_result(actions, *canvas))
             elif component == "pokemon_cards":

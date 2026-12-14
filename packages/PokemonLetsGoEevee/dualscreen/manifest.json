@@ -401,7 +401,8 @@
       "title": "Item Details",
       "widgets": [
         {"component": "bag_item_details"},
-        {"component": "navigation", "group": "battle", "parent": "battle_item"}
+        {"component": "navigation", "group": "battle", "parent": "battle_item"},
+        {"component": "bag_target_selector"}
       ]
     },
     {
