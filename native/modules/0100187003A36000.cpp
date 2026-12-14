@@ -182,6 +182,8 @@ struct State {
     uint32_t bag_field_tick{}, evolution_item_tick{};
     Clock::time_point evolution_item_last_tick{};
     bool evolution_item_active{};
+    Member rare_candy_before{};
+    std::array<char, 128> rare_candy_notice{};
     unsigned evolution_move{};
     uint32_t evolution_trace{}, fade_trace_next{};
     Clock::time_point bag_field_last_tick{};
@@ -2518,6 +2520,24 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                     results[std::min<size_t>(outcome, std::size(results) - 1)];
                 host->log(host->userdata, outcome == 0 || outcome == 4 ? EDEN_DSMOD_LOG_WARNING :
                     EDEN_DSMOD_LOG_INFO, bag.notice);
+                const auto& before = state.rare_candy_before;
+                if (candy && state.ready && outcome >= 1 && outcome <= 3) {
+                    const auto after = std::ranges::find_if(state.party, [&](const Member& member) {
+                        return member.address == before.address &&
+                               member.record_seed == before.record_seed && member.level > before.level;
+                    });
+                    if (after != state.party.end()) {
+                        const auto gain = [&](size_t i) {
+                            return static_cast<int>(after->stats[i]) - static_cast<int>(before.stats[i]);
+                        };
+                        std::snprintf(state.rare_candy_notice.data(), state.rare_candy_notice.size(),
+                                      "Lv. %u%s  HP %+d  Atk %+d  Def %+d  SpA %+d  SpD %+d  Spe %+d",
+                                      after->level, outcome == 2 ? " (evolved)" : "",
+                                      static_cast<int>(after->max_hp) - static_cast<int>(before.max_hp),
+                                      gain(0), gain(1), gain(2), gain(3), gain(4));
+                        bag.notice = state.rare_candy_notice.data();
+                    }
+                }
             }
         }
     } else if (state.commands.Pending(use_item)) {
@@ -2636,6 +2656,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                                           "The game is not ready to use this item. Try again.";
         } else {
             state.bag_consumer = route;
+            if (bag.source.id == eevee::RareCandyId)
+                state.rare_candy_before = state.party[bag.target];
         }
     }
     const bool battle_scene_active = PublishBattleControls(state, *host, now);
