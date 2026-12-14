@@ -230,7 +230,7 @@ struct State {
         uint32_t direct_tick{};
         Clock::time_point expires{};
     } battle_choice;
-    bool battle_choice_failed{};
+    std::string_view battle_move_notice;
     DoubleBattleDraft double_draft;
     std::array<int, 2> opponent_types{-1, -1};
     bool logged{};
@@ -1301,7 +1301,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         draft.expires = expires;
         draft.targets = 0;
         state.battle_choice = {move_slot, move, 0, expires};
-        state.battle_choice_failed = false;
         return true;
     };
     if (name == "battle_draft_back") {
@@ -1347,7 +1346,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         }
         state.battle_choice = {static_cast<int>(slot), state.battle_displayed_moves[slot],
                                0, Clock::now() + std::chrono::seconds(3)};
-        state.battle_choice_failed = false;
         return true;
     }
     if (name == "battle_clear") {
@@ -2231,11 +2229,12 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             state.battle_last_moves = moves;
         }
     }
+    bool choice_failed = false;
     if (choice.slot >= 0) {
         if (direct_result == eevee::CommandResult::Expired || move_result == eevee::CommandResult::Expired ||
             !in_battle || (!on_fight && !state.commands.Pending()) || now >= choice.expires) {
             choice = {};
-            state.battle_choice_failed = in_battle && on_fight;
+            choice_failed = in_battle && on_fight;
         } else if (!state.commands.Pending()) {
             if (state.battle_skill_open) {
                 const auto slot = static_cast<unsigned>(choice.slot);
@@ -2246,7 +2245,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                     !state.commands.Submit(mailbox, eevee::CommandKind::BattleMove,
                                            skill_tick, static_cast<uint8_t>(slot + 1))) {
                     choice = {};
-                    state.battle_choice_failed = true;
+                    choice_failed = true;
                 }
             } else if (command_interactive && mailbox.store_u32 &&
                        (!draft.token || (trainer_mode == draft.actor + 1 &&
@@ -2259,18 +2258,23 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             }
         }
     }
-    if (!on_fight)
-        state.battle_choice_failed = false;
-    const char* status = count ? "Choose a move" : "Waiting for live battle moves";
-    if (draft.token)
-        status = "Submitting move and target";
-    else if (choosing_target)
-        status = "Move selected";
-    else if (choice.slot >= 0)
-        status = "Sending move choice";
-    else if (state.battle_choice_failed)
-        status = "Move choice unavailable. Try again.";
-    host.publish_text(host.userdata, "battle_fight_status", status);
+    const char* move_notice = "";
+    if (on_fight && in_battle) {
+        if (choice_failed)
+            state.toasts.Push("Move choice unavailable. Try again.");
+        if (draft.token)
+            move_notice = "Submitting move and target";
+        else if (choosing_target)
+            move_notice = "Move selected";
+        else if (choice.slot >= 0)
+            move_notice = "Sending move choice";
+        if (*move_notice && state.battle_move_notice != move_notice)
+            state.toasts.Push(move_notice);
+        if (!*move_notice)
+            host.publish_text(host.userdata, "battle_fight_prompt",
+                              count ? "Choose a move" : "Waiting for live battle moves");
+    }
+    state.battle_move_notice = move_notice;
     state.battle_skill_usable = 0;
     for (unsigned slot = 0; slot < moves.size(); ++slot) {
         const uint64_t row = slot < count ? moves[slot] : 0;
