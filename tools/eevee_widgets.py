@@ -280,7 +280,7 @@ POKEMON_CARD_LAYOUTS = {
         "size": (530, 232), "columns": 2, "pitch": (556, 264),
         "sprite": (15, 21, 208, 168), "status": (43, 183, 152, 29),
         "name": (222, 46, 237, 0), "level": (222, 111, 148, 0),
-        "divider": (222, 93, 270, 2), "gender": (468, 45, 24, 29),
+        "divider": (222, 93, 270, 2), "gender": (468, 110, 24, 29),
         "hp_bar": (222, 162, 169, 22), "hp_text": (492, 159, 93, 0),
         "empty_name": (265, 93, 430, 0), "name_scale": 6, "level_scale": 5,
         "name_align": "left", "hp_align": "right", "art_suffix": "",
