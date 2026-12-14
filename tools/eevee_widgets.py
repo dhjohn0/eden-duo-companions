@@ -775,6 +775,21 @@ def toast_widgets(width):
     return widgets
 
 
+def align_map_tiles(widgets):
+    for widget in widgets:
+        if widget.get("on_tap") == "map_show_info":
+            x, y, w, h = widget["rect"]
+            center_x, center_y = round(x + w / 2), round(y + h / 2)
+            widget["payload"] = (widget["payload"] << 22) | (center_x << 11) | center_y
+
+        sources = widget.get("src_names", [])
+        if sources and "#town_map_grid_" in sources[0]:
+            x, y, w, h = widget["rect"]
+            # Adjacent tiles must share the same pixel edge after runtime rounding.
+            left, top = round(x), round(y)
+            widget["rect"] = [left, top, round(x + w) - left, round(y + h) - top]
+
+
 def expand_widgets(source):
     """Keep the packaged manifest compatible with the original runtime."""
     manifest = deepcopy(source)
@@ -791,6 +806,8 @@ def expand_widgets(source):
     for page in manifest["pages"]:
         widgets = []
         source_widgets = []
+        if page["id"] == "map":
+            align_map_tiles(page["widgets"])
         for widget in page["widgets"]:
             component = widget.get("component")
             if component == "party_details":

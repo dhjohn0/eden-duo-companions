@@ -1285,10 +1285,15 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     auto& state = *static_cast<State*>(instance);
     const std::string_view name(action);
     if (name == "map_show_info") {
-        if (!state.map.configured || slot < 0 || slot / 2 >= static_cast<int64_t>(state.map.places.size()))
+        // The manifest packs the location and panel side above two 11-bit tile coordinates.
+        const auto place_and_side = slot >> 22;
+        if (!state.map.configured || slot < 0 ||
+            place_and_side / 2 >= static_cast<int64_t>(state.map.places.size()))
             return false;
-        state.map.info_place = static_cast<int>(slot / 2);
-        state.map.info_on_left = slot % 2 != 0;
+        state.map.info_place = static_cast<int>(place_and_side / 2);
+        state.map.info_on_left = place_and_side % 2 != 0;
+        state.map.info_cursor = {static_cast<int>((slot >> 11) & 0x7ff),
+                                 static_cast<int>(slot & 0x7ff)};
         return true;
     }
     if (name == "map_keep_info")

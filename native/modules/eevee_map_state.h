@@ -92,6 +92,7 @@ struct LiveMap {
     uint16_t player_anchor = MapAnchors.size();
     int info_place = -1;
     bool info_on_left{};
+    MapAnchor info_cursor{};
     std::vector<std::string> place_names, guides, encounter_names;
     MapDexBits seen{}, caught{};
     bool encounters_loaded{}, dex_valid{};
@@ -318,6 +319,11 @@ inline bool ReadMapDex(LiveMap& map, const EdenDsmodHostApi& host, uint64_t play
     return true;
 }
 
+inline bool MapArrived(const LiveMap& map, const MapPlace& place) {
+    const auto index = place.arrival_flag;
+    return map.discovery_valid && (map.arrivals[index / 8] & (1 << (index % 8)));
+}
+
 inline void SampleLiveMap(LiveMap& map, const EdenDsmodHostApi& host, uint64_t player,
                           uint64_t player_owner) {
     map.player_anchor = MapAnchors.size();
@@ -330,7 +336,7 @@ inline void SampleLiveMap(LiveMap& map, const EdenDsmodHostApi& host, uint64_t p
     if (!map.configured)
         return;
 
-    if (map.info_place >= 0)
+    if (map.info_place >= 0 && MapArrived(map, map.places[map.info_place]))
         map.dex_valid = ReadMapDex(map, host, player_owner);
     map.player_anchor = ReadMapAnchor(map, host, player);
     // The game's event flag reader starts at +0xff8, with system flags at bit 0x80.
@@ -351,15 +357,10 @@ inline std::string FindMapText(const std::vector<sw_text::TblEntry>& keys,
     return found != keys.end() && index < values.size() ? values[index] : std::string{};
 }
 
-inline bool MapArrived(const LiveMap& map, const MapPlace& place) {
-    const auto index = place.arrival_flag;
-    return map.discovery_valid && (map.arrivals[index / 8] & (1 << (index % 8)));
-}
-
-inline void PublishMapEncounters(LiveMap& map, const EdenDsmodHostApi& host) {
-    if (map.info_place >= 0 && !map.encounters_loaded)
+inline void PublishMapEncounters(LiveMap& map, const EdenDsmodHostApi& host, bool visited) {
+    if (visited && !map.encounters_loaded)
         map.encounters_loaded = LoadMapEncounters(map, host);
-    const auto* entries = map.info_place >= 0 ? &map.places[map.info_place].encounters : nullptr;
+    const auto* entries = visited ? &map.places[map.info_place].encounters : nullptr;
     const auto count = entries ? entries->size() : 0;
     host.publish_i64(host.userdata, "map.encounters.place", map.info_place + 1);
     host.publish_i64(host.userdata, "map.encounters.left", map.info_on_left ? count : 0);
@@ -395,9 +396,12 @@ inline void PublishMapEncounters(LiveMap& map, const EdenDsmodHostApi& host) {
 }
 
 inline void PublishMapInfo(LiveMap& map, const EdenDsmodHostApi& host) {
-    PublishMapEncounters(map, host);
-    host.publish_i64(host.userdata, "map.info.open", map.info_place >= 0);
-    if (map.info_place < 0)
+    const bool open = map.info_place >= 0;
+    const bool visited = open && MapArrived(map, map.places[map.info_place]);
+    PublishMapEncounters(map, host, visited);
+    host.publish_i64(host.userdata, "map.info.open", open);
+    host.publish_i64(host.userdata, "map.info.visited", visited);
+    if (!open)
         return;
 
     const auto read_messages = [&](const char* tbl, const char* dat, auto& keys, auto& values) {
@@ -414,19 +418,22 @@ inline void PublishMapInfo(LiveMap& map, const EdenDsmodHostApi& host) {
     };
     read_messages("romfs:/bin/message/English/common/place_name.tbl",
                   "romfs:/bin/message/English/common/place_name.dat", map.place_keys, map.place_names);
-    read_messages("romfs:/bin/message/English/common/townmap.tbl",
-                  "romfs:/bin/message/English/common/townmap.dat", map.guide_keys, map.guides);
+    if (visited)
+        read_messages("romfs:/bin/message/English/common/townmap.tbl",
+                      "romfs:/bin/message/English/common/townmap.dat", map.guide_keys, map.guides);
     const auto& place = map.places[map.info_place];
     const auto name = FindMapText(map.place_keys, map.place_names, "PLACENAME_" + place.label);
     char guide_key[24];
     std::snprintf(guide_key, sizeof(guide_key), "TM_GUIDE_%02u", unsigned(place.guide));
-    auto description = FindMapText(map.guide_keys, map.guides, guide_key);
+    auto description = visited ? FindMapText(map.guide_keys, map.guides, guide_key) : std::string{};
     for (size_t pos = 0; (pos = description.find("\\n", pos)) != std::string::npos; ++pos)
         description.replace(pos, 2, " ");
     // Match the location kind and discovery state to the six original window badge variants.
     const auto kind = std::min(place.kind, uint32_t{2});
     host.publish_i64(host.userdata, "map.info.x", map.info_on_left ? 0 : 620);
-    host.publish_i64(host.userdata, "map.info.badge", 2 * kind + !MapArrived(map, place));
+    host.publish_i64(host.userdata, "map.info.badge", 2 * kind + !visited);
+    host.publish_i64(host.userdata, "map.info.cursor.x", map.info_cursor.x);
+    host.publish_i64(host.userdata, "map.info.cursor.y", map.info_cursor.y);
     host.publish_text(host.userdata, "map.info.name", name.c_str());
     host.publish_text(host.userdata, "map.info.description", description.c_str());
 }
