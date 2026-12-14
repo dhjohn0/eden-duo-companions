@@ -9,6 +9,7 @@
 #include "eevee_details_style.h"
 #include "eevee_page_style.h"
 #include "eevee_map_state.h"
+#include "eevee_ground_probe.h"
 #include "eevee_popup_menu.h"
 #include "za_type_matchup.h"
 
@@ -46,7 +47,7 @@ constexpr unsigned EmptySlot = 1001;
 constexpr unsigned RecordSize = 260;
 constexpr unsigned StoredSize = 232;
 constexpr unsigned BlockSize = 56;
-constexpr std::array<std::string_view, 2> Builds{"0A3F0D21E67DAD80", "5831EC64D6B696FD"};
+constexpr std::array<std::string_view, 1> Builds{"5831EC64D6B696FD"};
 using Record = std::array<uint8_t, RecordSize>;
 using Clock = std::chrono::steady_clock;
 struct Toast {
@@ -186,6 +187,7 @@ struct State {
     bool field_tab_sampled{};
     bool field_tab_restore_pending{true};
     eevee::LiveMap map;
+    eevee::GroundProbe ground_probe;
     eevee::EnvironmentalBackground environment;
     eevee::LiveBag bag;
     Clock::time_point next_read{};
@@ -2589,6 +2591,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         const auto owner = player ? ReadPointer(*host, player + PlayerStorageOwnerOffset) : 0;
         const auto previous_environment = state.map.environment;
         eevee::SampleLiveMap(state.map, *host, player, owner);
+        if (host->build_id[0] == 0x58 && !state.in_battle && !state.in_catch)
+            state.ground_probe.Sample(*host, player, now);
         if (state.in_battle || state.in_catch) state.map.environment = previous_environment;
         if (bag_open || battle_bag_open || catch_bag_open)
             eevee::SampleLiveBag(state.bag, *host, owner);

@@ -19,12 +19,12 @@ Build the `dsmod-eevee` target for Android arm64 with the [native module instruc
 
 ```sh
 python tools/build_eevee_native.py --llvm-bin <NDK LLVM bin> --sdk <sdk> --output build-native-android/0100187003A36000.so
-python tools/build_dualscreen_package.py --package packages/PokemonLetsGoEevee --version <version> --min-runtime <runtime> --eevee-sdk <sdk> --module android-arm64-v8a=build-native-android/0100187003A36000.so --build-id 0A3F0D21E67DAD80 --build-id 5831EC64D6B696FD --output dist
+python tools/build_dualscreen_package.py --package packages/PokemonLetsGoEevee --version <version> --min-runtime <runtime> --eevee-sdk <sdk> --module android-arm64-v8a=build-native-android/0100187003A36000.so --build-id 5831EC64D6B696FD --output dist
 ```
 
 The package includes the GPLv3 license, [third-party notices](THIRD_PARTY_NOTICES.md), and a corresponding-source archive.
 
-Open **Add-ons → Install → Dual screen mods** for Let's Go, Eevee! and select `dist/0100187003A36000.dsmod.zip`. The live party reader supports the Eevee 1.0.0 and 1.0.2 builds listed above. The package requires Eden Duo runtime 19 or newer. Live storage, Pokédex, and trainer data are pending game integration.
+Open **Add-ons → Install → Dual screen mods** for Let's Go, Eevee! and select `dist/0100187003A36000.dsmod.zip`. The companion supports the Eevee 1.0.2 build listed above. The package requires Eden Duo runtime 19 or newer. Live storage, Pokédex, and trainer data are pending game integration.
 
 Battle commands, party swaps in the open native Party menu, and move swaps in the open field summary share a typed guest mailbox. Only one request can be in flight. Each consumer checks its own menu tick and action type before handling a request. Party swapping verifies both Pokémon. Move swapping verifies the displayed Pokémon and the two move IDs. Both call the native reorder handler and check the resulting order after acknowledgment. The command handlers use build-specific guest load plans. To rebuild the plans from your Eevee 1.0.0 and 1.0.2 main NSOs, run `tools/build_eevee_battle_plans.py --llvm-bin <NDK LLVM bin> <1.0.0 main> <1.0.2 main>` with Python and the `lz4` module. The builder checks the original input-loop instructions and native handler signatures before generating each plan.
 
