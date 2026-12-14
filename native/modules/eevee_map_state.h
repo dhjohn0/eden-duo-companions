@@ -2,6 +2,7 @@
 #pragma once
 
 #include "eevee_party_icons.h"
+#include "sw_text.h"
 
 #include <array>
 #include <cmath>
@@ -70,6 +71,8 @@ struct MapPlace {
     uint64_t zone{}, second_zone{};
     uint16_t anchor{}, anchor_count{};
     size_t arrival_flag{};
+    std::string label, picture;
+    uint16_t guide{};
 };
 
 struct LiveMap {
@@ -77,6 +80,10 @@ struct LiveMap {
     std::vector<std::pair<uint64_t, uint16_t>> indoor_anchors;
     std::array<uint8_t, 16> arrivals{};
     uint16_t player_anchor = MapAnchors.size();
+    int info_place = -1;
+    bool info_on_left{};
+    std::vector<std::string> place_names, guides;
+    std::vector<sw_text::TblEntry> place_keys, guide_keys;
     bool configured{}, discovery_valid{}, logged{};
 };
 
@@ -171,7 +178,19 @@ inline bool LoadLiveMap(LiveMap& map, const EdenDsmodHostApi& host) {
         auto& place = map.places[i];
         place = {MapZoneHash(name(4)), MapZoneHash(name(20)),
                  ReadLittleEndian<uint16_t>(record, 52), ReadLittleEndian<uint16_t>(record, 54),
-                 map.arrivals.size() * 8};
+                 map.arrivals.size() * 8, std::string(name(36)), {},
+                 ReadLittleEndian<uint16_t>(record, 60)};
+        if (i < 36) {
+            place.picture = place.label;
+            for (auto& c : place.picture) {
+                if (c >= 'A' && c <= 'Z')
+                    c = char(c - 'A' + 'a');
+            }
+            if (i < 11)
+                place.picture += "_0";
+        } else {
+            place.picture = i == 36 ? "r002g0101" : name(4);
+        }
         if (!place.zone || !place.anchor_count || place.anchor_count > 2 ||
             place.anchor + place.anchor_count > MapAnchors.size())
             return false;
@@ -251,6 +270,49 @@ inline void SampleLiveMap(LiveMap& map, const EdenDsmodHostApi& host, uint64_t p
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Map: sampled current zone and discovery flags");
         map.logged = true;
     }
+}
+
+inline std::string FindMapText(const std::vector<sw_text::TblEntry>& keys,
+                               const std::vector<std::string>& values, std::string_view label) {
+    const auto found = std::ranges::find(keys, label, &sw_text::TblEntry::name);
+    const auto index = static_cast<size_t>(found - keys.begin());
+    return found != keys.end() && index < values.size() ? values[index] : std::string{};
+}
+
+inline void PublishMapInfo(LiveMap& map, const EdenDsmodHostApi& host) {
+    host.publish_i64(host.userdata, "map.info.open", map.info_place >= 0);
+    if (map.info_place < 0)
+        return;
+
+    const auto read_messages = [&](const char* tbl, const char* dat, auto& keys, auto& values) {
+        if (!keys.empty() && !values.empty())
+            return;
+        const auto table = ReadMapTable(host, tbl);
+        const auto text = ReadMapTable(host, dat);
+        if (text.empty() || table.empty() ||
+            !sw_text::ReadTbl(table.data(), table.size(), keys) ||
+            !sw_text::ReadDat(text.data(), text.size(), values)) {
+            keys.clear();
+            values.clear();
+        }
+    };
+    read_messages("romfs:/bin/message/English/common/place_name.tbl",
+                  "romfs:/bin/message/English/common/place_name.dat", map.place_keys, map.place_names);
+    read_messages("romfs:/bin/message/English/common/townmap.tbl",
+                  "romfs:/bin/message/English/common/townmap.dat", map.guide_keys, map.guides);
+    const auto& place = map.places[map.info_place];
+    const auto name = FindMapText(map.place_keys, map.place_names, "PLACENAME_" + place.label);
+    char guide_key[24];
+    std::snprintf(guide_key, sizeof(guide_key), "TM_GUIDE_%02u", unsigned(place.guide));
+    auto description = FindMapText(map.guide_keys, map.guides, guide_key);
+    for (size_t pos = 0; (pos = description.find("\\n", pos)) != std::string::npos; ++pos)
+        description.replace(pos, 2, " ");
+    const auto icon = "romfs:/bin/app/townmap/bin/town_map_00.arc#timg/__Combined.bntx#" +
+                      place.picture + "^q";
+    host.publish_i64(host.userdata, "map.info.x", map.info_on_left ? 0 : 640);
+    host.publish_text(host.userdata, "map.info.name", name.c_str());
+    host.publish_text(host.userdata, "map.info.description", description.c_str());
+    host.publish_text(host.userdata, "map.info.icon", icon.c_str());
 }
 
 inline void PublishLiveMap(const LiveMap& map, const EdenDsmodHostApi& host) {

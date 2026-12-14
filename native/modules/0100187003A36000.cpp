@@ -1284,6 +1284,17 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         return false;
     auto& state = *static_cast<State*>(instance);
     const std::string_view name(action);
+    if (name == "map_show_info") {
+        if (!state.map.configured || slot < 0 || slot / 2 >= static_cast<int64_t>(state.map.places.size()))
+            return false;
+        state.map.info_place = static_cast<int>(slot / 2);
+        state.map.info_on_left = slot % 2 != 0;
+        return true;
+    }
+    if (name == "map_hide_info") {
+        state.map.info_place = -1;
+        return true;
+    }
     if (name == "advance_message") {
         const auto& mailbox = state.battle_mailbox;
         uint32_t token{};
@@ -2872,6 +2883,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     UpdateBattlePartyOrder(state);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
+    eevee::PublishMapInfo(state.map, *host);
     host->publish_i64(host->userdata, "bag_item_detail_return", item_details && state.return_from_item_details ?
                       (battle_bag_open ? 2 : catch_bag_open ? 3 : 1) : 0);
     if (item_details) {
@@ -2993,6 +3005,11 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
                     pixel[0] = pixel[1] = pixel[2] = value;
                 }
             }
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
+        if (source == "module:eevee-map:info") {
+            const auto image = eevee::MapInfoPanel();
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }

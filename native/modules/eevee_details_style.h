@@ -320,6 +320,22 @@ inline acnh::Image MoveInfoPanel(std::string_view source) {
     return image;
 }
 
+inline acnh::Image MapInfoPanel() {
+    constexpr int width = 580, height = 932;
+    constexpr float radius = 24.0f;
+    const auto palette = MoveColors(0);
+    auto image = RoundedDetailsMask(width, height, radius);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const float edge = MoveBoxDistance(x + 0.5f, y + 0.5f, 0, 0, width, height, radius);
+            const auto& color = edge < 2.5f ? palette.rim : edge < 5.0f ? palette.border
+                                              : y < 138 ? palette.light : palette.shadow;
+            std::copy(color.begin(), color.end(), image.At(x, y));
+        }
+    }
+    return image;
+}
+
 inline acnh::Image MoveCategoryIcon(unsigned category) {
     acnh::Image image(44, 44);
     using RGB = std::array<uint8_t, 3>;
