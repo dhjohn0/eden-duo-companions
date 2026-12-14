@@ -1039,10 +1039,13 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     publish("bag_candy_evolved", after.max_hp &&
             (after.species != before.species || after.form != before.form));
     if (after.max_hp) {
-        const std::array values{after.max_hp, after.stats[0], after.stats[1], after.stats[2],
-                                after.stats[3], after.stats[4]};
-        const std::array previous{before.max_hp, before.stats[0], before.stats[1], before.stats[2],
-                                  before.stats[3], before.stats[4]};
+        // Party records store Speed before Special Attack and Special Defense.
+        const auto display_stats = [](const Member& member) {
+            return std::array{member.max_hp, member.stats[0], member.stats[1],
+                              member.stats[3], member.stats[4], member.stats[2]};
+        };
+        const auto values = display_stats(after);
+        const auto previous = display_stats(before);
         const auto label = [&](const char* key, const char* value) {
             host.publish_text(host.userdata, key, value);
         };
