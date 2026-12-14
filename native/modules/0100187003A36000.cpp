@@ -186,6 +186,7 @@ struct State {
     bool field_tab_sampled{};
     bool field_tab_restore_pending{true};
     eevee::LiveMap map;
+    eevee::EnvironmentalBackground environment;
     eevee::LiveBag bag;
     Clock::time_point next_read{};
     std::array<Member, 6> party{};
@@ -2586,7 +2587,9 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         state.ready = ReadParty(state, *host);
         const auto player = ResolvePlayer(*host);
         const auto owner = player ? ReadPointer(*host, player + PlayerStorageOwnerOffset) : 0;
+        const auto previous_environment = state.map.environment;
         eevee::SampleLiveMap(state.map, *host, player, owner);
+        if (state.in_battle || state.in_catch) state.map.environment = previous_environment;
         if (bag_open || battle_bag_open || catch_bag_open)
             eevee::SampleLiveBag(state.bag, *host, owner);
         if (bag_open || battle_bag_open) {
@@ -3018,6 +3021,9 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     SampleBattlePartyStatus(state);
     UpdateBattlePartyOrder(state);
     PublishBattle(state, *host);
+    state.environment.Update(state.map.environment, now);
+    const auto environment_key = state.environment.Key();
+    host->publish_text(host->userdata, "eevee.environment", environment_key.c_str());
     eevee::PublishLiveMap(state.map, *host, now);
     eevee::PublishMapInfo(state.map, *host);
     if (item_details && bag_open && bag.ready && !state.commands.Pending() && !state.evolution_item_active &&
@@ -3136,6 +3142,12 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
                 return false;
             sink(receiver, 1024, 1024, state.font.rgba.data(), state.font.rgba.size());
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee: loaded game font atlas");
+            return true;
+        }
+        if (source.starts_with(eevee::EnvironmentPrefix)) {
+            const auto image = eevee::EnvironmentImage(source.substr(eevee::EnvironmentPrefix.size()));
+            if (image.Empty()) return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
         if (source.starts_with(eevee::PageBackgroundPrefix)) {

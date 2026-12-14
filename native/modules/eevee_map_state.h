@@ -2,6 +2,7 @@
 #pragma once
 
 #include "eevee_party_icons.h"
+#include "eevee_environment.h"
 #include "flatbuffer_table.h"
 #include "sw_text.h"
 
@@ -91,6 +92,8 @@ struct MapPlace {
 struct LiveMap {
     std::array<MapPlace, 43> places{};
     std::vector<std::pair<uint64_t, uint16_t>> indoor_anchors;
+    std::vector<std::pair<uint64_t, Environment>> environments;
+    Environment environment = Environment::Neutral;
     std::array<uint8_t, 16> arrivals{};
     uint16_t player_anchor = MapAnchors.size();
     uint16_t pin_anchor = MapAnchors.size();
@@ -210,7 +213,10 @@ inline bool LoadLiveMap(LiveMap& map, const EdenDsmodHostApi& host) {
     }
 
     map.indoor_anchors.clear();
+    map.environments.clear();
     return ReadMapNames(zones, [&](size_t, uint64_t hash, std::string_view zone) {
+        const auto environment = ClassifyEnvironment(zone);
+        if (environment != Environment::Neutral) map.environments.emplace_back(hash, environment);
         if (const auto parent = ParentMapZone(zone)) {
             for (const auto& place : map.places) {
                 if (place.zone == parent || place.second_zone == parent) {
@@ -255,6 +261,23 @@ inline uint16_t ReadMapAnchor(const LiveMap& map, const EdenDsmodHostApi& host, 
             return indoor->second;
     }
     return MapAnchors.size();
+}
+
+inline bool ReadEnvironment(LiveMap& map, const EdenDsmodHostApi& host, uint64_t player) {
+    uint64_t field{}; unsigned count{}; std::array<uint64_t, 10> entries{};
+    if (!player || !ReadMapMemory(host, player + 0xb8, field) || !field ||
+        !ReadMapMemory(host, field + 0x378, count) || !count || count > entries.size() ||
+        !host.read_memory(host.userdata, field + 0x328, entries.data(), count * sizeof(uint64_t))) return false;
+    Environment best = Environment::Neutral; bool any = false;
+    for (unsigned i = 0; i < count; ++i) {
+        uint64_t hash{};
+        if (!entries[i] || !ReadMapMemory(host, entries[i] + 0x3c0, hash) || !hash) continue;
+        any = true;
+        const auto found = std::ranges::find(map.environments, hash, &std::pair<uint64_t, Environment>::first);
+        if (found != map.environments.end() && EnvironmentPriority(found->second) > EnvironmentPriority(best)) best = found->second;
+    }
+    if (any) map.environment = best;
+    return any;
 }
 
 inline bool LoadMapEncounters(LiveMap& map, const EdenDsmodHostApi& host) {
@@ -343,6 +366,7 @@ inline void SampleLiveMap(LiveMap& map, const EdenDsmodHostApi& host, uint64_t p
         return;
 
     map.player_anchor = ReadMapAnchor(map, host, player);
+    ReadEnvironment(map, host, player);
     // The game's event flag reader starts at +0xff8, with system flags at bit 0x80.
     uint64_t flag_work{}, system_table{};
     map.discovery_valid = player_owner && ReadMapMemory(host, player_owner + 0x80, flag_work) &&

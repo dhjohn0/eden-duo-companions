@@ -35,8 +35,8 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
     top = 950
     background = {"type": "image", "rect": [0, 0, canvas_width, top + 2],
                   "src": f"module:eevee-page:{theme}"}
-    widgets = [{"type": "rect", "rect": [0, top + 2, canvas_width, canvas_height - top - 2],
-                "bg": "#1D191C", "frame": 0}]
+    widgets = [{"type": "image", "rect": [0, top + 2, canvas_width, canvas_height - top - 2],
+                "src": "module:eevee-environment:343735,454946,303534", "src_bind": "eevee.environment"}]
     first_center, last_center = 212, canvas_width - 118
     intervals = max(len(tabs) - 1, 1)
     available_pitch = (last_center - first_center) // intervals
