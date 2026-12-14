@@ -132,7 +132,6 @@ constexpr auto MessageFreshness = std::chrono::milliseconds(100);
 
 struct Member {
     uint64_t address{};
-    bool starter{};
     std::array<char, 49> name{};
     std::array<char, 24> icon{};
     std::array<unsigned, 4> moves{}, move_pp{}, move_pp_ups{};
@@ -456,7 +455,6 @@ bool ReadParty(State& state, const EdenDsmodHostApi& host) {
     for (unsigned slot = 0; slot < party.size(); ++slot) {
         auto& member = party[slot];
         const unsigned index = indices[slot];
-        member.starter = index != EmptySlot && index == indices[6];
         if (index == EmptySlot) {
             std::snprintf(member.name.data(), member.name.size(), "Empty slot");
             continue;
@@ -1707,8 +1705,6 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     };
     if (state.popup == Popup::Menu) {
         char anchor[32];
-        host.publish_i64(host.userdata, "party_menu_starter", !state.in_battle && member->starter);
-        host.publish_i64(host.userdata, "party_menu_regular", state.in_battle || !member->starter);
         const char* menu = state.in_battle && !CanBattleSwitch(state, *member) ? "party_details_menu" : "party_menu";
         const auto position = std::ranges::find(state.battle_party_order,
                                                 static_cast<size_t>(member - state.party.data()));
