@@ -271,7 +271,7 @@ inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t o
                 const auto data = ReadDetailsFile(host, path, 36);
                 if (data.size() == 36) {
                     bag.party_items[id] = ReadPartyItemEffect(data);
-                    bag.hide_quantity[id] = data[13] == 4 || data[13] == 7;
+                    bag.hide_quantity[id] = id == 126 || data[13] == 4 || data[13] == 7;
                     // The item table classifies medicine usable from the battle Bag as type 2.
                     bag.battle_medicine[id] = data[11] == 2;
                     bag.party_items_read[id] = true;
