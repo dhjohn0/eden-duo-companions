@@ -1555,9 +1555,9 @@ eevee_escape_transfer_result:
 .Levolution_scene_spend_failed:
     mov w0, #4
 .Levolution_scene_cleanup:
-    // The normal caller fades back in after leaving its scene. Use the
-    // native field fade with the same black-to-transparent transition as
-    // the game's return from battle, now that the field is ticking again.
+    // The native Bag returns from evolution with transition mode 2:
+    // black to transparent over two frames. Use that same reveal on the
+    // loaded field after the evolution task has closed.
     mov w28, w0
     adrp x8, eevee_field_fade_manager_page
     ldr x8, [x8, #0xcf8]
@@ -1572,11 +1572,11 @@ eevee_escape_transfer_result:
     mov w8, #0x437f0000
     str w8, [sp, #28]
     mov w1, wzr
-    mov w2, #1
+    mov w2, #2
     mov x3, sp
     add x4, sp, #16
-    mov w5, #30
-    mov w6, wzr
+    mov w5, #2
+    mov w6, #1
     mov w7, wzr
     bl eevee_native_field_fade
     add sp, sp, #32
