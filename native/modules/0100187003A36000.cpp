@@ -841,12 +841,9 @@ void PublishItemDetails(State& state, const EdenDsmodHostApi& host, eevee::BagVi
     const bool available = present && bag.action == eevee::BagAction::Menu;
     const bool use = available && (view == eevee::BagView::Catch ?
         CatchBagActionAvailable(state, *item) : BagUseAvailable(state, *item));
-    const bool swap = available && !use && BagCanSwap(state);
-    host.publish_i64(host.userdata, "bag_detail_use", use && view != eevee::BagView::Catch);
-    host.publish_i64(host.userdata, "bag_detail_swap", swap);
-    host.publish_i64(host.userdata, "bag_detail_catch", use && view == eevee::BagView::Catch);
-    host.publish_text(host.userdata, "bag_detail_catch_text",
-                      use && eevee::IsCatchBall(item->id) ? "Switch" : "Use");
+    host.publish_i64(host.userdata, "bag_detail_use", use);
+    host.publish_text(host.userdata, "bag_detail_use_text",
+                      use && view == eevee::BagView::Catch && eevee::IsCatchBall(item->id) ? "Switch" : "Use");
     host.publish_i64(host.userdata, "bag_detail_present", present);
     if (!present)
         return;
@@ -1299,10 +1296,8 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
     if (name == "bag_detail_apply") {
         if (!state.was_item_details || state.bag.action != eevee::BagAction::Menu)
             return false;
-        if (slot < 0 || slot > 2 || (slot == 2) != state.in_catch)
-            return false;
-        const bool accepted = slot == 2 ? PartyAction(instance, "catch_bag_apply", 0) :
-            HandleBagAction(state, slot == 0 ? "bag_use" : "bag_swap", 0);
+        const bool accepted = state.in_catch ? PartyAction(instance, "catch_bag_apply", 0) :
+            HandleBagAction(state, "bag_use", 0);
         state.return_from_item_details = accepted;
         return accepted;
     }

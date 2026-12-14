@@ -534,19 +534,14 @@ def bag_item_details(actions):
          "color": "#382F20", "text_scale": 6, "text_min_scale": 4, "fit_text": True,
          "max_lines": 7, "wrap_width": 670, **visible},
     ]
-    labels = (("use", {"text": "Use"}), ("swap", {"text": "Swap"}),
-              ("catch", {"bind_text": "bag_detail_catch_text"}))
-    for i, (command, text) in enumerate(labels):
-        bind = f"bag_detail_{command}"
-        action = f"bag_detail_apply_{command}"
-        actions[action] = {"kind": "module", "action": "bag_detail_apply",
-                           "argument": i, "enabled_bind": bind}
-        widgets.extend([
-            {"type": "button", "rect": [430, 817, 380, 90], "pill": True, "border": 0,
-             "bg": "#6E4B1D", "color": "#6E4B1D", "on_tap": action, "need_bind": bind},
-            {"type": "label", "rect": [620, 843, 350, 0], "align": "center", "text_scale": 6,
-             "color": "#FFF3C8", "need_bind": bind, **text},
-        ])
+    actions["bag_detail_apply"] = {"kind": "module", "action": "bag_detail_apply",
+                                   "enabled_bind": "bag_detail_use"}
+    widgets.extend([
+        {"type": "button", "rect": [430, 817, 380, 90], "pill": True, "border": 0,
+         "bg": "#6E4B1D", "color": "#6E4B1D", "on_tap": "bag_detail_apply", "need_bind": "bag_detail_use"},
+        {"type": "label", "rect": [620, 843, 350, 0], "align": "center", "text_scale": 6,
+         "color": "#FFF3C8", "bind_text": "bag_detail_use_text", "need_bind": "bag_detail_use"},
+    ])
     return widgets
 
 
