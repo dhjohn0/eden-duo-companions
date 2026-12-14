@@ -933,7 +933,7 @@ void PublishItemDetails(State& state, const EdenDsmodHostApi& host, eevee::BagVi
         }
     }
     char value[64], fallback[24];
-    std::snprintf(value, sizeof(value), "%sitem_%04u^j", eevee::BallKeyPrefix.data(), eevee::BagIcon(item->id));
+    std::snprintf(value, sizeof(value), "%sitem_%04u^j", eevee::BallKeyPrefix.data(), eevee::BagIcon(item->id, bag, state.detail_text.move_data));
     host.publish_text(host.userdata, "bag_detail_icon", value);
     std::snprintf(fallback, sizeof(fallback), "Item %u", item->id);
     host.publish_text(host.userdata, "bag_detail_name", eevee::NameAt(bag.names, item->id, fallback));
@@ -3049,13 +3049,13 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             if (swapped)
                 state.toasts.Push("Swapped items.");
         }
-        eevee::PublishLiveBag(bag, *host, eevee::BagView::Field, [&](const auto& item) { return !BagUseAvailable(state, item); });
+        eevee::PublishLiveBag(bag, *host, eevee::BagView::Field, state.detail_text.move_data, [&](const auto& item) { return !BagUseAvailable(state, item); });
         PublishBagActions(state, *host);
     } else if (battle_bag_open && state.in_battle) {
-        eevee::PublishLiveBag(bag, *host, eevee::BagView::Battle, [&](const auto& item) { return !BagUseAvailable(state, item); });
+        eevee::PublishLiveBag(bag, *host, eevee::BagView::Battle, state.detail_text.move_data, [&](const auto& item) { return !BagUseAvailable(state, item); });
         PublishBagActions(state, *host);
     } else if (catch_bag_open && state.in_catch) {
-        eevee::PublishLiveBag(bag, *host, eevee::BagView::Catch, [&](const auto& item) {
+        eevee::PublishLiveBag(bag, *host, eevee::BagView::Catch, state.detail_text.move_data, [&](const auto& item) {
             return !CatchBagActionAvailable(state, item);
         });
         const auto* item = eevee::CatchBagRow(bag, bag.source_row);

@@ -280,13 +280,22 @@ inline void SampleLiveBag(LiveBag& bag, const EdenDsmodHostApi& host, uint64_t o
     }
 }
 
-inline unsigned BagIcon(unsigned id) {
-    // The shared archive has representative discs and species candy artwork.
+inline unsigned BagIcon(unsigned id, const LiveBag& bag, std::span<const uint8_t> moves) {
     if (id >= 328 && id <= 387) {
         constexpr std::array discs{328u, 329u, 330u, 332u, 333u, 334u, 335u, 338u,
                                    345u, 349u, 350u, 351u, 353u, 357u};
-        return std::ranges::find(discs, id) != discs.end() ? id : 328;
+        const auto move = MoveData(moves, bag.tm_moves[id - 328]);
+        if (!move.empty()) {
+            for (const auto disc : discs) {
+                const auto reference = MoveData(moves, bag.tm_moves[disc - 328]);
+                if (!reference.empty() && reference[0] == move[0])
+                    return disc;
+            }
+        }
+        return 328;
     }
+    if (id == 736 || id == 873)
+        return 456;
     if (id >= 988 && id <= 1057)
         return 978;
     return id;
@@ -339,7 +348,7 @@ inline const BagItem* CatchBagRow(const LiveBag& bag, size_t row) {
 }
 
 template <typename IsDimmed>
-void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, BagView view, IsDimmed is_dimmed) {
+void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, BagView view, std::span<const uint8_t> moves, IsDimmed is_dimmed) {
     const auto set = [&](const char* key, int64_t value) { host.publish_i64(host.userdata, key, value); };
     const auto selected = view == BagView::Catch ? CatchBagPocket :
                           view == BagView::Battle ? bag.battle_selected : bag.selected;
@@ -362,7 +371,7 @@ void PublishLiveBag(const LiveBag& bag, const EdenDsmodHostApi& host, BagView vi
             std::snprintf(key, sizeof(key), "bag_icon_%zu", row);
             std::snprintf(value, sizeof(value),
                           "%sitem_%04u^j", BallKeyPrefix.data(),
-                          BagIcon(item.id));
+                          BagIcon(item.id, bag, moves));
             host.publish_text(host.userdata, key, value);
             std::snprintf(key, sizeof(key), "bag_name_%zu", row);
             std::snprintf(fallback, sizeof(fallback), "Item %u", item.id);
