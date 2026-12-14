@@ -1291,6 +1291,8 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.map.info_on_left = slot % 2 != 0;
         return true;
     }
+    if (name == "map_keep_info")
+        return true;
     if (name == "map_hide_info") {
         state.map.info_place = -1;
         return true;

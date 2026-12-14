@@ -303,7 +303,7 @@ inline bool LoadMapEncounters(LiveMap& map, const EdenDsmodHostApi& host) {
 inline bool ReadMapDex(LiveMap& map, const EdenDsmodHostApi& host, uint64_t player_owner) {
     uint64_t dex{};
     if (!player_owner || !ReadMapMemory(host, player_owner + 0x88, dex) || !dex ||
-        !ReadMapMemory(host, dex + 0x20dc, map.caught))
+        !ReadMapMemory(host, dex + 0xdc, map.caught))
         return false;
 
     // The game's seen check combines four gender and appearance banks.

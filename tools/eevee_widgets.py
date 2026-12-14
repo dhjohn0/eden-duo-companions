@@ -434,10 +434,10 @@ def map_encounter_list():
     for side, x in (("left", 67), ("right", 687)):
         scroll_id = f"map_encounters_{side}"
         visible = f"map.encounters.{side}"
-        row_height = 70
-        top = 391
+        row_height = 76
+        top = 272
         scrolls.append({
-            "id": scroll_id, "rect": [x, top, 486, 414], "row_h": row_height,
+            "id": scroll_id, "rect": [x, top, 486, 805 - top], "row_h": row_height,
             "show_bind": visible, "count_bind": visible,
             "reset_bind": "map.encounters.place", "bar_w": 7,
             "bar": "#526652", "bar_track": "#253B2920",
@@ -445,13 +445,13 @@ def map_encounter_list():
         row = {"repeat": 200, "repeat_bind": visible,
                "repeat_dy": row_height, "scroll": scroll_id}
         dim = "map.encounters.dim.{i}"
-        label = {"type": "label", "rect": [x + 78, top + 20, 390, 0],
+        label = {"type": "label", "rect": [x + 94, top + 23, 374, 0],
                  "text_scale": 4, "max_lines": 1, "align": "left",
                  "bind_text": "map.encounters.name.{i}", **row}
         widgets.extend([
             {"type": "rect", "rect": [x, top + row_height - 2, 468, 1],
              "bg": "#28495940", "frame": 0, **row},
-            {"type": "image", "rect": [x + 6, top + 5, 60, 60],
+            {"type": "image", "rect": [x, top - 6, 88, 88],
              "src_bind": "map.encounters.icon.{i}", "src_hold": False,
              "tint_bind": dim, "tint_colors": ["#FFFFFFFF", "#80FFFFFF"], **row},
             {**label, "color": "#263820", "hide_bind": dim},
