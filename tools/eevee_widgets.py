@@ -591,6 +591,10 @@ def slide_up_sheet(canvas_width, canvas_height, *, visible, close, top):
         {"type": "image", "rect": [3, top + 3, canvas_width - 6, height - 3], "src": "module:eevee-details:panel-selector",
          "tint": "#263D34", **show},
         tap_rect(sheet, tap_block=True, **show),
+        {"type": "button", "rect": [1143, top + 10, 60, 56], "pill": True, "border": 0,
+         "bg": "#425F50", "color": "#425F50", "on_tap": close, **show},
+        {"type": "image", "rect": [1160, top + 25, 26, 26], "src": "module:eevee-folder-close",
+         "tint": TAB_TEXT, **show},
     ]
 
 
@@ -606,10 +610,6 @@ def pokemon_selector(canvas_width, canvas_height, *, visible, close, title, card
             "color": "#C1DAC8", "align": "right", "fit_text": True, "max_lines": 1,
             "wrap_width": 500, "text_min_scale": 2, "bind_text": subtitle, **show}]
           if subtitle else []),
-        {"type": "button", "rect": [1143, top + 10, 60, 56], "pill": True, "border": 0,
-         "bg": "#425F50", "color": "#425F50", "on_tap": close, **show},
-        {"type": "image", "rect": [1160, top + 25, 26, 26], "src": "module:eevee-folder-close",
-         "tint": TAB_TEXT, **show},
         *pokemon_cards({**cards, "origin": [left, top + 85], "layout": "vertical",
                         "anim": show["anim"]}),
     ]
@@ -621,35 +621,32 @@ def bag_candy_result(actions, canvas_width, canvas_height):
     show, frame = slide_up_sheet(canvas_width, canvas_height, visible="bag_candy_result",
                                  close=close, top=512)
 
-    def label(rect, scale, color=TAB_TEXT, **fields):
+    def label(rect, scale, color=TAB_TEXT, *, text_min_scale=3, **fields):
         return {"type": "label", "rect": rect, "text_scale": scale, "color": color,
-                "max_lines": 1, "wrap_width": rect[2], "fit_text": True, "text_min_scale": 3,
+                "max_lines": 1, "wrap_width": rect[2], "fit_text": True, "text_min_scale": text_min_scale,
                 **show, **fields}
 
     widgets = [
         *frame,
-        {"type": "image", "rect": [38, 552, 148, 148],
-         "src": "module:eevee-details:panel-selector", "tint": "#ACCDB5", **show},
-        {"type": "image", "rect": [49, 563, 126, 126],
+        label([38, 538, 560, 0], 5, text="Rare Candy"),
+        {"type": "image", "rect": [38, 602, 1164, 442],
+         "src": "module:eevee-details:panel-candy-result", "tint": "#355848", **show},
+        {"type": "image", "rect": [67, 610, 130, 130],
          "src_bind": "bag_candy_icon", "src_hold": False, **show},
-        label([214, 548, 560, 0], 4, "#C1DAC8", text="Rare Candy"),
-        label([214, 590, 690, 0], 7, bind_text="bag_candy_name"),
-        label([214, 654, 165, 0], 5, bind_text="bag_candy_level"),
-        label([391, 657, 260, 0], 4, "#C1DAC8", text="Evolved",
+        label([220, 640, 547, 0], 8, "#F3F8EE", text_min_scale=2, bind_text="bag_candy_name"),
+        label([807, 652, 190, 0], 5, "#C1DAC8", text="Evolved",
               hide_bind="bag_candy_not_evolved"),
-        {"type": "button", "rect": [858, 995, 346, 56], "pill": True, "border": 0,
-         "text": "Done", "text_scale": 5, "bg": "#ACCDB5", "color": "#233C32",
-         "on_tap": close, **show},
+        label([1106, 652, 137, 0], 5, "#F3F8EE", text_min_scale=2,
+              align="center", bind_text="bag_candy_level"),
+        {"type": "rect", "rect": [70, 738, 1100, 2], "bg": "#698A76",
+         "color": TRANSPARENT, "frame": 0, **show},
     ]
     for i, stat in enumerate(("HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed")):
-        x, y = 38 + 394 * (i % 3), 732 + 126 * (i // 3)
+        x, y = 72 + 375 * (i % 3), 762 + 124 * (i // 3)
         widgets.extend([
-            {"type": "image", "rect": [x, y, 376, 110],
-             "src": "module:eevee-details:panel-selector", "tint": "#3F5A4D", **show},
-            label([x + 20, y + 12, 250, 0], 4, "#C1DAC8", text=stat),
-            label([x + 20, y + 52, 130, 0], 6, bind_text=f"bag_candy_stat_{i}"),
-            label([x + 253, y + 54, 103, 0], 5, "#CBF1AD", align="right",
-                  bind_text=f"bag_candy_gain_{i}"),
+            label([x, y, 250, 0], 4, "#C1DAC8", text=stat),
+            label([x, y + 40, 120, 0], 6, bind_text=f"bag_candy_stat_{i}"),
+            label([x + 148, y + 42, 130, 0], 5, "#CBF1AD", bind_text=f"bag_candy_gain_{i}"),
         ])
     return widgets
 

@@ -186,6 +186,8 @@ inline acnh::Image DetailsPanel(std::string_view name) {
         return RoundedDetailsMask(608, 546, 24.0f);
     if (name == "info")
         return RoundedDetailsMask(364, 278, 24.0f);
+    if (name == "candy-result")
+        return RoundedDetailsMask(1164, 442, 28.0f);
     if (name == "selector")
         return RoundedDetailsMask(1240, 428, 26.0f, false);
     return {};
