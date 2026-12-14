@@ -336,14 +336,14 @@ inline void SampleLiveMap(LiveMap& map, const EdenDsmodHostApi& host, uint64_t p
     if (!map.configured)
         return;
 
-    if (map.info_place >= 0 && MapArrived(map, map.places[map.info_place]))
-        map.dex_valid = ReadMapDex(map, host, player_owner);
     map.player_anchor = ReadMapAnchor(map, host, player);
     // The game's event flag reader starts at +0xff8, with system flags at bit 0x80.
     uint64_t flag_work{}, system_table{};
     map.discovery_valid = player_owner && ReadMapMemory(host, player_owner + 0x80, flag_work) &&
                           flag_work && ReadMapMemory(host, flag_work + 0x1978, system_table) &&
                           system_table && ReadMapMemory(host, flag_work + 0x1008, map.arrivals);
+    if (map.info_place >= 0 && MapArrived(map, map.places[map.info_place]))
+        map.dex_valid = ReadMapDex(map, host, player_owner);
     if (!map.logged && map.discovery_valid && map.player_anchor < MapAnchors.size()) {
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Map: sampled current zone and discovery flags");
         map.logged = true;
