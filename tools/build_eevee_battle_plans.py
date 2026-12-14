@@ -17,7 +17,7 @@ TITLE = "0100187003A36000"
 HOOKS = {
     "eevee_evolution_outer_phase": (0x83D5C8, 0x83D498, "686a40b9f40301aa1f15007128210054", 0),
     "eevee_evolution_inner_phase": (0x8415E0, 0x8414B0, "293a00b0298120912879a8b80801098b", 0),
-    "eevee_evolution_field_return": (0x841790, 0x841660, "e1031f32e00313aa48000014", 0),
+    "eevee_evolution_field_return": (0x83D924, 0x83D7F4, "e00300324800001468e641f9", 0),
     "eevee_forced_close_list": (0x86935C, 0x86922C, "a87242b908140035b4a20991b6c20991", 0),
     "eevee_forced_close_alt": (0x867A08, 0x8678D8, "d73e40f968124339c8feff34", 0),
     "eevee_forced_switch_tick": (0xAA69D0, 0xAA6910, "68f2cc391f11007188020054892700d0", 0),

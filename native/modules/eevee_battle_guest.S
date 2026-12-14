@@ -1319,7 +1319,7 @@ eevee_escape_transfer_result:
     str wzr, [x25, #LevelMove]
     str wzr, [x25, #LevelMoveChoice]
     stp wzr, wzr, [x25, #80]
-    str wzr, [x25, #88]
+    stp wzr, wzr, [x25, #88]
     str w21, [x25, #EvolutionItemId]
     cmp w21, #50
     b.eq .Luse_level_up_candy
@@ -1525,15 +1525,15 @@ eevee_escape_transfer_result:
     b .Levolution_item_block_field
 
 .Levolution_scene_result:
-    // Status 2 is an intermediate return scene. Keep its argument until
-    // the field is running again and the return scene has sent its fade.
-    ldr w8, [x25, #EvolutionSceneStatus]
-    cmp w8, #2
-    b.lo .Levolution_item_allow_field
-    b.hi .Levolution_item_verify_species
+    // The two scene phases share the request. The native task's final
+    // return is the handoff, even when the intermediate status stays at 2.
     ldr w8, [x25, #88]
     cbz w8, .Levolution_item_allow_field
-.Levolution_item_verify_species:
+    ldr w8, [x25, #92]
+    add w8, w8, #1
+    str w8, [x25, #92]
+    cmp w8, #45
+    b.lo .Levolution_item_allow_field
     mov x0, x20
     bl eevee_native_species
     ldr w8, [x25, #EvolutionSpecies]
@@ -1630,24 +1630,19 @@ eevee_evolution_inner_phase:
     adrp x9, eevee_evolution_inner_table
     b eevee_evolution_inner_phase_resume
 
-// Status 2 starts a second native scene. Mark when it requests its
-// transition so the field tick can start the separate fade-in afterward.
+// The native outer task returns true only after its child scene closes.
 .global eevee_evolution_field_return
 eevee_evolution_field_return:
-    mov w1, #2
-    cbz x20, .Levolution_return_native
     adrp x8, eevee_mailbox
     add x8, x8, :lo12:eevee_mailbox
     add x8, x8, #1, lsl #12
-    ldr w9, [x8, #EvolutionItemState]
-    cmp w9, #2
-    b.ne .Levolution_return_native
-    ldr x9, [x20, #0x78]
+    ldr x9, [x19, #0x98]
     cmp x9, x8
     b.ne .Levolution_return_native
     mov w9, #1
     str w9, [x8, #88]
 .Levolution_return_native:
+    mov w0, #1
     b eevee_evolution_return_resume
 
 .Lapply_field_item:
