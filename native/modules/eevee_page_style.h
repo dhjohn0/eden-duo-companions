@@ -49,6 +49,8 @@ inline std::optional<PageTheme> ResolvePageTheme(std::string_view key) {
         if (entry.name == key) {
             if (!lighter)
                 return entry.theme;
+            if (key == "bag" || key == "battle_item")
+                return PageTheme{0x886931, 0xE6C76D};
             return PageTheme{BlendPageColor(entry.theme.fill, 0xF0F5E9, 0.19f),
                              BlendPageColor(entry.theme.border, 0xF0F5E9, 0.21f)};
         }

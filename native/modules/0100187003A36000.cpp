@@ -193,6 +193,7 @@ struct State {
     bool in_catch{};
     bool encounter_visible{};
     bool catch_ready{};
+    bool was_item_details{}, return_from_item_details{};
     uint32_t catch_selected_ball{};
     bool catch_aiming{};
     bool catch_aim_page{};
@@ -819,6 +820,52 @@ bool CatchBagActionAvailable(const State& state, const eevee::BagItem& item) {
             (eevee::IsCatchBall(item.id) && item.id != state.catch_selected_ball));
 }
 
+bool BagCanSwap(const State& state) {
+    const auto& bag = state.bag;
+    return !state.in_battle && !state.in_catch && state.writer.write_batch &&
+           bag.pockets[bag.selected].size() > 1;
+}
+
+std::string_view BagParentPage(std::string_view page) {
+    if (page == "bag_details" || page == "battle_item_details" || page == "wild_catch_bag_details")
+        page.remove_suffix(std::string_view("_details").size());
+    return page;
+}
+
+void PublishItemDetails(State& state, const EdenDsmodHostApi& host, eevee::BagView view) {
+    auto& bag = state.bag;
+    const auto* item = !bag.ready ? nullptr : view == eevee::BagView::Catch ?
+        eevee::CatchBagRow(bag, bag.source_row) : view == eevee::BagView::Battle ?
+        eevee::BattleBagRow(bag, bag.source_row) : bag.Find(bag.source.id);
+    const bool present = item && item->id == bag.source.id && item->offset == bag.source.offset;
+    const bool available = present && bag.action == eevee::BagAction::Menu;
+    const bool use = available && (view == eevee::BagView::Catch ?
+        CatchBagActionAvailable(state, *item) : BagUseAvailable(state, *item));
+    const bool swap = available && !use && BagCanSwap(state);
+    host.publish_i64(host.userdata, "bag_detail_use", use && view != eevee::BagView::Catch);
+    host.publish_i64(host.userdata, "bag_detail_swap", swap);
+    host.publish_i64(host.userdata, "bag_detail_catch", use && view == eevee::BagView::Catch);
+    host.publish_text(host.userdata, "bag_detail_catch_text",
+                      use && eevee::IsCatchBall(item->id) ? "Switch" : "Use");
+    host.publish_i64(host.userdata, "bag_detail_present", present);
+    if (!present)
+        return;
+    bag.source = *item;
+    if (bag.descriptions.empty()) {
+        const auto data = eevee::ReadDetailsFile(host, "romfs:/bin/message/English/common/iteminfo.dat");
+        if (!data.empty())
+            sw_text::ReadDat(data.data(), data.size(), bag.descriptions);
+    }
+    char value[64], fallback[24];
+    std::snprintf(value, sizeof(value), "%sitem_%04u^j", eevee::BallKeyPrefix.data(), eevee::BagIcon(item->id));
+    host.publish_text(host.userdata, "bag_detail_icon", value);
+    std::snprintf(fallback, sizeof(fallback), "Item %u", item->id);
+    host.publish_text(host.userdata, "bag_detail_name", eevee::NameAt(bag.names, item->id, fallback));
+    std::snprintf(value, sizeof(value), "\xC3\x97%u", item->count);
+    host.publish_text(host.userdata, "bag_detail_quantity", value);
+    host.publish_text(host.userdata, "bag_detail_description", eevee::NameAt(bag.descriptions, item->id, ""));
+}
+
 bool SwapBagItems(State& state, const EdenDsmodHostApi& host) {
     auto& bag = state.bag;
     if (!bag.ready || !bag.source.id || !bag.destination.id || !state.writer.write_batch ||
@@ -978,12 +1025,6 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         } else if (bag.action == eevee::BagAction::Closed) {
             bag.source = item;
             bag.source_row = static_cast<size_t>(slot);
-            if ((state.in_battle || items.size() < 2 || !state.writer.write_batch) && !BagUseAvailable(state)) {
-                bag.Close();
-                if (state.in_battle)
-                    state.toasts.Push("No Pok\u00e9mon can use this item right now.");
-                return false;
-            }
             bag.action = eevee::BagAction::Menu;
         }
         return true;
@@ -1193,7 +1234,7 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
             host.publish_text(host.userdata, key, cost ? value : "Unavailable");
         }
     }
-    const bool can_swap = !state.in_battle && state.writer.write_batch && bag.pockets[bag.selected].size() > 1;
+    const bool can_swap = BagCanSwap(state);
     const auto popup = [&](const char* variant, bool visible) {
         char key[32];
         std::snprintf(key, sizeof(key), "bag_menu_%s_open", variant);
@@ -1204,10 +1245,11 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
     popup("use", menu && can_use && !can_swap);
     popup("swap", menu && can_swap && !can_use);
     popup("both", menu && can_use && can_swap);
+    popup("details", menu && !can_use && !can_swap);
     if (menu) {
         const int64_t scroll = host.get_i64 ? host.get_i64(host.userdata, "@scroll:bag_items", 0) : 0;
         const int64_t center = 124 + static_cast<int64_t>(bag.source_row) * 94 - scroll;
-        const int64_t half_height = can_use && can_swap ? 102 : 53;
+        const int64_t half_height = 53 + 49 * (int(can_use) + int(can_swap));
         publish("bag_menu_y", std::clamp<int64_t>(center - half_height, 65, 900 - 2 * half_height));
     }
     const bool choose_target = use && !choose_move && !state.evolution_item_active && !after.max_hp &&
@@ -1251,14 +1293,23 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             mailbox.store_u32(mailbox.userdata, MessageRequestMailbox, token);
         return true;
     }
+    if (name == "bag_detail_apply") {
+        if (!state.was_item_details || state.bag.action != eevee::BagAction::Menu)
+            return false;
+        if (slot < 0 || slot > 2 || (slot == 2) != state.in_catch)
+            return false;
+        const bool accepted = slot == 2 ? PartyAction(instance, "catch_bag_apply", 0) :
+            HandleBagAction(state, slot == 0 ? "bag_use" : "bag_swap", 0);
+        state.return_from_item_details = accepted;
+        return accepted;
+    }
     if (name == "catch_bag_item" || name == "catch_bag_apply") {
         auto& bag = state.bag;
-        if (!state.in_catch || !state.catch_ready || !bag.ready || state.commands.Pending() ||
-            Clock::now() - state.catch_last_tick >= MessageFreshness)
+        if (!state.in_catch || !bag.ready)
             return false;
         if (name == "catch_bag_item") {
             const auto* item = slot < 0 ? nullptr : eevee::CatchBagRow(bag, static_cast<size_t>(slot));
-            if (!item || !CatchBagActionAvailable(state, *item)) {
+            if (!item) {
                 bag.Close();
                 return false;
             }
@@ -1267,6 +1318,8 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             bag.action = eevee::BagAction::Menu;
             return true;
         }
+        if (Clock::now() - state.catch_last_tick >= MessageFreshness)
+            return false;
         const auto* item = eevee::CatchBagRow(bag, bag.source_row);
         const auto& mailbox = state.battle_mailbox;
         if (bag.action != eevee::BagAction::Menu || !item || item->id != bag.source.id ||
@@ -1761,7 +1814,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                                                              : "Eevee Battle: guest mailbox unavailable");
     }
     const char* current_page = host.get_text ? host.get_text(host.userdata, "__page") : nullptr;
-    const std::string_view page = current_page ? current_page : "";
+    const auto page = BagParentPage(current_page ? current_page : "");
     constexpr std::array battle_pages{"battle", "battle_fight", "battle_pokemon", "battle_item"};
     constexpr std::array field_pages{"party", "box", "pokedex", "bag", "map", "trainer", "exclusives"};
     const bool on_battle_party = page == "battle_pokemon" || page == "battle_pokemon_details";
@@ -2384,7 +2437,15 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     auto& state = *static_cast<State*>(instance);
     const auto now = Clock::now();
     const char* page = host->get_text ? host->get_text(host->userdata, "__page") : nullptr;
-    const std::string_view current_page = page ? page : "";
+    const std::string_view raw_page = page ? page : "";
+    const auto current_page = BagParentPage(raw_page);
+    const bool item_details = raw_page != current_page;
+    if (!item_details) {
+        if (state.was_item_details && !state.return_from_item_details)
+            state.bag.Close();
+        state.return_from_item_details = false;
+    }
+    state.was_item_details = item_details;
     const bool bag_open = current_page == "bag";
     const bool battle_bag_open = current_page == "battle_item";
     const bool catch_bag_open = current_page == "wild_catch_bag";
@@ -2813,6 +2874,12 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     UpdateBattlePartyOrder(state);
     PublishBattle(state, *host);
     eevee::PublishLiveMap(state.map, *host);
+    host->publish_i64(host->userdata, "bag_item_detail_return", item_details && state.return_from_item_details ?
+                      (battle_bag_open ? 2 : catch_bag_open ? 3 : 1) : 0);
+    if (item_details) {
+        PublishItemDetails(state, *host, battle_bag_open ? eevee::BagView::Battle :
+                                       catch_bag_open ? eevee::BagView::Catch : eevee::BagView::Field);
+    }
     if (bag_open && !state.in_battle) {
         const bool processing_item = state.commands.Pending(use_item) || state.evolution_item_active;
         if (!processing_item && bag.source.id) {
@@ -2821,8 +2888,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                 source->offset != bag.source.offset)
                 bag.Close();
         }
-        if (!processing_item && ((bag.action == eevee::BagAction::Menu && bag.pockets[bag.selected].size() < 2 &&
-             !BagUseAvailable(state)) || (bag.action == eevee::BagAction::Use && !BagUseAvailable(state))))
+        if (!processing_item && bag.action == eevee::BagAction::Use && !BagUseAvailable(state))
             bag.Close();
         if (bag.destination.id) {
             const bool swapped = SwapBagItems(state, *host);
@@ -2840,17 +2906,20 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             return !CatchBagActionAvailable(state, item);
         });
         const auto* item = eevee::CatchBagRow(bag, bag.source_row);
-        const bool menu = item && item->id == bag.source.id && bag.action == eevee::BagAction::Menu &&
-                          CatchBagActionAvailable(state, *item);
-        const bool ball = menu && eevee::IsCatchBall(item->id);
-        const bool berry = menu && eevee::IsCatchBerry(item->id);
+        const bool menu = item && item->id == bag.source.id && bag.action == eevee::BagAction::Menu;
+        const bool actionable = menu && CatchBagActionAvailable(state, *item);
+        const bool ball = actionable && eevee::IsCatchBall(item->id);
+        const bool berry = actionable && eevee::IsCatchBerry(item->id);
+        for (const auto* key : {"bag_menu_catch_details_open", "bag_menu_catch_details_anchor_0"})
+            host->publish_i64(host->userdata, key, menu && !actionable);
         for (const auto* key : {"bag_menu_catch_switch_open", "bag_menu_catch_switch_anchor_0"})
             host->publish_i64(host->userdata, key, ball);
         for (const auto* key : {"bag_menu_catch_use_open", "bag_menu_catch_use_anchor_0"})
             host->publish_i64(host->userdata, key, berry);
         if (menu) {
             const auto scroll = host->get_i64 ? host->get_i64(host->userdata, "@scroll:bag_items", 0) : 0;
-            host->publish_i64(host->userdata, "bag_menu_y", 84 + static_cast<int64_t>(bag.source_row) * 94 - scroll);
+            host->publish_i64(host->userdata, "bag_menu_y", std::clamp<int64_t>(124 + static_cast<int64_t>(bag.source_row) * 94 - scroll -
+                                              (actionable ? 102 : 53), 65, actionable ? 696 : 794));
         }
     } else if (!state.evolution_item_active) {
         state.bag.Close();

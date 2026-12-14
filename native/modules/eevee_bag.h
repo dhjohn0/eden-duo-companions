@@ -191,7 +191,7 @@ enum class BagAction { Closed, Menu, Swap, Use, UseImmediate };
 
 struct LiveBag {
     std::array<std::vector<BagItem>, BagPockets.size()> pockets;
-    std::vector<std::string> names;
+    std::vector<std::string> names, descriptions;
     std::array<PartyItemEffect, 1058> party_items{};
     std::array<bool, 1058> party_items_read{};
     std::vector<uint8_t> candy_table;

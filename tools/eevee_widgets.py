@@ -501,10 +501,49 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False, catch=Fals
         actions["catch_bag_apply"] = {"kind": "module", "action": "catch_bag_apply"}
         menus = (("catch_switch", [{"text": "Switch", "action": "catch_bag_apply"}]),
                  ("catch_use", [{"text": "Use", "action": "catch_bag_apply"}]))
-    for name, items in menus:
-        widgets.extend(context_menu({"id": f"bag_menu_{name}", "items": items,
+    parent = "wild_catch_bag" if catch else "battle_item" if battle else "bag"
+    detail_action = f"open_{parent}_details"
+    actions[detail_action] = {"kind": "page", "page": f"{parent}_details"}
+    details = {"text": "Details", "action": detail_action}
+    details_menu = "catch_details" if catch else "details"
+    for name, items in (*menus, (details_menu, [])):
+        widgets.extend(context_menu({"id": f"bag_menu_{name}", "items": [*items, details],
                                      "dismiss": "bag_close"}, anchor, canvas_width, canvas_height))
 
+    return widgets
+
+
+def bag_item_details(actions):
+    visible = {"need_bind": "bag_detail_present"}
+    widgets = [
+        {"type": "rect", "rect": [65, 78, 1110, 289], "bg": "#F7E6AF",
+         "color": "#C29A4D", "frame": 3, **visible},
+        {"type": "image", "rect": [108, 116, 206, 206], "src_bind": "bag_detail_icon",
+         "src_hold": False, **visible},
+        {"type": "label", "rect": [358, 147, 740, 0], "bind_text": "bag_detail_name",
+         "color": "#4D3518", "text_scale": 9, "text_min_scale": 5,
+         "fit_text": True, "max_lines": 1, "wrap_width": 740, **visible},
+        {"type": "label", "rect": [358, 243, 740, 0], "bind_text": "bag_detail_quantity",
+         "color": "#775526", "text_scale": 6, **visible},
+        {"type": "rect", "rect": [65, 393, 1110, 347], "bg": "#E9D08B",
+         "color": "#C29A4D", "frame": 3, **visible},
+        {"type": "label", "rect": [115, 446, 1010, 0], "bind_text": "bag_detail_description",
+         "color": "#4D3518", "text_scale": 6, "text_min_scale": 4, "fit_text": True,
+         "max_lines": 6, "wrap_width": 1010, **visible},
+    ]
+    labels = (("use", {"text": "Use"}), ("swap", {"text": "Swap"}),
+              ("catch", {"bind_text": "bag_detail_catch_text"}))
+    for i, (command, text) in enumerate(labels):
+        bind = f"bag_detail_{command}"
+        action = f"bag_detail_apply_{command}"
+        actions[action] = {"kind": "module", "action": "bag_detail_apply",
+                           "argument": i, "enabled_bind": bind}
+        widgets.extend([
+            {"type": "button", "rect": [430, 817, 380, 90], "pill": True, "border": 0,
+             "bg": "#6E4B1D", "color": "#6E4B1D", "on_tap": action, "need_bind": bind},
+            {"type": "label", "rect": [620, 843, 350, 0], "align": "center", "text_scale": 6,
+             "color": "#FFF3C8", "need_bind": bind, **text},
+        ])
     return widgets
 
 
@@ -734,6 +773,8 @@ def expand_widgets(source):
                 page.setdefault("scrolls", []).append(bag_scroll())
                 widgets.extend(bag_inventory(actions, *canvas, battle=widget.get("battle", False),
                                              catch=widget.get("catch", False)))
+            elif component == "bag_item_details":
+                widgets.extend(bag_item_details(actions))
             elif component == "bag_target_selector":
                 widgets.extend(bag_target_selector(actions, *canvas, battle=page["id"] == "battle_item"))
             elif component == "bag_candy_result":

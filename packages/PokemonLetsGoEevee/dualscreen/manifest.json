@@ -151,6 +151,9 @@
     }
   },
   "page_binds": [
+    {"point": "bag_item_detail_return", "equals": 1, "when_equal": {"page": "bag"}},
+    {"point": "bag_item_detail_return", "equals": 2, "when_equal": {"page": "battle_item"}},
+    {"point": "bag_item_detail_return", "equals": 3, "when_equal": {"page": "wild_catch_bag"}},
     {"point": "battle_tab_destination", "equals": 13, "when_equal": {"page": "battle_pokemon"}},
     {"point": "battle_tab_destination", "equals": 1, "when_equal": {"page": "battle"}},
     {"point": "battle_tab_destination", "equals": 2, "when_equal": {"page": "wild_catch"}},
@@ -320,6 +323,14 @@
       ]
     },
     {
+      "id": "wild_catch_bag_details",
+      "title": "Item Details",
+      "widgets": [
+        {"component": "bag_item_details"},
+        {"component": "navigation", "group": "catch", "parent": "wild_catch_bag"}
+      ]
+    },
+    {
       "id": "wild_catch_bag",
       "title": "Bag",
       "widgets": [
@@ -361,6 +372,14 @@
         {"component": "party_details", "battle": true},
         {"component": "navigation", "group": "battle", "parent": "battle_pokemon",
          "leave": {"action": "party_leave_details", "destination_bind": "battle_pokemon_detail_tab"}}
+      ]
+    },
+    {
+      "id": "battle_item_details",
+      "title": "Item Details",
+      "widgets": [
+        {"component": "bag_item_details"},
+        {"component": "navigation", "group": "battle", "parent": "battle_item"}
       ]
     },
     {
@@ -499,6 +518,14 @@
         {"type": "label", "text": "for Pikachu-exclusive families.", "rect": [652, 494, 536, 0], "text_scale": 3, "color": "#FFF2E3", "wrap_width": 536, "max_lines": 1, "fit_text": true, "text_min_scale": 2},
         {"type": "button", "id": "open_exclusives", "text": "Exclusives", "rect": [652, 812, 233, 116], "text_scale": 3, "border": 0, "pill": true, "bg": "#392826", "color": "#FFF2E3", "on_tap": "open_exclusives"},
         {"component": "navigation"}
+      ]
+    },
+    {
+      "id": "bag_details",
+      "title": "Item Details",
+      "widgets": [
+        {"component": "bag_item_details"},
+        {"component": "navigation", "group": "field", "parent": "bag"}
       ]
     },
     {
