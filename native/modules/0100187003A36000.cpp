@@ -10,6 +10,7 @@
 #include "eevee_page_style.h"
 #include "eevee_map_state.h"
 #include "eevee_ground_probe.h"
+#include "eevee_scene_animation.h"
 #include "eevee_popup_menu.h"
 #include "za_type_matchup.h"
 
@@ -188,6 +189,7 @@ struct State {
     bool field_tab_restore_pending{true};
     eevee::LiveMap map;
     eevee::GroundProbe ground_probe;
+    eevee::SceneAnimation scene_animation;
     eevee::EnvironmentalBackground environment;
     eevee::LiveBag bag;
     Clock::time_point next_read{};
@@ -3026,7 +3028,9 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     UpdateBattlePartyOrder(state);
     PublishBattle(state, *host);
     state.environment.Update(state.map.environment, now);
-    const auto environment_key = state.environment.Key();
+    const auto scene_key = state.scene_animation.Update(*host, state.ground_probe.selected_background,
+                                                        state.environment.current, now);
+    const auto environment_key = scene_key.empty() ? state.environment.Key() : scene_key;
     host->publish_text(host->userdata, "eevee.environment", environment_key.c_str());
     eevee::PublishLiveMap(state.map, *host, now);
     eevee::PublishMapInfo(state.map, *host);
@@ -3146,6 +3150,14 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
                 return false;
             sink(receiver, 1024, 1024, state.font.rgba.data(), state.font.rgba.size());
             host->log(host->userdata, EDEN_DSMOD_LOG_INFO, "Eevee: loaded game font atlas");
+            return true;
+        }
+        if (source.starts_with(eevee::SceneImagePrefix)) {
+            if (!instance || !host) return false;
+            const auto image = static_cast<State*>(instance)->scene_animation.Render(
+                *host, source.substr(eevee::SceneImagePrefix.size()));
+            if (image.Empty()) return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }
         if (source.starts_with(eevee::EnvironmentPrefix)) {

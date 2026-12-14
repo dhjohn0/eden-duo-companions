@@ -15,6 +15,7 @@ struct GroundProbe {
     std::string previous;
     MapClock::time_point next{};
     bool attempted{};
+    uint64_t selected_background{};
 
     void Load(const EdenDsmodHostApi& host) {
         attempted = true;
@@ -34,7 +35,8 @@ struct GroundProbe {
                     std::string(reinterpret_cast<const char*>(bytes.data() + at + 4), length)});
             }
         } catch (const std::runtime_error&) { materials.clear(); }
-        if (host.log) {
+        if (materials.empty()) attempted = false;
+        if (host.log && !materials.empty()) {
             char message[128];
             std::snprintf(message, sizeof(message), "Eevee ground probe: loaded %zu material records", materials.size());
             host.log(host.userdata, EDEN_DSMOD_LOG_INFO, message);
@@ -51,14 +53,17 @@ struct GroundProbe {
             !ReadMapMemory(host, manager + 0x130, entries) || !entries ||
             !ReadMapMemory(host, manager + 0x138, count) || count > 512) return;
         std::string result;
-        unsigned matches{};
-        for (uint64_t i = 0; i < count && matches < 12; ++i) {
+        unsigned matches{}; uint64_t selected{}; bool ambiguous{};
+        for (uint64_t i = 0; i < count; ++i) {
             uint64_t actor{}, ground{}; uint32_t state{};
             if (!ReadMapMemory(host, entries + 8 * i, actor) || !actor ||
                 !ReadMapMemory(host, actor + 0x2e0, ground) || !ground ||
                 !ReadMapMemory(host, actor + 0xb20, state)) continue;
             const auto found = std::ranges::find(materials, ground, &Material::ground);
-            if (found == materials.end()) continue;
+            if (found == materials.end() || state != 0) continue;
+            if (!selected) selected = found->background;
+            else if (selected != found->background) ambiguous = true;
+            if (matches >= 12) continue;
             char item[200];
             std::snprintf(item, sizeof(item), "%s%llu:%s/%016llx/state=%u", matches ? ", " : "",
                           static_cast<unsigned long long>(i), found->name.c_str(),
@@ -66,6 +71,7 @@ struct GroundProbe {
             result += item;
             ++matches;
         }
+        selected_background = ambiguous ? 0 : selected;
         if (result.empty()) result = "no recognized actor materials";
         if (result != previous) {
             previous = result;
