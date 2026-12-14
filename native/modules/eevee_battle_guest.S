@@ -1318,6 +1318,7 @@ eevee_escape_transfer_result:
     str wzr, [x25, #EvolutionItemResult]
     str wzr, [x25, #LevelMove]
     str wzr, [x25, #LevelMoveChoice]
+    stp wzr, wzr, [x25, #80]
     str w21, [x25, #EvolutionItemId]
     cmp w21, #50
     b.eq .Luse_level_up_candy
@@ -1561,6 +1562,41 @@ eevee_escape_transfer_result:
     ldp x25, x26, [sp, #16]
     ldp x19, x20, [sp], #64
     ret
+
+// Observe the native phases only for the request owned by the companion.
+.global eevee_evolution_outer_phase
+eevee_evolution_outer_phase:
+    ldr w8, [x19, #0x68]
+    stp x9, x10, [sp, #-16]!
+    adrp x9, eevee_mailbox
+    add x9, x9, :lo12:eevee_mailbox
+    add x9, x9, #1, lsl #12
+    ldr x10, [x19, #0x98]
+    cmp x10, x9
+    b.ne .Levolution_outer_phase_done
+    add w10, w8, #1
+    str w10, [x9, #80]
+.Levolution_outer_phase_done:
+    ldp x9, x10, [sp], #16
+    b eevee_evolution_outer_phase_resume
+
+.global eevee_evolution_inner_phase
+eevee_evolution_inner_phase:
+    cbz x20, .Levolution_inner_phase_done
+    stp x10, x11, [sp, #-16]!
+    adrp x10, eevee_mailbox
+    add x10, x10, :lo12:eevee_mailbox
+    add x10, x10, #1, lsl #12
+    ldr x11, [x20, #0x78]
+    cmp x11, x10
+    b.ne .Levolution_inner_phase_restore
+    add w11, w8, #1
+    str w11, [x10, #84]
+.Levolution_inner_phase_restore:
+    ldp x10, x11, [sp], #16
+.Levolution_inner_phase_done:
+    adrp x9, eevee_evolution_inner_table
+    b eevee_evolution_inner_phase_resume
 
 // The native return waits for a field transfer when its caller owns one.
 // Direct item use leaves the current map loaded, so take the native

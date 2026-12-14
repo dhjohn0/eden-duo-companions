@@ -183,6 +183,7 @@ struct State {
     Clock::time_point evolution_item_last_tick{};
     bool evolution_item_active{};
     unsigned evolution_move{};
+    uint32_t evolution_trace{};
     Clock::time_point bag_field_last_tick{};
     unsigned bag_consumer{};
     uint32_t summary_tick{};
@@ -2449,7 +2450,18 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     constexpr uint8_t NoPartyTarget = 0xff;
     const bool field_item = bag.action == eevee::BagAction::UseImmediate;
     if (state.evolution_item_active) {
-        uint32_t phase{}, incoming{}, choice{};
+        uint32_t phase{}, incoming{}, choice{}, outer{}, inner{}, status{};
+        mailbox.load_u32(mailbox.userdata, 4096 + 80, &outer);
+        mailbox.load_u32(mailbox.userdata, 4096 + 84, &inner);
+        mailbox.load_u32(mailbox.userdata, 4096 + 28, &status);
+        const auto trace = outer | (inner << 8) | (status << 16);
+        if (trace != state.evolution_trace) {
+            state.evolution_trace = trace;
+            char details[128];
+            std::snprintf(details, sizeof(details), "Eevee evolution: native phases %u/%u, status %u",
+                          outer, inner, status);
+            host->log(host->userdata, EDEN_DSMOD_LOG_INFO, details);
+        }
         if (mailbox.load_u32(mailbox.userdata, eevee::EvolutionItemStateMailbox, &phase)) {
             state.evolution_move = 0;
             if (phase == 1 &&
@@ -2512,6 +2524,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                 failures[std::min<size_t>(phase, std::size(failures) - 1)]);
             if (route == EvolutionItem) {
                 state.evolution_item_active = applied;
+                state.evolution_trace = 0;
                 if (!applied)
                     bag.Close();
                 bag.notice = applied ? "Using the item..." : "The game could not use that item here.";
