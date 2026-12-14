@@ -265,10 +265,10 @@ inline void PublishLiveMap(const LiveMap& map, const EdenDsmodHostApi& host) {
     host.publish_i64(host.userdata, "map.player.valid", valid);
     if (valid) {
         const auto [x, y] = MapAnchors[map.player_anchor];
-        constexpr double scale = 926.0 / 635.0;
+        constexpr double scale = 926.0 / 655.0;
         // Use the same crop as the art. Keep the entire pin inside the viewport.
-        const auto px = std::clamp(std::lround(13 + (x - 54) * scale), 48L, 1192L);
-        const auto py = std::clamp(std::lround(13 + (y - 30) * scale), 48L, 904L);
+        const auto px = std::clamp(std::lround(13 + (x - 43) * scale), 48L, 1192L);
+        const auto py = std::clamp(std::lround(13 + (y - 17) * scale), 48L, 904L);
         host.publish_i64(host.userdata, "map.player.x", px);
         host.publish_i64(host.userdata, "map.player.y", py);
     }
