@@ -131,9 +131,9 @@ inline acnh::Image PartyFollowerStar() {
             const float edge = outer * inner * std::sin(step) /
                 (inner * std::sin(step - sector) + outer * std::sin(sector)) - std::hypot(u, v);
             auto* pixel = image.At(x, y);
-            pixel[0] = edge < 1.65f ? 126 : 250;
-            pixel[1] = edge < 1.65f ? 88 : 200;
-            pixel[2] = edge < 1.65f ? 27 : 72;
+            pixel[0] = edge < 2.8f ? 255 : 253;
+            pixel[1] = edge < 2.8f ? 255 : 211;
+            pixel[2] = edge < 2.8f ? 255 : 35;
             pixel[3] = static_cast<uint8_t>(std::clamp(edge + 0.5f, 0.0f, 1.0f) * 255);
         }
     }

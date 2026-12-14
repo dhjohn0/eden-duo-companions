@@ -120,6 +120,7 @@
     "party_open_menu_3": {"kind": "module", "action": "party_menu", "argument": 3, "enabled_bind": "party_max_hp_3"},
     "party_open_menu_4": {"kind": "module", "action": "party_menu", "argument": 4, "enabled_bind": "party_max_hp_4"},
     "party_open_menu_5": {"kind": "module", "action": "party_menu", "argument": 5, "enabled_bind": "party_max_hp_5"},
+    "party_toggle_follower": {"kind": "module", "action": "party_toggle_follower"},
     "party_swap_pokemon": {"kind": "module", "action": "party_swap_pokemon"},
     "party_show_details": {"kind": "module", "action": "party_show_details"},
     "party_close": {"kind": "module", "action": "party_close"},
@@ -312,7 +313,8 @@
         {"component": "navigation"},
         {"component": "context_menu", "id": "party_menu", "anchor": "party_card_{i}", "dismiss": "party_close",
          "items": [{"text": "Details", "action": "party_show_details"},
-                   {"text": "Swap Pokémon", "action": "party_swap_pokemon"}]}
+                   {"text": "Swap Pokémon", "action": "party_swap_pokemon"},
+                   {"bind_text": "party_follower_command", "action": "party_toggle_follower"}]}
       ]
     },
     {

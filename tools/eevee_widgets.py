@@ -132,8 +132,14 @@ def context_menu(component, anchor, canvas_width, canvas_height):
                 widgets.append({"type": "rect", "rect": [body_x + 20, row_y - row_gap // 2 - 1, body_width - 40, 2],
                                 "bg": "#CBD9D2", "color": "#CBD9D2", "frame": 0, "need_bind": visible, **offset})
             widgets.append({"type": "button", "rect": [body_x + 12, row_y, body_width - 24, row_height],
-                            "id": f"{menu_id}_{index}_{row}", "text": item["text"],
+                            "id": f"{menu_id}_{index}_{row}", "text": item.get("text", ""),
                             "on_tap": item["action"], "need_bind": visible, **MENU_ROW, **offset})
+            if "bind_text" in item:
+                widgets.append({"type": "label", "rect": [body_x + body_width // 2, row_y + 21,
+                                                            body_width - 28, 0],
+                                "bind_text": item["bind_text"], "need_bind": visible,
+                                "align": "center", "text_scale": MENU_ROW["text_scale"],
+                                "color": MENU_ROW["color"], **offset})
             row_y += row_height + row_gap
     return widgets
 

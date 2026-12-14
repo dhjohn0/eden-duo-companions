@@ -261,6 +261,12 @@ struct State {
     uint64_t selected{};
     int64_t details_tab{};
     int party_swap_source{-1}, party_swap_target{-1};
+    uint8_t follower{NoFollower};
+    bool follower_known{};
+    int follower_request{-1};
+    uint8_t follower_expected{NoFollower};
+    uint64_t follower_member{};
+    uint32_t follower_seed{};
     uint64_t party_swap_target_address{};
     uint32_t party_swap_seed{}, party_swap_target_seed{};
     uint32_t party_menu_tick{};
@@ -648,6 +654,46 @@ bool SwapLiveParty(const State& state, const EdenDsmodHostApi& host) {
     auto reordered = indices;
     std::swap(reordered[source], reordered[target]);
     ops[count++] = {header + PartyIndicesOffset, sizeof(indices), 0, &indices, &reordered};
+    return state.writer.write_batch(state.writer.userdata, ops.data(), count);
+}
+
+bool ChangeLiveFollower(const State& state, const EdenDsmodHostApi& host) {
+    const auto slot = state.follower_request;
+    if (!state.writer.write_batch || state.in_battle || !state.ready || slot < 0 ||
+        static_cast<size_t>(slot) >= state.party.size() ||
+        state.party[slot].address != state.follower_member ||
+        state.party[slot].record_seed != state.follower_seed)
+        return false;
+
+    std::array<uint64_t, 8> expected{};
+    std::array<EdenDsmodWriteOp, 10> ops{};
+    uint32_t count = 0;
+    const auto follow = [&](uint64_t address) {
+        if (!address)
+            return uint64_t{0};
+        auto& pointer = expected[count];
+        pointer = ReadPointer(host, address);
+        if (pointer)
+            ops[count++] = {address, sizeof(pointer), 0, &pointer, &pointer};
+        return pointer;
+    };
+    const auto got = follow(host.main_base + GameStateGot);
+    const auto game = follow(got);
+    const auto player = follow(game ? game + PlayerDataOffset : 0);
+    const auto party = follow(player ? player + PlayerPartyOffset : 0);
+    const auto owner = follow(player ? player + PlayerStorageOwnerOffset : 0);
+    const auto storage = follow(owner ? owner + StorageOffset : 0);
+    const auto header = follow(storage ? storage + StorageHeaderOffset : 0);
+    PartyIndices indices{};
+    if (!party || !header || !host.read_memory(host.userdata, header + PartyIndicesOffset,
+                                               indices.data(), sizeof(indices)) ||
+        indices.back() > StorageCapacity || indices[slot] >= indices.back() ||
+        indices[slot] == indices[6] ||
+        follow(storage + StorageMembersOffset + indices[slot] * sizeof(uint64_t)) != state.follower_member)
+        return false;
+    ops[count++] = {header + PartyIndicesOffset, sizeof(indices), 0, &indices, &indices};
+    const auto target = state.follower_expected == slot ? NoFollower : static_cast<uint8_t>(slot);
+    ops[count++] = {party + PartyFollowerOffset, sizeof(target), 0, &state.follower_expected, &target};
     return state.writer.write_batch(state.writer.userdata, ops.data(), count);
 }
 
@@ -1529,6 +1575,18 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
                                member->record_seed, state.battle_switch_actor, 0, Clock::now() + std::chrono::seconds(3)};
         return true;
     }
+    if (name == "party_toggle_follower" && !state.in_battle && state.popup == Popup::Menu) {
+        const auto* member = SelectedMember(state);
+        if (!member || !state.follower_known || state.follower_request >= 0)
+            return false;
+        state.follower_request = static_cast<int>(member - state.party.data());
+        state.follower_expected = state.follower;
+        state.follower_member = member->address;
+        state.follower_seed = member->record_seed;
+        state.popup = Popup::Closed;
+        state.selected = 0;
+        return true;
+    }
     if (name == "party_swap_pokemon" && !state.in_battle && state.popup == Popup::Menu) {
         const auto* member = SelectedMember(state);
         if (!member)
@@ -1653,6 +1711,11 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         std::snprintf(anchor, sizeof(anchor), "%s_anchor_%td", menu, position - state.battle_party_order.begin());
         host.publish_i64(host.userdata, "party_menu_open", 1);
         host.publish_i64(host.userdata, anchor, 1);
+        if (!state.in_battle) {
+            const auto slot = static_cast<size_t>(member - state.party.data());
+            text("party_follower_command", state.follower_known && state.follower == slot
+                ? "Return to Ball" : "Take Out of Ball");
+        }
         return;
     }
     host.publish_i64(host.userdata, state.in_battle ? "battle_pokemon_details_open" : "party_details_open", 1);
@@ -2591,6 +2654,15 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         state.selected = 0;
         state.party_swap_observe_until = {};
     };
+    if (state.follower_request >= 0) {
+        const bool returning = state.follower_expected == state.follower_request;
+        if (ChangeLiveFollower(state, *host)) {
+            state.toasts.Push(returning ? "Follower returned to its ball." : "Follower selected.");
+        } else {
+            state.toasts.Push("Could not change the follower. Try another party member.");
+        }
+        state.follower_request = -1;
+    }
     if (state.party_swap_target >= 0) {
         uint8_t argument{};
         const bool submitted = state.commands.Pending(eevee::CommandKind::SwapParty);
@@ -2981,17 +3053,18 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     if (!state.ready)
         return;
     host->publish_i64(host->userdata, "party_ready", 1);
-    PublishPopup(state, *host);
-    uint8_t follower = NoFollower;
     const auto player = ResolvePlayer(*host);
     const auto live_party = player ? ReadPointer(*host, player + PlayerPartyOffset) : 0;
-    if (live_party && !state.in_battle &&
-        host->read_memory(host->userdata, live_party + PartyFollowerOffset, &follower, sizeof(follower)) &&
-        follower < state.party.size() && state.party[follower].address) {
+    state.follower_known = live_party && !state.in_battle &&
+        host->read_memory(host->userdata, live_party + PartyFollowerOffset,
+                          &state.follower, sizeof(state.follower)) && state.follower <= NoFollower;
+    if (state.follower_known && state.follower < state.party.size() &&
+        state.party[state.follower].address) {
         char key[32];
-        std::snprintf(key, sizeof(key), "party_follower_%u", static_cast<unsigned>(follower));
+        std::snprintf(key, sizeof(key), "party_follower_%u", static_cast<unsigned>(state.follower));
         host->publish_i64(host->userdata, key, 1);
     }
+    PublishPopup(state, *host);
     for (unsigned slot = 0; slot < state.party.size(); ++slot)
         PublishPartyCard(state, *host, state.party[state.battle_party_order[slot]], "party", slot);
 }
