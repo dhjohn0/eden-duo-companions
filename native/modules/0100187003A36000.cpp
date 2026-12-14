@@ -175,7 +175,11 @@ int DoubleMoveTargets(std::span<const uint8_t> move, unsigned move_id, unsigned 
     }
 }
 
+// IDs 1 through 6 are persisted by the manifest's field navigation.
+constexpr std::array FieldTabs{"party", "box", "pokedex", "bag", "map", "trainer"};
+
 struct State {
+    bool field_tab_initialized{};
     eevee::LiveMap map;
     eevee::LiveBag bag;
     Clock::time_point next_read{};
@@ -2455,6 +2459,23 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     const char* page = host->get_text ? host->get_text(host->userdata, "__page") : nullptr;
     const std::string_view raw_page = page ? page : "";
     const auto current_page = BagParentPage(raw_page);
+    const auto saved_tab = host->get_i64
+        ? host->get_i64(host->userdata, "@flag:last_field_tab", 0) : 0;
+    int64_t restore_tab = 0;
+    int64_t save_tab = 0;
+    if (!raw_page.empty() && !state.field_tab_initialized) {
+        state.field_tab_initialized = true;
+        if (raw_page == FieldTabs.front() && saved_tab > 1 &&
+            saved_tab <= static_cast<int64_t>(FieldTabs.size()))
+            restore_tab = saved_tab;
+    }
+    if (restore_tab == 0) {
+        const auto field_tab = std::ranges::find(FieldTabs, raw_page);
+        if (field_tab != FieldTabs.end() && field_tab - FieldTabs.begin() + 1 != saved_tab)
+            save_tab = field_tab - FieldTabs.begin() + 1;
+    }
+    host->publish_i64(host->userdata, "restore_field_tab", restore_tab);
+    host->publish_i64(host->userdata, "save_field_tab", save_tab);
     const bool item_details = raw_page != current_page;
     if (!item_details) {
         if (state.was_item_details && !state.return_from_item_details)

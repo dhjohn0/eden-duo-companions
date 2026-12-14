@@ -40,6 +40,7 @@
     }
   },
   "flags": {
+    "last_field_tab": 1,
     "badge_boulder": 0,
     "badge_cascade": 0,
     "badge_thunder": 0,
@@ -50,6 +51,7 @@
     "badge_earth": 0
   },
   "persist_flags": [
+    "last_field_tab",
     "badge_boulder",
     "badge_cascade",
     "badge_thunder",
@@ -59,9 +61,13 @@
     "badge_volcano",
     "badge_earth"
   ],
-  "enforce": [{"action": "catch_back", "every_ms": 160}],
-  "enforce_gate": {"point": "catch_cancel_aim", "max": 1},
+  "enforce": [
+    {"action": "catch_back", "every_ms": 160},
+    {"action": "save_field_tab", "every_ms": 1}
+  ],
   "actions": {
+    "save_field_tab": {"kind": "flag", "flag": "last_field_tab", "value": "$save_field_tab",
+                       "enabled_bind": "save_field_tab"},
     "map_show_info": {"kind": "module", "action": "map_show_info", "argument": "$payload"},
     "map_keep_info": {"kind": "module", "action": "map_keep_info"},
     "map_hide_info": {"kind": "module", "action": "map_hide_info"},
@@ -154,6 +160,11 @@
     }
   },
   "page_binds": [
+    {"point": "restore_field_tab", "equals": 2, "when_equal": {"page": "box"}},
+    {"point": "restore_field_tab", "equals": 3, "when_equal": {"page": "pokedex"}},
+    {"point": "restore_field_tab", "equals": 4, "when_equal": {"page": "bag"}},
+    {"point": "restore_field_tab", "equals": 5, "when_equal": {"page": "map"}},
+    {"point": "restore_field_tab", "equals": 6, "when_equal": {"page": "trainer"}},
     {"point": "bag_item_detail_return", "equals": 1, "when_equal": {"page": "bag"}},
     {"point": "bag_item_detail_return", "equals": 2, "when_equal": {"page": "battle_item"}},
     {"point": "bag_item_detail_return", "equals": 3, "when_equal": {"page": "wild_catch_bag"}},
