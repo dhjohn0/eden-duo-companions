@@ -67,7 +67,7 @@
   ],
   "actions": {
     "save_field_tab": {"kind": "flag", "flag": "last_field_tab", "value": "$save_field_tab",
-                       "enabled_bind": "save_field_tab"},
+                       "enabled_bind": "field_tab_changed"},
     "map_show_info": {"kind": "module", "action": "map_show_info", "argument": "$payload"},
     "map_keep_info": {"kind": "module", "action": "map_keep_info"},
     "map_hide_info": {"kind": "module", "action": "map_hide_info"},
@@ -159,6 +159,10 @@
       "flag": "badge_earth"
     }
   },
+  "derived": [
+    {"name": "restore_field_tab", "select": "request_field_tab_restore", "then": "@flag:last_field_tab", "else": 0},
+    {"name": "field_tab_changed", "expr": "save_field_tab != 0 && save_field_tab != @flag:last_field_tab"}
+  ],
   "page_binds": [
     {"point": "restore_field_tab", "equals": 2, "when_equal": {"page": "box"}},
     {"point": "restore_field_tab", "equals": 3, "when_equal": {"page": "pokedex"}},

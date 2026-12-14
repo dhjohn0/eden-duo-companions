@@ -179,7 +179,8 @@ int DoubleMoveTargets(std::span<const uint8_t> move, unsigned move_id, unsigned 
 constexpr std::array FieldTabs{"party", "box", "pokedex", "bag", "map", "trainer"};
 
 struct State {
-    bool field_tab_initialized{};
+    bool field_tab_sampled{};
+    bool field_tab_restore_pending{true};
     eevee::LiveMap map;
     eevee::LiveBag bag;
     Clock::time_point next_read{};
@@ -2459,22 +2460,17 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     const char* page = host->get_text ? host->get_text(host->userdata, "__page") : nullptr;
     const std::string_view raw_page = page ? page : "";
     const auto current_page = BagParentPage(raw_page);
-    const auto saved_tab = host->get_i64
-        ? host->get_i64(host->userdata, "@flag:last_field_tab", 0) : 0;
-    int64_t restore_tab = 0;
-    int64_t save_tab = 0;
-    if (!raw_page.empty() && !state.field_tab_initialized) {
-        state.field_tab_initialized = true;
-        if (raw_page == FieldTabs.front() && saved_tab > 1 &&
-            saved_tab <= static_cast<int64_t>(FieldTabs.size()))
-            restore_tab = saved_tab;
-    }
-    if (restore_tab == 0) {
-        const auto field_tab = std::ranges::find(FieldTabs, raw_page);
-        if (field_tab != FieldTabs.end() && field_tab - FieldTabs.begin() + 1 != saved_tab)
-            save_tab = field_tab - FieldTabs.begin() + 1;
-    }
-    host->publish_i64(host->userdata, "restore_field_tab", restore_tab);
+    // Give page binds a zero sample before requesting the saved tab.
+    // Keep the default Party page from overwriting the setting during startup.
+    if (!raw_page.empty() && raw_page != FieldTabs.front())
+        state.field_tab_restore_pending = false;
+    host->publish_i64(host->userdata, "request_field_tab_restore",
+                     state.field_tab_sampled && state.field_tab_restore_pending &&
+                     raw_page == FieldTabs.front());
+    state.field_tab_sampled = true;
+    const auto field_tab = std::ranges::find(FieldTabs, raw_page);
+    const auto save_tab = !state.field_tab_restore_pending && field_tab != FieldTabs.end()
+        ? field_tab - FieldTabs.begin() + 1 : 0;
     host->publish_i64(host->userdata, "save_field_tab", save_tab);
     const bool item_details = raw_page != current_page;
     if (!item_details) {
