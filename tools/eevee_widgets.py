@@ -93,6 +93,17 @@ def navigation(page_id, component, tabs, canvas_width, canvas_height, actions, p
 def context_menu(component, anchor, canvas_width, canvas_height):
     menu_id = component["id"]
     items = component["items"]
+    if component.get("starter_variant"):
+        widgets = context_menu({**component, "starter_variant": False}, anchor, canvas_width, canvas_height)
+        short_menu = context_menu({**component, "id": menu_id + "_starter", "starter_variant": False,
+                                   "items": items[:-1], "shared_backdrop": True}, anchor, canvas_width, canvas_height)
+        for widget in widgets:
+            if widget.get("need_bind", "").startswith(menu_id + "_anchor_"):
+                widget["hide_bind"] = "party_menu_starter"
+        for widget in short_menu:
+            widget["need_bind"] = widget["need_bind"].replace(menu_id + "_starter_anchor_", menu_id + "_anchor_")
+            widget["hide_bind"] = "party_menu_regular"
+        return widgets + short_menu
     if not items:
         raise ValueError(f"{menu_id}: a context menu needs at least one item")
     body_width, pointer, gap = 368, 22, 12
