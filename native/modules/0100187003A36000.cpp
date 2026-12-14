@@ -1425,7 +1425,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             state.popup = Popup::Closed;
             state.selected = 0;
             state.battle_forced_expires = now + std::chrono::seconds(4);
-            state.toasts.Push("Switched Pok\u00e9mon.");
+            state.toasts.Push(std::string("Switched to ") + member->name.data() + ".");
             return true;
         }
         state.popup = Popup::Closed;
@@ -2091,7 +2091,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                        state.commands.Submit(mailbox, eevee::CommandKind::BattleSwitch, command_tick,
                                              static_cast<uint8_t>(switch_choice.slot + 1))) {
                 switch_choice.tick = command_tick;
-                state.toasts.Push("Switched Pok\u00e9mon.");
+                state.toasts.Push(std::string("Switched to ") + member.name.data() + ".");
             }
         }
     }
@@ -2249,6 +2249,19 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             state.battle_last_moves = moves;
         }
     }
+    const auto announce_move = [&](unsigned actor) {
+        const auto active_slot = actor > 0 ? actor - 1 : state.battle_active_members.size();
+        const auto identity = active && actor == trainer_mode ? active :
+            active_slot < state.battle_active_members.size() ? state.battle_active_members[active_slot] : 0;
+        const auto member = std::ranges::find_if(state.party, [identity](const Member& candidate) {
+            return identity && MemberIdentity(candidate) == identity;
+        });
+        const auto* move_name = eevee::NameAt(state.detail_text.moves, choice.move, "a move");
+        if (member != state.party.end())
+            state.toasts.Push(std::string(member->name.data()) + " used " + move_name + ".");
+        else
+            state.toasts.Push(std::string("Used ") + move_name + ".");
+    };
     bool choice_failed = false;
     if (choice.slot >= 0) {
         if (direct_result == eevee::CommandResult::Expired || move_result == eevee::CommandResult::Expired ||
@@ -2267,7 +2280,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                     choice = {};
                     choice_failed = true;
                 } else {
-                    state.toasts.Push("Chose a move.");
+                    announce_move(trainer);
                 }
             } else if (command_interactive && mailbox.store_u32 &&
                        (!draft.token || (trainer_mode == draft.actor + 1 &&
@@ -2277,7 +2290,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                        state.commands.Submit(mailbox, eevee::CommandKind::BattleDirectMove,
                                              command_tick, static_cast<uint8_t>(choice.slot + 1))) {
                 choice.direct_tick = command_tick;
-                state.toasts.Push("Chose a move.");
+                announce_move(trainer_mode);
             }
         }
     }
