@@ -22,7 +22,9 @@
 #include <mutex>
 #include <new>
 #include <span>
+#include <string>
 #include <string_view>
+#include <utility>
 
 namespace {
 // Eevee's virtual Party::GetMember looks up the slot in the game's live PokÃƒÆ’Ã‚Â©mon
@@ -44,15 +46,15 @@ constexpr std::array<std::string_view, 2> Builds{"0A3F0D21E67DAD80", "5831EC64D6
 using Record = std::array<uint8_t, RecordSize>;
 using Clock = std::chrono::steady_clock;
 struct Toast {
-    const char* message;
+    std::string message;
     Clock::time_point started{};
     float y{};
 };
 
 class ToastQueue {
 public:
-    void Push(const char* message) {
-        pending.push_back({message});
+    void Push(std::string message) {
+        pending.push_back({std::move(message)});
     }
 
     void Publish(const EdenDsmodHostApi& host, Clock::time_point now) {
@@ -64,7 +66,7 @@ public:
         constexpr auto fade_out = 300ms;
 
         const auto lifetime = [](const Toast& toast) {
-            return std::string_view(toast.message).size() > 55 ? 4900ms : 3900ms;
+            return toast.message.size() > 55 ? 4900ms : 3900ms;
         };
         std::erase_if(pending, [&](const Toast& toast) {
             return toast.started != Clock::time_point{} && now - toast.started >= lifetime(toast);
@@ -187,6 +189,7 @@ struct State {
     bool catch_leave_pending{};
     bool catch_page_aimed{};
     uint32_t catch_tick{}, catch_item_tick{};
+    unsigned catch_item_id{};
     Clock::time_point catch_last_tick{}, catch_item_expires{};
     bool battle_switch_ready{}, battle_forced_switch{}, battle_forced_return{};
     uint32_t battle_forced_tick{}, battle_forced_mask{};
@@ -1260,6 +1263,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             !state.commands.Submit(mailbox, eevee::CommandKind::CatchItem, state.catch_tick, 0))
             return false;
         state.catch_item_tick = state.catch_tick;
+        state.catch_item_id = item->id;
         state.catch_item_expires = Clock::now() + std::chrono::seconds(6);
         bag.Close();
         return true;
@@ -1411,6 +1415,7 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             state.popup = Popup::Closed;
             state.selected = 0;
             state.battle_forced_expires = now + std::chrono::seconds(4);
+            state.toasts.Push("Pok\u00e9mon switched");
             return true;
         }
         state.popup = Popup::Closed;
@@ -1793,9 +1798,13 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     uint8_t catch_item{};
     const auto item_result = state.commands.Poll(mailbox, eevee::CommandKind::CatchItem, state.catch_item_tick,
                                                 in_catch && now < state.catch_item_expires, catch_item);
-    if (item_result == eevee::CommandResult::Accepted)
+    if (item_result == eevee::CommandResult::Accepted) {
+        if (eevee::IsCatchBall(state.catch_item_id))
+            state.toasts.Push("Ball switched");
+        else
+            state.toasts.Push(std::string(eevee::NameAt(state.bag.names, state.catch_item_id, "Berry")) + " used");
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Catch: submitted native item choice");
-    else if (item_result == eevee::CommandResult::Expired && in_catch) {
+    } else if (item_result == eevee::CommandResult::Expired && in_catch) {
         state.toasts.Push("The game could not use that item.");
         uint32_t stage{};
         mailbox.load_u32(mailbox.userdata, 3864, &stage);
@@ -1898,7 +1907,6 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const auto forced_result = state.commands.Poll(mailbox, eevee::CommandKind::ForcedSwitch,
         forced_tick, in_battle && now < state.battle_forced_expires, forced_slot);
     if (forced_result == eevee::CommandResult::Accepted) {
-        state.toasts.Push("Pok\u00e9mon switched");
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Pokemon: submitted forced replacement");
     } else if (forced_result == eevee::CommandResult::Expired) {
         mailbox.store_u64(mailbox.userdata, 4064, 0);
@@ -2049,7 +2057,6 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const bool switched = switch_result == eevee::CommandResult::Accepted;
     if (switched) {
         switch_choice = {};
-        state.toasts.Push("Pok\u00e9mon switched");
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO,
                  "Eevee Pokemon: submitted switch without opening the menu");
     } else if (switch_choice.slot >= 0) {
@@ -2074,6 +2081,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                        state.commands.Submit(mailbox, eevee::CommandKind::BattleSwitch, command_tick,
                                              static_cast<uint8_t>(switch_choice.slot + 1))) {
                 switch_choice.tick = command_tick;
+                state.toasts.Push("Pok\u00e9mon switched");
             }
         }
     }
@@ -2122,8 +2130,6 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.battle_move_target_deadline != Clock::time_point{} && now >= state.battle_move_target_deadline;
     const bool target_accepted = target_result == eevee::CommandResult::Accepted;
     const bool move_finished = move_without_target || (target_closed && (command_ready || fresh_skill));
-    if (draft_finished || target_accepted || move_without_target)
-        state.toasts.Push("Move chosen");
     if (move_finished || target_accepted) {
         state.battle_move_target_deadline = {};
         state.battle_move_target_seen = false;
@@ -2162,7 +2168,6 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             bag.Close();
             if (result == eevee::CommandResult::Accepted) {
                 destination = 1;
-                state.toasts.Push("Item used");
                 host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Bag: submitted native battle item");
             } else {
                 state.toasts.Push("The game could not use that item this turn.");
@@ -2195,6 +2200,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                    state.commands.Submit(mailbox, item_command, command_tick,
                        immediate ? eevee::BattleItemNoTarget : static_cast<uint8_t>(bag.target))) {
             state.battle_item_expires = now + std::chrono::seconds(3);
+            state.toasts.Push("Item used");
         } else {
             bag.Close();
             state.toasts.Push("The game could not use that item this turn.");
@@ -2250,6 +2256,8 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                                            skill_tick, static_cast<uint8_t>(slot + 1))) {
                     choice = {};
                     choice_failed = true;
+                } else {
+                    state.toasts.Push("Move chosen");
                 }
             } else if (command_interactive && mailbox.store_u32 &&
                        (!draft.token || (trainer_mode == draft.actor + 1 &&
@@ -2259,6 +2267,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                        state.commands.Submit(mailbox, eevee::CommandKind::BattleDirectMove,
                                              command_tick, static_cast<uint8_t>(choice.slot + 1))) {
                 choice.direct_tick = command_tick;
+                state.toasts.Push("Move chosen");
             }
         }
     }
@@ -2440,8 +2449,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     const bool party_available = party_menu && mailbox.load_u32(mailbox.userdata, 164, &party_input) &&
                                  party_input;
     const auto finish_party_swap = [&](bool applied) {
-        if (!applied)
-            state.toasts.Push("Could not swap party slots. Try again.");
+        state.toasts.Push(applied ? "Pok\u00e9mon swapped" : "Could not swap party slots. Try again.");
         state.party_swap_source = -1;
         state.party_swap_target = -1;
         state.selected = 0;
@@ -2625,9 +2633,12 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                     results[std::min<size_t>(outcome, std::size(results) - 1)];
                 host->log(host->userdata, outcome == 0 || outcome == 4 ? EDEN_DSMOD_LOG_WARNING :
                     EDEN_DSMOD_LOG_INFO, notice);
-                state.toasts.Push(notice);
-                if (candy && outcome >= 1 && outcome <= 3)
+                if (candy && outcome >= 1 && outcome <= 3) {
+                    state.toasts.Push("Rare Candy used");
                     CaptureCandyResult(state);
+                } else {
+                    state.toasts.Push(notice);
+                }
             }
         }
     } else if (state.commands.Pending(use_item)) {
@@ -2663,9 +2674,10 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             if (route == EvolutionItem) {
                 state.evolution_item_active = applied;
                 state.evolution_trace = 0;
-                if (!applied)
+                if (!applied) {
                     bag.Close();
-                state.toasts.Push(applied ? "Using the item..." : "The game could not use that item here.");
+                    state.toasts.Push("The game could not use that item here.");
+                }
             } else if (bag.target >= 0 || field_item) {
                 const auto field_use = eevee::FieldUseFor(bag.source.id);
                 uint32_t spent{};
@@ -2673,6 +2685,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                     mailbox.load_u32(mailbox.userdata, eevee::ItemSpentMailbox, &spent);
                 const bool learned = applied && BagTmMove(bag);
                 const bool fed_candy = applied && spent && bag.selected == eevee::CandyBagPocket;
+                if (applied && !field_item && !learned)
+                    state.toasts.Push(std::string(eevee::NameAt(bag.names, bag.source.id, "Item")) + " used");
                 const bool specific_failure = field_item && (phase == 7 || phase == 8 || phase == 10);
                 FinishBagAction(state, *host, applied, spent, !specific_failure);
                 if (fed_candy)
@@ -2773,8 +2787,12 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         if (!processing_item && ((bag.action == eevee::BagAction::Menu && bag.pockets[bag.selected].size() < 2 &&
              !BagUseAvailable(state)) || (bag.action == eevee::BagAction::Use && !BagUseAvailable(state))))
             bag.Close();
-        if (bag.destination.id)
-            FinishBagAction(state, *host, SwapBagItems(state, *host));
+        if (bag.destination.id) {
+            const bool swapped = SwapBagItems(state, *host);
+            FinishBagAction(state, *host, swapped);
+            if (swapped)
+                state.toasts.Push("Items swapped");
+        }
         eevee::PublishLiveBag(bag, *host, eevee::BagView::Field, [&](const auto& item) { return BagItemDimmed(state, item); });
         PublishBagActions(state, *host);
     } else if (battle_bag_open && state.in_battle) {
