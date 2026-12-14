@@ -981,6 +981,15 @@ eevee_field_update:
     str wzr, [x22, #280]
     bl .Lcontinue_evolution_item
     cbnz w0, .Lfield_waiting_for_level_move
+    ldr w8, [x22, #452]
+    cbz w8, .Lfield_publish_tick
+    ldr x0, [sp, #8]
+    bl .Lescape_rope_zone_type
+    orr w8, w0, #1
+    cmp w8, #3
+    cset w8, eq
+    str w8, [x22, #444]
+.Lfield_publish_tick:
     add x8, x22, #352
     ldr w0, [x8]
     add w0, w0, #1
@@ -1769,15 +1778,8 @@ eevee_evolution_field_return:
     // Match the Bag's zone check before looking up the entrance destination.
     mov w11, #8
     str w11, [x22, #396]
-    cbz x20, .Litem_failed
-    ldr x20, [x20]
-    cbz x20, .Litem_failed
-    ldr x8, [x20, #0x68]
-    cbz x8, .Litem_failed
-    ldp x9, x10, [x8, #0x68]
-    cbz x9, .Litem_failed
-    cbz x10, .Litem_failed
-    bl eevee_native_escape_zone_type
+    mov x0, x20
+    bl .Lescape_rope_zone_type
     orr w8, w0, #1
     cmp w8, #3
     b.ne .Litem_failed
@@ -1801,6 +1803,23 @@ eevee_evolution_field_return:
     str xzr, [x22, #440]
     add sp, sp, #0xf0
     cbz x8, .Litem_failed
+    b .Lconsume_field_item
+
+// The same field context and native zone predicate drive the preview and use.
+.Lescape_rope_zone_type:
+    cbz x0, .Lescape_rope_no_zone
+    ldr x0, [x0]
+    cbz x0, .Lescape_rope_no_zone
+    ldr x8, [x0, #0x68]
+    cbz x8, .Lescape_rope_no_zone
+    ldp x9, x10, [x8, #0x68]
+    cbz x9, .Lescape_rope_no_zone
+    cbz x10, .Lescape_rope_no_zone
+    b eevee_native_escape_zone_type
+.Lescape_rope_no_zone:
+    mov w0, wzr
+    ret
+
 .Lconsume_field_item:
     mov x0, x19
     mov w1, w21

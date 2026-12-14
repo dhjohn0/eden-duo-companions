@@ -257,6 +257,7 @@ struct State {
     Clock::time_point party_menu_last_tick{};
     Clock::time_point party_swap_observe_until{};
     uint32_t bag_field_tick{}, evolution_item_tick{};
+    bool escape_rope_allowed{};
     Clock::time_point evolution_item_last_tick{};
     bool evolution_item_active{};
     Member candy_before{};
@@ -796,8 +797,12 @@ bool BagUseAvailable(const State& state, const eevee::BagItem& item) {
     if (state.in_battle && BattleItemTargetFor(state, item.id) == eevee::BattleItemTarget::None)
         return state.battle_switch_actor > 0 && state.battle_switch_actor <= 2 &&
                (state.battle_party_status[state.battle_switch_actor - 1] >> 52);
-    if (!state.in_battle && eevee::FieldUseFor(item.id) != eevee::BagFieldUse::None)
-        return state.bag.selected == eevee::GeneralBagPocket;
+    if (!state.in_battle) {
+        const auto field_use = eevee::FieldUseFor(item.id);
+        if (field_use != eevee::BagFieldUse::None)
+            return state.bag.selected == eevee::GeneralBagPocket &&
+                   (field_use != eevee::BagFieldUse::EscapeRope || state.escape_rope_allowed);
+    }
     for (size_t i = 0; i < state.party.size(); ++i)
         if (BagTargetAvailable(state, i, item))
             return true;
@@ -2600,6 +2605,15 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     }
     const bool field_open = field_attached && state.bag_field_last_tick != Clock::time_point{} &&
         now - state.bag_field_last_tick < std::chrono::milliseconds(150);
+    const bool observe_escape = bag_open && state.bag.ready &&
+        std::ranges::any_of(state.bag.pockets[eevee::GeneralBagPocket], [](const auto& item) {
+            return eevee::FieldUseFor(item.id) == eevee::BagFieldUse::EscapeRope;
+        });
+    if (mailbox.store_u32)
+        mailbox.store_u32(mailbox.userdata, eevee::SampleEscapeRopeMailbox, observe_escape);
+    uint32_t escape_allowed{};
+    state.escape_rope_allowed = observe_escape && field_open &&
+        mailbox.load_u32(mailbox.userdata, eevee::EscapeRopeAllowedMailbox, &escape_allowed) && escape_allowed;
     uint32_t evolution_tick{};
     const bool evolution_attached = mailbox.mailbox_size >= 8192 && mailbox.load_u32 &&
         mailbox.load_u32(mailbox.userdata, eevee::EvolutionItemTickMailbox, &evolution_tick);

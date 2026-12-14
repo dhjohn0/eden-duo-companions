@@ -167,6 +167,9 @@ inline unsigned CandyCost(std::span<const uint8_t> table, unsigned id, unsigned 
     return 0;
 }
 
+inline constexpr unsigned EscapeRopeAllowedMailbox = 444;
+inline constexpr unsigned SampleEscapeRopeMailbox = 452;
+
 enum class BagFieldUse { None, Repel, Lure, EscapeRope, ExpShare };
 
 inline constexpr BagFieldUse FieldUseFor(unsigned id) {
