@@ -897,6 +897,8 @@ std::string_view BagParentPage(std::string_view page) {
     return page;
 }
 
+void PublishBagMoveCard(const EdenDsmodHostApi&, const eevee::DetailsText&, unsigned, unsigned, unsigned, bool, const char*, const char*, bool);
+
 void PublishItemDetails(State& state, const EdenDsmodHostApi& host, eevee::BagView view) {
     auto& bag = state.bag;
     const auto* item = !bag.ready ? nullptr : view == eevee::BagView::Catch ?
@@ -908,11 +910,19 @@ void PublishItemDetails(State& state, const EdenDsmodHostApi& host, eevee::BagVi
         CatchBagActionAvailable(state, *item) : BagUseAvailable(state, *item));
     host.publish_i64(host.userdata, "bag_detail_use", use);
     host.publish_text(host.userdata, "bag_detail_use_text",
-                      use && view == eevee::BagView::Catch && eevee::IsCatchBall(item->id) ? "Switch" : "Use");
+                      use && view == eevee::BagView::Catch && eevee::IsCatchBall(item->id) ? "Switch" :
+                      present && view == eevee::BagView::Field && BagTmMove(bag, item->id) ? "Teach" : "Use");
     host.publish_i64(host.userdata, "bag_detail_present", present);
     if (!present)
         return;
     bag.source = *item;
+    const auto tm_move = view == eevee::BagView::Field ? BagTmMove(bag, item->id) : 0;
+    host.publish_i64(host.userdata, "bag_detail_tm", tm_move != 0);
+    host.publish_i64(host.userdata, "bag_detail_item", tm_move == 0);
+    if (tm_move) {
+        const auto entry = eevee::MoveData(state.detail_text.move_data, tm_move);
+        PublishBagMoveCard(host, state.detail_text, tm_move, entry.empty() ? 0 : entry[5], 0, true, "bag_detail_move", "", false);
+    }
     if (bag.descriptions.empty()) {
         const auto data = eevee::ReadDetailsFile(host, "romfs:/bin/message/English/common/iteminfo.dat", 256 * 1024);
         if (!data.empty() && sw_text::ReadDat(data.data(), data.size(), bag.descriptions)) {
@@ -1276,6 +1286,7 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
         }
     }
     const bool can_use = BagUseAvailable(state);
+    host.publish_text(host.userdata, "bag_menu_use_text", BagTmMove(bag) ? "Teach" : "Use");
     const bool choosing_candy = use && bag.target < 0 && !state.candy_after.max_hp &&
         !state.in_battle && bag.selected == eevee::CandyBagPocket;
     for (size_t i = 0; i < state.party.size(); ++i) {

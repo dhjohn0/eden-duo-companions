@@ -543,7 +543,7 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False, catch=Fals
         actions[name] = {"kind": "module", "action": name}
     widgets.append(tap_rect(item_rect, on_tap=f"{item_action}_{{i}}", **row))
 
-    use = {"text": "Use", "action": "bag_use"}
+    use = {"bind_text": "bag_menu_use_text", "action": "bag_use"}
     swap = {"text": "Swap", "action": "bag_swap"}
     anchor = {"rect": [640, 0, 0, 80], "y_bind": "bag_menu_y"}
     parent = "wild_catch_bag" if catch else "battle_item" if battle else "bag"
@@ -568,7 +568,7 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False, catch=Fals
 
 
 def bag_item_details(actions):
-    visible = {"need_bind": "bag_detail_present"}
+    visible = {"need_bind": "bag_detail_item"}
     widgets = [
         {"type": "image", "rect": [86, 116, 1068, 582],
          "src": "module:eevee-info-box:item", **visible},
@@ -582,6 +582,7 @@ def bag_item_details(actions):
          "color": "#382F20", "text_scale": 6, "text_min_scale": 4, "fit_text": True,
          "max_lines": 7, "wrap_width": 670, **visible},
     ]
+    widgets.extend(move_details({"rect": [86, 116, 1068, 582], "bind": "bag_detail_move", "show_header": True, "show_empty": False}))
     actions["bag_detail_apply"] = {"kind": "module", "action": "bag_detail_apply",
                                    "enabled_bind": "bag_detail_use"}
     widgets.extend([
