@@ -1693,8 +1693,8 @@ unsigned PartyStatus(const State& state, const Member& member) {
 
 void PublishPopup(State& state, const EdenDsmodHostApi& host) {
     host.publish_i64(host.userdata, "party_menu_open", 0);
-    host.publish_i64(host.userdata, "party_starter_menu_open", 0);
-    constexpr std::array menus{"party_menu", "party_starter_menu", "party_details_menu"};
+    constexpr std::array menus{"party_menu", "party_return_menu", "party_starter_menu",
+                               "party_details_menu"};
     for (unsigned slot = 0; slot < state.party.size(); ++slot) {
         char key[40];
         for (const char* menu : menus) {
@@ -1719,18 +1719,14 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         char anchor[32];
         const char* menu = state.in_battle
             ? (CanBattleSwitch(state, *member) ? "party_menu" : "party_details_menu")
-            : (member->starter ? "party_starter_menu" : "party_menu");
+            : (member->starter ? "party_starter_menu"
+                : state.follower_known && state.follower == static_cast<uint8_t>(member - state.party.data())
+                    ? "party_return_menu" : "party_menu");
         const auto position = std::ranges::find(state.battle_party_order,
                                                 static_cast<size_t>(member - state.party.data()));
         std::snprintf(anchor, sizeof(anchor), "%s_anchor_%td", menu, position - state.battle_party_order.begin());
-        host.publish_i64(host.userdata, state.in_battle || !member->starter
-            ? "party_menu_open" : "party_starter_menu_open", 1);
+        host.publish_i64(host.userdata, "party_menu_open", 1);
         host.publish_i64(host.userdata, anchor, 1);
-        if (!state.in_battle) {
-            const auto slot = static_cast<size_t>(member - state.party.data());
-            text("party_follower_command", state.follower_known && state.follower == slot
-                ? "Return to Ball" : "Take Out of Ball");
-        }
         return;
     }
     host.publish_i64(host.userdata, state.in_battle ? "battle_pokemon_details_open" : "party_details_open", 1);
