@@ -492,8 +492,6 @@ def bag_inventory(actions, canvas_width, canvas_height, battle=False, catch=Fals
     for name in ("bag_close", "bag_use", "bag_swap"):
         actions[name] = {"kind": "module", "action": name}
     widgets.append(tap_rect(item_rect, on_tap=f"{item_action}_{{i}}", **row))
-    widgets.append(label([510, 907, 673, 0], 3, color="#FFF2E3", bind_text="bag_notice",
-                         need_bind="bag_notice_visible"))
 
     use = {"text": "Use", "action": "bag_use"}
     swap = {"text": "Swap", "action": "bag_swap"}
@@ -682,6 +680,29 @@ def battle_target_selector(actions, canvas_width, canvas_height):
 
 
 
+def toast_widgets(width):
+    widgets = []
+    text_width = width - 132
+    panel_tints = [f"#{round(246 * level / 32):02X}263B34" for level in range(33)]
+    accent_tints = [f"#{round(255 * level / 32):02X}D9B776" for level in range(33)]
+    for slot in range(6):
+        alpha = f"toast_{slot}_alpha"
+        placement = {"need_bind": alpha, "y_bind": f"toast_{slot}_y"}
+        widgets.extend([
+            {"type": "image", "rect": [32, 24, width - 64, 76],
+             "src": "module:eevee-toast:panel", "tint_bind": alpha,
+             "tint_colors": panel_tints, **placement},
+            {"type": "image", "rect": [51, 57, 10, 10],
+             "src": "module:eevee-toast:dot", "tint_bind": alpha,
+             "tint_colors": accent_tints, **placement},
+            {"type": "label", "rect": [80, 24, text_width, 0],
+             "bind_text": f"toast_{slot}_text", "color_markup": True,
+             "text_scale": 5, "text_center_h": 76, "wrap_width": text_width,
+             "max_lines": 2, **placement},
+        ])
+    return widgets
+
+
 def expand_widgets(source):
     """Keep the packaged manifest compatible with the original runtime."""
     manifest = deepcopy(source)
@@ -756,5 +777,6 @@ def expand_widgets(source):
                                 need_bind="scene_tap_block", input_block=True))
         widgets.append(tap_rect([0, 0, *canvas], on_tap="advance_message",
                                 need_bind="message_waiting", input_block=True))
+        widgets.extend(toast_widgets(canvas[0]))
         page["widgets"] = widgets
     return manifest

@@ -200,7 +200,6 @@ struct LiveBag {
     std::array<uint16_t, 60> tm_moves{};
     uint64_t target_address{};
     uint32_t target_seed{};
-    const char* notice{};
     bool ready{};
 
     void ClearTarget() {
@@ -216,7 +215,6 @@ struct LiveBag {
         source = {};
         destination = {};
         ClearTarget();
-        notice = nullptr;
     }
 
     const BagItem* Find(unsigned id) const {

@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <deque>
 #include <limits>
 #include <mutex>
 #include <new>
@@ -42,6 +43,70 @@ constexpr unsigned BlockSize = 56;
 constexpr std::array<std::string_view, 2> Builds{"0A3F0D21E67DAD80", "5831EC64D6B696FD"};
 using Record = std::array<uint8_t, RecordSize>;
 using Clock = std::chrono::steady_clock;
+struct Toast {
+    const char* message;
+    Clock::time_point started{};
+    float y{};
+};
+
+class ToastQueue {
+public:
+    void Push(const char* message) {
+        pending.push_back({message});
+    }
+
+    void Publish(const EdenDsmodHostApi& host, Clock::time_point now) {
+        using namespace std::chrono_literals;
+        constexpr unsigned visible = 6;
+        constexpr int stride = 88;
+        constexpr int fade_levels = 32;
+        constexpr auto fade_in = 200ms;
+        constexpr auto fade_out = 300ms;
+
+        const auto lifetime = [](const Toast& toast) {
+            return std::string_view(toast.message).size() > 55 ? 4900ms : 3900ms;
+        };
+        std::erase_if(pending, [&](const Toast& toast) {
+            return toast.started != Clock::time_point{} && now - toast.started >= lifetime(toast);
+        });
+        using Seconds = std::chrono::duration<float>;
+        const auto step = std::clamp(Seconds(now - last_sample).count() / 0.10f, 0.0f, 1.0f);
+        last_sample = now;
+
+        for (unsigned i = 0; i < visible && i < pending.size(); ++i) {
+            auto& toast = pending[i];
+            const float target = i * stride;
+            if (toast.started == Clock::time_point{}) {
+                toast.started = now;
+                toast.y = i ? pending[i - 1].y + stride : target;
+            } else {
+                toast.y += (target - toast.y) * step;
+            }
+
+            const auto age = now - toast.started;
+            const float alpha = std::min({1.0f, Seconds(age) / Seconds(fade_in),
+                                          Seconds(lifetime(toast) - age) / Seconds(fade_out)});
+            const auto level = static_cast<int>(alpha * fade_levels + 0.5f);
+            if (!level)
+                continue;
+
+            char key[32], prefix[16];
+            std::snprintf(key, sizeof(key), "toast_%u_alpha", i);
+            host.publish_i64(host.userdata, key, level);
+            std::snprintf(key, sizeof(key), "toast_%u_y", i);
+            host.publish_i64(host.userdata, key, static_cast<int64_t>(toast.y + 0.5f));
+            std::snprintf(prefix, sizeof(prefix), "{c:#%02XFFF4E5}", static_cast<unsigned>((level * 255) / fade_levels));
+            const auto text = std::string(prefix) + toast.message + "{/c}";
+            std::snprintf(key, sizeof(key), "toast_%u_text", i);
+            host.publish_text(host.userdata, key, text.c_str());
+        }
+    }
+
+private:
+    std::deque<Toast> pending;
+    Clock::time_point last_sample{};
+};
+
 constexpr uint32_t MessageTokenMailbox = 468;
 constexpr uint32_t MessageRequestMailbox = 472;
 constexpr std::array<uint32_t, 2> MessageVisibleMailboxes{488, 496};
@@ -130,7 +195,7 @@ struct State {
     std::array<uint64_t, 2> battle_active_members{};
     bool battle_double_format{};
     uint32_t battle_item_actor{};
-    const char* battle_switch_status{};
+    ToastQueue toasts;
     struct SwitchChoice {
         int slot{-1};
         uint64_t address{};
@@ -175,7 +240,6 @@ struct State {
     int party_swap_source{-1}, party_swap_target{-1};
     uint64_t party_swap_target_address{};
     uint32_t party_swap_seed{}, party_swap_target_seed{};
-    const char* party_swap_status{};
     uint32_t party_menu_tick{};
     Clock::time_point party_menu_last_tick{};
     Clock::time_point party_swap_observe_until{};
@@ -198,7 +262,6 @@ struct State {
         std::array<unsigned, 4> moves{};
         Clock::time_point observe_until{};
     } swap;
-    const char* swap_message{};
     EdenDsmodHostWriteApi writer{};
     eevee::DetailsText detail_text;
     Clock::time_point next_text_read{};
@@ -787,7 +850,8 @@ bool SendCandyTable(const State& state) {
     return true;
 }
 
-void FinishBagAction(State& state, const EdenDsmodHostApi& host, bool applied, unsigned spent = 1) {
+void FinishBagAction(State& state, const EdenDsmodHostApi& host, bool applied, unsigned spent = 1,
+                     bool report_failure = true) {
     auto& bag = state.bag;
     const bool use = bag.action == eevee::BagAction::Use;
     const auto previous = bag.source;
@@ -807,8 +871,8 @@ void FinishBagAction(State& state, const EdenDsmodHostApi& host, bool applied, u
         }
     }
     bag.Close();
-    if (!applied)
-        bag.notice = "The item or target changed. Try again.";
+    if (!applied && report_failure)
+        state.toasts.Push("The item or target changed. Try again.");
 }
 
 bool CanBattleSwitch(const State& state, const Member& member) {
@@ -905,10 +969,9 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
             if ((state.in_battle || items.size() < 2 || !state.writer.write_batch) && !BagUseAvailable(state)) {
                 bag.Close();
                 if (state.in_battle)
-                    bag.notice = "No eligible Pok\xC3\xA9mon for this item.";
+                    state.toasts.Push("No eligible Pok\xC3\xA9mon for this item.");
                 return false;
             }
-            bag.notice = nullptr;
             bag.action = eevee::BagAction::Menu;
         }
         return true;
@@ -943,6 +1006,7 @@ bool HandleBagAction(State& state, std::string_view name, int64_t slot) {
         return false;
     if (name == "bag_swap" && !state.in_battle && state.writer.write_batch && bag.pockets[bag.selected].size() > 1) {
         bag.action = eevee::BagAction::Swap;
+        state.toasts.Push("Tap another item to swap. Tap the same item to cancel.");
         return true;
     }
     if (name == "bag_use" && BagUseAvailable(state)) {
@@ -1026,7 +1090,6 @@ void CaptureCandyResult(State& state) {
     });
     if (state.ready && before.address && after != state.party.end()) {
         state.candy_after = *after;
-        state.bag.notice = nullptr;
     }
 }
 
@@ -1155,11 +1218,6 @@ void PublishBagActions(const State& state, const EdenDsmodHostApi& host) {
             publish(key, present && !enabled);
         }
     }
-    const bool swapping = bag.action == eevee::BagAction::Swap;
-    publish("bag_notice_visible", swapping || bag.notice);
-    if (swapping || bag.notice)
-        host.publish_text(host.userdata, "bag_notice",
-                          swapping ? "Tap another item to swap. Tap the same item to cancel." : bag.notice);
     if (use) {
         const std::string item = eevee::NameAt(bag.names, bag.source.id, "Item");
         const auto label = item + " \xC3\x97" + std::to_string(bag.source.count);
@@ -1193,7 +1251,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             bag.source = *item;
             bag.source_row = static_cast<size_t>(slot);
             bag.action = eevee::BagAction::Menu;
-            bag.notice = nullptr;
             return true;
         }
         const auto* item = eevee::CatchBagRow(bag, bag.source_row);
@@ -1229,7 +1286,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.selected = 0;
         state.party_swap_source = -1;
         state.party_swap_target = -1;
-        state.party_swap_status = nullptr;
         return true;
     }
     if (name == "party_leave_details" && state.popup == Popup::Details && slot >= 1) {
@@ -1331,7 +1387,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             if (slot == state.party_swap_source) {
                 state.party_swap_source = -1;
                 state.selected = 0;
-                state.party_swap_status = nullptr;
             } else {
                 state.party_swap_target = static_cast<int>(slot);
                 state.party_swap_target_address = member.address;
@@ -1339,8 +1394,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             }
             return true;
         }
-        state.party_swap_status = nullptr;
-        state.battle_switch_status = nullptr;
         state.selected = member.address;
         state.popup = Popup::Menu;
         return true;
@@ -1367,12 +1420,12 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.selected = 0;
         if (!state.battle_switch_ready ||
             state.commands.Pending() || state.battle_choice.slot >= 0) {
-            state.battle_switch_status = "That party member cannot switch in now.";
+            state.toasts.Push("That party member cannot switch in now.");
             return true;
         }
         state.battle_switch = {static_cast<int>(member - state.party.data()), member->address,
                                member->record_seed, state.battle_switch_actor, 0, Clock::now() + std::chrono::seconds(3)};
-        state.battle_switch_status = "Sending switch choice";
+        state.toasts.Push("Sending switch choice");
         return true;
     }
     if (name == "party_swap_pokemon" && !state.in_battle && state.popup == Popup::Menu) {
@@ -1383,11 +1436,11 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         if (!state.writer.write_batch ||
             std::ranges::count_if(state.party, [](const Member& entry) { return entry.address != 0; }) < 2) {
             state.selected = 0;
-            state.party_swap_status = "Two available party members are needed to swap.";
+            state.toasts.Push("Two available party members are needed to swap.");
         } else {
             state.party_swap_source = static_cast<int>(member - state.party.data());
             state.party_swap_seed = member->record_seed;
-            state.party_swap_status = "Tap another Pok\u00e9mon to swap. Tap the same card to cancel.";
+            state.toasts.Push("Tap another Pok\u00e9mon to swap. Tap the same card to cancel.");
         }
         return true;
     }
@@ -1395,7 +1448,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         state.popup = Popup::Details;
         state.detail_move = -1;
         state.swap = {};
-        state.swap_message = nullptr;
         return true;
     }
     if (state.popup == Popup::Details) {
@@ -1410,21 +1462,20 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
             }
             state.detail_move = state.detail_move == slot && state.swap.source < 0 ? -1 : slot;
             state.swap = {};
-            state.swap_message = nullptr;
             return true;
         }
         if (name == "party_move_swap" && !state.in_battle && member && state.detail_move >= 0 &&
             member->moves[state.detail_move]) {
             if (state.swap.destination >= 0)
                 return false;
-            state.swap_message = nullptr;
             if (state.swap.source >= 0) {
                 state.swap = {};
             } else if (!state.writer.write_batch) {
-                state.swap_message = "Live move swapping is unavailable on this Eden Duo runtime.";
+                state.toasts.Push("Live move swapping is unavailable on this Eden Duo runtime.");
             } else if (std::ranges::count_if(member->moves, [](unsigned move) { return move != 0; }) < 2) {
-                state.swap_message = "This Pokemon has only one move.";
+                state.toasts.Push("This Pokemon has only one move.");
             } else {
+                state.toasts.Push("Tap another move to swap their slots.");
                 state.swap.source = state.detail_move;
                 state.swap.seed = member->record_seed;
                 state.swap.moves = member->moves;
@@ -1434,7 +1485,6 @@ EdenDsmodBool PartyAction(void* instance, const char* action, int64_t slot) {
         if (name == "party_show_stats") {
             state.detail_move = -1;
             state.swap = {};
-            state.swap_message = nullptr;
             return true;
         }
     }
@@ -1601,18 +1651,12 @@ void PublishPopup(State& state, const EdenDsmodHostApi& host) {
         host.publish_i64(host.userdata, key, 1);
         if (state.swap.source >= 0)
             host.publish_i64(host.userdata, "party_move_swap_armed", 1);
-        if (state.swap.source >= 0 || state.swap_message) {
-            host.publish_i64(host.userdata, "party_move_swap_status_visible", 1);
-            text("party_move_swap_status", state.swap.source >= 0
-                ? "Tap another move to swap their slots." : state.swap_message);
-        }
         std::snprintf(value, sizeof(value), "%s%u,%u", eevee::MoveInfoPrefix.data(), type, index);
         text("party_move_info_panel", value);
         PublishMoveDetails(host, names, move, entry, "party_move_info", "");
     } else {
         state.detail_move = -1;
         state.swap = {};
-        state.swap_message = nullptr;
     }
 
     constexpr std::array keys{"party_detail_atk", "party_detail_def", "party_detail_speed",
@@ -1756,7 +1800,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     if (item_result == eevee::CommandResult::Accepted)
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Catch: submitted native item choice");
     else if (item_result == eevee::CommandResult::Expired && in_catch) {
-        state.bag.notice = "The game could not use that item.";
+        state.toasts.Push("The game could not use that item.");
         uint32_t stage{};
         mailbox.load_u32(mailbox.userdata, 3864, &stage);
         char message[64];
@@ -1796,7 +1840,6 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         state.details_tab = 0;
         state.party_swap_source = -1;
         state.party_swap_target = -1;
-        state.party_swap_status = nullptr;
         state.swap = {};
         if (in_battle) {
             state.bag.battle_selected = eevee::MedicineBagPocket;
@@ -1809,7 +1852,6 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     if (in_battle && !on_battle_party) {
         state.popup = Popup::Closed;
         state.selected = 0;
-        state.battle_switch_status = nullptr;
     }
     uint32_t skill_tick{}, skill_phase{}, trainer{}, eligible{}, move_count{};
     const bool skill_attached = attached &&
@@ -1863,7 +1905,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Pokemon: submitted forced replacement");
     if (forced_result == eevee::CommandResult::Expired) {
         mailbox.store_u64(mailbox.userdata, 4064, 0);
-        state.battle_switch_status = "Use the game picker to choose a replacement.";
+        state.toasts.Push("Use the game picker to choose a replacement.");
     }
     const bool forced_locked = state.battle_forced_switch || state.commands.Pending(eevee::CommandKind::ForcedSwitch);
     host.publish_i64(host.userdata, "battle_forced_switch", forced_locked);
@@ -2010,7 +2052,6 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
     const bool switched = switch_result == eevee::CommandResult::Accepted;
     if (switched) {
         switch_choice = {};
-        state.battle_switch_status = nullptr;
         host.log(host.userdata, EDEN_DSMOD_LOG_INFO,
                  "Eevee Pokemon: submitted switch without opening the menu");
     } else if (switch_choice.slot >= 0) {
@@ -2018,14 +2059,15 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             if (mailbox.store_u64)
                 mailbox.store_u64(mailbox.userdata, 240, 0);
             switch_choice = {};
-            state.battle_switch_status = in_battle ? "That party member cannot switch in now." : nullptr;
+            if (in_battle)
+                state.toasts.Push("That party member cannot switch in now.");
         } else if (!switch_choice.tick && on_battle_party && state.battle_switch_ready) {
             const auto& member = state.party[static_cast<size_t>(switch_choice.slot)];
             if (!state.ready || member.address != switch_choice.address ||
                 member.record_seed != switch_choice.seed || switch_choice.actor != trainer_mode ||
                 !CanBattleSwitch(state, member)) {
                 switch_choice = {};
-                state.battle_switch_status = "That party member cannot switch in now.";
+                state.toasts.Push("That party member cannot switch in now.");
             } else if (mailbox.store_u64 && mailbox.store_u32 &&
                        mailbox.store_u64(mailbox.userdata, 256, 0) &&
                        mailbox.store_u32(mailbox.userdata, 264, switch_choice.seed) &&
@@ -2037,10 +2079,6 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             }
         }
     }
-    host.publish_i64(host.userdata, "battle_switch_notice", in_battle && state.battle_switch_status);
-    if (in_battle && state.battle_switch_status)
-        host.publish_text(host.userdata, "battle_switch_status", state.battle_switch_status);
-
     auto& choice = state.battle_choice;
     const bool direct_fresh = in_battle && choice.slot >= 0 && now < choice.expires;
     const auto direct_result = state.commands.Poll(mailbox, eevee::CommandKind::BattleDirectMove,
@@ -2125,7 +2163,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
                 destination = 1;
                 host.log(host.userdata, EDEN_DSMOD_LOG_INFO, "Eevee Bag: submitted native battle item");
             } else {
-                bag.notice = "The game could not use that item this turn.";
+                state.toasts.Push("The game could not use that item this turn.");
             }
         }
     } else if (in_battle && on_battle_bag && command_interactive && !state.commands.Pending() &&
@@ -2141,7 +2179,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
         if (!bag.ready || !item || item->packed != bag.source.packed || item->offset != bag.source.offset ||
             !target_valid || state.battle_item_actor != trainer_mode) {
             bag.Close();
-            bag.notice = "The item or target changed. Try again.";
+            state.toasts.Push("The item or target changed. Try again.");
         } else if (mailbox.store_u32 && mailbox.store_u64 &&
                    mailbox.store_u32(mailbox.userdata, 360, item->offset) &&
                    mailbox.store_u32(mailbox.userdata, 364, item->packed) &&
@@ -2157,7 +2195,7 @@ bool PublishBattleControls(State& state, const EdenDsmodHostApi& host, Clock::ti
             state.battle_item_expires = now + std::chrono::seconds(3);
         } else {
             bag.Close();
-            bag.notice = "The game could not use that item this turn.";
+            state.toasts.Push("The game could not use that item this turn.");
         }
     }
     host.publish_i64(host.userdata, "battle_tab_destination", destination);
@@ -2404,7 +2442,8 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     const bool party_available = party_menu && mailbox.load_u32(mailbox.userdata, 164, &party_input) &&
                                  party_input;
     const auto finish_party_swap = [&](bool applied) {
-        state.party_swap_status = applied ? nullptr : "Could not swap party slots. Try again.";
+        if (!applied)
+            state.toasts.Push("Could not swap party slots. Try again.");
         state.party_swap_source = -1;
         state.party_swap_target = -1;
         state.selected = 0;
@@ -2475,7 +2514,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
         const auto finish = [&](bool applied) {
             if (applied)
                 state.detail_move = swap.destination;
-            state.swap_message = applied ? "Moves swapped." : "Could not swap moves. Try again.";
+            state.toasts.Push(applied ? "Moves swapped." : "Could not swap moves. Try again.");
             swap = {};
         };
         if (state.commands.Pending(eevee::CommandKind::SwapMoves)) {
@@ -2584,10 +2623,11 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                     "Evolution was canceled.",
                     "Evolution completed, but the stone could not be spent.",
                 };
-                bag.notice = outcome == 3 && candy ? "The Pok\xC3\xA9mon gained a level. Evolution was canceled." :
+                const auto* notice = outcome == 3 && candy ? "The Pok\xC3\xA9mon gained a level. Evolution was canceled." :
                     results[std::min<size_t>(outcome, std::size(results) - 1)];
                 host->log(host->userdata, outcome == 0 || outcome == 4 ? EDEN_DSMOD_LOG_WARNING :
-                    EDEN_DSMOD_LOG_INFO, bag.notice);
+                    EDEN_DSMOD_LOG_INFO, notice);
+                state.toasts.Push(notice);
                 if (candy && outcome >= 1 && outcome <= 3)
                     CaptureCandyResult(state);
             }
@@ -2627,7 +2667,7 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                 state.evolution_trace = 0;
                 if (!applied)
                     bag.Close();
-                bag.notice = applied ? "Using the item..." : "The game could not use that item here.";
+                state.toasts.Push(applied ? "Using the item..." : "The game could not use that item here.");
             } else if (bag.target >= 0 || field_item) {
                 const auto field_use = eevee::FieldUseFor(bag.source.id);
                 uint32_t spent{};
@@ -2635,28 +2675,29 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
                     mailbox.load_u32(mailbox.userdata, eevee::ItemSpentMailbox, &spent);
                 const bool learned = applied && BagTmMove(bag);
                 const bool fed_candy = applied && spent && bag.selected == eevee::CandyBagPocket;
-                FinishBagAction(state, *host, applied, spent);
+                const bool specific_failure = field_item && (phase == 7 || phase == 8 || phase == 10);
+                FinishBagAction(state, *host, applied, spent, !specific_failure);
                 if (fed_candy)
                     CaptureCandyResult(state);
                 if (learned)
-                    bag.notice = "The Pok\xC3\xA9mon learned the move.";
+                    state.toasts.Push("The Pok\xC3\xA9mon learned the move.");
                 if (field_item) {
                     if (applied) {
                         switch (field_use) {
-                        case eevee::BagFieldUse::Repel: bag.notice = "Repel is now active."; break;
-                        case eevee::BagFieldUse::Lure: bag.notice = "Lure is now active."; break;
-                        case eevee::BagFieldUse::EscapeRope: bag.notice = "Used an Escape Rope."; break;
+                        case eevee::BagFieldUse::Repel: state.toasts.Push("Repel is now active."); break;
+                        case eevee::BagFieldUse::Lure: state.toasts.Push("Lure is now active."); break;
+                        case eevee::BagFieldUse::EscapeRope: state.toasts.Push("Used an Escape Rope."); break;
                         case eevee::BagFieldUse::ExpShare:
-                            bag.notice = phase == 9 ? "Exp. Share turned off." : "Exp. Share turned on.";
+                            state.toasts.Push(phase == 9 ? "Exp. Share turned off." : "Exp. Share turned on.");
                             break;
                         case eevee::BagFieldUse::None: break;
                         }
                     } else if (phase == 7) {
-                        bag.notice = "An effect of this type is already active.";
+                        state.toasts.Push("An effect of this type is already active.");
                     } else if (phase == 8) {
-                        bag.notice = "You can't use an Escape Rope here.";
+                        state.toasts.Push("You can't use an Escape Rope here.");
                     } else if (phase == 10) {
-                        bag.notice = "Couldn't start the escape. Your Escape Rope was kept.";
+                        state.toasts.Push("Couldn't start the escape. Your Escape Rope was kept.");
                     }
                 }
             }
@@ -2704,11 +2745,10 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             !mailbox.store_u64(mailbox.userdata, 400, host->main_base + GameStateGot) ||
             !state.commands.Submit(mailbox, use_item, tick,
                                    field_item ? NoPartyTarget : static_cast<uint8_t>(bag.target))) {
-            FinishBagAction(state, *host, false);
+            FinishBagAction(state, *host, false, 1, ready);
             if (!ready)
-                bag.notice = route == EvolutionItem ? "Return to the field to use this item." :
-                             field_item ? "Return to the field to use this item." :
-                                          "The game is not ready to use this item. Try again.";
+                state.toasts.Push(route == EvolutionItem || field_item ? "Return to the field to use this item." :
+                                  "The game is not ready to use this item. Try again.");
         } else {
             state.bag_consumer = route;
             if (bag.target >= 0 && bag.selected == eevee::CandyBagPocket) {
@@ -2759,9 +2799,6 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
             const auto scroll = host->get_i64 ? host->get_i64(host->userdata, "@scroll:bag_items", 0) : 0;
             host->publish_i64(host->userdata, "bag_menu_y", 84 + static_cast<int64_t>(bag.source_row) * 94 - scroll);
         }
-        host->publish_i64(host->userdata, "bag_notice_visible", bag.notice != nullptr);
-        if (bag.notice)
-            host->publish_text(host->userdata, "bag_notice", bag.notice);
     } else if (!state.evolution_item_active) {
         state.bag.Close();
     }
@@ -2770,14 +2807,11 @@ void Sample(void* instance, const EdenDsmodHostApi* host) {
     host->publish_i64(host->userdata, "party_detail_tab", state.in_battle ? 0 : state.details_tab);
     host->publish_i64(host->userdata, "battle_pokemon_detail_tab", state.in_battle ? state.details_tab : 0);
     state.details_tab = 0;
+    state.toasts.Publish(*host, now);
     if (!state.ready)
         return;
     host->publish_i64(host->userdata, "party_ready", 1);
     PublishPopup(state, *host);
-    if (state.party_swap_status) {
-        host->publish_i64(host->userdata, "party_swap_status_visible", 1);
-        host->publish_text(host->userdata, "party_swap_status", state.party_swap_status);
-    }
     for (unsigned slot = 0; slot < state.party.size(); ++slot)
         PublishPartyCard(state, *host, state.party[state.battle_party_order[slot]], "party", slot);
 }
@@ -2819,6 +2853,12 @@ EdenDsmodBool LoadImage(void* instance, const EdenDsmodHostApi* host, const char
             const auto image = eevee::PageBackground(source.substr(eevee::PageBackgroundPrefix.size()));
             if (image.Empty())
                 return false;
+            sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
+            return true;
+        }
+        if (source == "module:eevee-toast:panel" || source == "module:eevee-toast:dot") {
+            const auto image = source.ends_with(":dot") ? eevee::RoundedDetailsMask(10, 10, 5.0f)
+                                                        : eevee::RoundedDetailsMask(1176, 76, 20.0f);
             sink(receiver, image.w, image.h, image.rgba.data(), image.rgba.size());
             return true;
         }

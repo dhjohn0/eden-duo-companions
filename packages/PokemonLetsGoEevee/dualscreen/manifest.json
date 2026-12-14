@@ -206,7 +206,6 @@
         {"type": "button", "id": "party_close_move_info", "rect": [632, 480, 68, 68], "border": 0, "pill": true, "bg": "#364A40", "color": "#364A40", "on_tap": "party_show_stats", "need_bind": "party_move_info_open", "anim": {"bind": "party_move_info_open", "from": "fade", "ms": 280, "easing": "ease_out"}},
         {"type": "image", "rect": [647, 495, 38, 38], "src": "module:eevee-folder-close", "tint": "#FFF8EF", "need_bind": "party_move_info_open", "anim": {"bind": "party_move_info_open", "from": "fade", "ms": 280, "easing": "ease_out"}},
         {"component": "move_details", "rect": [632, 84, 540, 346], "bind": "party_move_info", "visible": "party_move_info_open"},
-        {"field_only": true, "type": "label", "rect": [632, 430, 534, 0], "text_scale": 4, "color": "#24342D", "align": "left", "wrap_width": 534, "max_lines": 2, "fit_text": false, "text_min_scale": 2, "need_bind": "party_move_swap_status_visible", "anim": {"bind": "party_move_info_open", "from": "fade", "ms": 280, "easing": "ease_out"}, "bind_text": "party_move_swap_status"},
         {"field_only": true, "type": "button", "rect": [958, 480, 214, 68], "text": "Swap Move", "id": "party_move_swap", "align": "center", "text_scale": 4, "border": 0, "pill": true, "bg": "#364A40", "color": "#FFF8EF", "on_tap": "party_move_swap", "need_bind": "party_move_info_open", "anim": {"bind": "party_move_info_open", "from": "fade", "ms": 280, "easing": "ease_out"}, "hide_bind": "party_move_swap_armed"},
         {"field_only": true, "type": "button", "rect": [958, 480, 214, 68], "text": "Cancel Swap", "id": "party_cancel_swap", "align": "center", "text_scale": 4, "border": 0, "pill": true, "bg": "#364A40", "color": "#FFF8EF", "on_tap": "party_move_swap", "need_bind": "party_move_swap_armed", "anim": {"bind": "party_move_info_open", "from": "fade", "ms": 280, "easing": "ease_out"}},
         {"type": "image", "rect": [34, 620, 364, 278], "src": "module:eevee-details:panel-info", "tint": "#254336"},
@@ -288,7 +287,6 @@
         {"component": "pokemon_cards", "origin": [77, 124],
          "id": "party_card_{i}", "on_tap": "party_open_menu_{i}"},
         {"component": "navigation"},
-        {"type": "label", "rect": [1206, 43, 980, 0], "bind_text": "party_swap_status", "need_bind": "party_swap_status_visible", "color": "#FFF2E3", "align": "right", "text_scale": 4, "max_lines": 1, "fit_text": true, "wrap_width": 980, "text_min_scale": 3},
         {"component": "context_menu", "id": "party_menu", "anchor": "party_card_{i}", "dismiss": "party_close",
          "items": [{"text": "Details", "action": "party_show_details"},
                    {"text": "Swap Pokémon", "action": "party_swap_pokemon"}]}
@@ -348,7 +346,6 @@
         {"component": "pokemon_cards", "origin": [77, 124],
          "id": "party_card_{i}", "on_tap": "party_open_menu_{i}"},
         {"component": "navigation", "group": "battle"},
-        {"type": "label", "rect": [1206, 43, 930, 0], "bind_text": "battle_switch_status", "need_bind": "battle_switch_notice", "color": "#FFF2E3", "align": "right", "text_scale": 4, "wrap_width": 930},
         {"component": "context_menu", "id": "party_menu", "anchor": "party_card_{i}", "dismiss": "party_close",
          "items": [{"text": "Switch", "action": "battle_switch_pokemon"},
                    {"text": "Details", "action": "party_show_details"}]},
